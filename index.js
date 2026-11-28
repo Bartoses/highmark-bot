@@ -96,7 +96,7 @@ import {
 } from "./adminEmailCampaigns.js";
 import { handleTrackClick, handleTrackOpen } from "./emailTracking.js";
 import { renderSharePage, renderRidePage, renderPhotosPage, loadShareContext } from "./rideRecap.js";
-import { handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle } from "./guideApp.js";
+import { handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew } from "./guideApp.js";
 
 const app = express();
 app.set("trust proxy", 1); // Railway sits behind a proxy — required for express-rate-limit + req.ip to work correctly
@@ -2286,7 +2286,8 @@ const guideWrap = (fn) => async (req, res) => {
   try { guideSend(res, await fn(req)); } catch (e) { console.error("[GUIDE]", e.message); res.status(500).json({ error: "Something went wrong. Try again." }); }
 };
 app.get("/guide", (_req, res) => res.set("Cache-Control", "no-store").sendFile(path.join(__uiDir, "guide.html")));
-app.get("/guide/api/day", guideWrap((req) => handleGuideDay(guideDeps(), { t: req.query.t, d: req.query.d, as: req.query.as })));
+app.get("/guide/api/day", guideWrap((req) => handleGuideDay(guideDeps(), { t: req.query.t, d: req.query.d, as: req.query.as, fresh: req.query.fresh === "1" })));
+app.get("/guide/api/new", guideWrap((req) => handleGuideNew(guideDeps(), { t: req.query.t, as: req.query.as, days: req.query.days })));
 app.get("/guide/api/season", guideWrap((req) => handleGuideSeason(guideDeps(), { t: req.query.t, as: req.query.as })));
 app.get("/guide/api/team", guideWrap((req) => handleGuideTeam(guideDeps(), { code: req.query.code })));
 app.get("/guide/api/admin", guideWrap((req) => handleGuideAdmin(guideDeps(), { t: req.query.t })));
