@@ -45,6 +45,22 @@ address), return minutes after the ride, seats per van. Table `shuttle_settings`
 `booking_staff_notes`. The sheet sync needs the "Weekly Shop Manifest" shared with the connected Google account (still
 "Permission denied" on 2026-11-23).
 
+## Navigation + New bookings + brand (Sean, 2026-11-28: "hard to read and understand on mobile, simple flow"; "new bookings in the last day or week with revenue"; "on brand"; "fresh data")
+- **Bottom tab bar**: Today · Season · New · Settings (managers); Today · Upcoming (guides, shop). Hidden on sub-screens
+  (a booking, editors, save bar). Tapping Today again jumps back to today.
+- **Header**: white CSR logo bar ("Ride Log") with a blue rule, then the deep-navy title area. Who's signed in is one button
+  ("Sean · Manager ▾") that opens a sheet: work as another role, or sign out. Bigger type (17 px body, 22 px titles, 48 px
+  date buttons); the date bar is ‹ date ›; location chips are one scrollable row.
+- **New** (managers): bookings MADE in the last 24 h / 7 days / 30 days (`GET /guide/api/new`, `bookings.booked_at`,
+  FareHarbor + Polaris): new bookings, revenue, riders, paid / owed, cancelled; by day booked, source (partner + agent,
+  website, direct, Polaris phone/walk-in) and location; every booking (when made, guest, tour, ride date, location, riders,
+  money, source) — tap one to open its day/booking. Never cached.
+- **Fresh**: "Updated 4:12 PM · ↻ Refresh" on Today / Season / New. Refresh skips the server's 30 s booking cache
+  (`?fresh=1`). Auto-refresh when you come back to the app (after 60 s) and every 2 minutes while it's open.
+- **Brand**: CSR navy `#06121F`, CSR blue `#1670C2` buttons, gold `#D9A24E`, the CSR logo (same tokens as the recap emails).
+- **Servers moved to US East** (2026-11-24, both Railway services, next to the Supabase databases): live day screen
+  3.4–6.9 s → 0.15–0.6 s.
+
 ## Speed (feedback 2026-11-24: "slow to load things and navigate between screens")
 Measured live: a day took 3.4–6.9 s, the season 1–2 s. Causes: ~10 sequential database round trips per day screen, a 120-day
 booking scan whenever a day was empty, and **the Railway services run in Singapore (asia-southeast1) while both Supabase

@@ -19519,6 +19519,37 @@ async function testGuideApp() {
       chk("speed: a day with nothing still finds the next booking (from the season list)", (await G.handleGuideDay(cd, { t: t(BOSS), d: "2026-12-12" })).body.departures.length === 0);
     }
 
+    // ── New bookings: made in the last day / week / month, with revenue (Sean, 2026-11-28) ──
+    {
+      const nb = mkDbs();
+      const made = (r, at, total, paid, extra = {}) => { r.booked_at = at; r.raw_payload.booking.receipt_total = total; r.raw_payload.booking.amount_paid = paid; Object.assign(r.raw_payload.booking, extra); return r; };
+      const B = nb.crm.tables.bookings;
+      made(B[0], "2026-12-11T15:00:00Z", 50000, 50000, { online_booking_references: "homepage" });      // 5 h ago
+      made(B[1], "2026-12-10T22:00:00Z", 30000, 0);                                                     // yesterday
+      made(B[2], "2026-12-06T20:00:00Z", 20000, 20000, { affiliate_company: { name: "Moving Mountains" }, agent: { name: "Stephanie K" } });   // 5 days ago
+      made(B[3], "2026-11-20T20:00:00Z", 99900, 0);                                                     // 3 weeks ago
+      B[4].status = "cancelled"; made(B[4], "2026-12-11T10:00:00Z", 10000, 0);
+      B.push({ fareharbor_pk: "CO-AAA-111", status: "booked", start_at: "2027-01-02T16:00:00Z", customer_count: 2, product_title: "North Routt RZR Rentals", booked_at: "2026-12-11T18:00:00Z",
+        booking_source: "walkin_phone", location: "north_routt", total_cents: 33060, total_paid_cents: 10000, customers: { name: "Pat Polaris" } });
+      B.push({ ...JSON.parse(JSON.stringify(B[0])), fareharbor_pk: "#old", status: "rebooked" });
+      const nd = { ...nb, now: NOW };
+      const w = await G.handleGuideNew(nd, { t: t(BOSS), days: 7 }), d1 = await G.handleGuideNew(nd, { t: t(BOSS), days: 1 });
+      chk("new bookings: last 7 days = bookings made in the window (FareHarbor + Polaris), totals, paid/owed, cancelled counted apart, moved (rebooked) rows left out",
+        w.status === 200 && w.body.totals.bookings === 4 && w.body.totals.total_cents === 50000 + 30000 + 20000 + 33060 && w.body.totals.due_cents === 30000 + 23060
+        && w.body.cancelled === 1 && !w.body.items.some(x => x.pk === "#old") && w.body.items[0].created_at >= w.body.items[1].created_at, JSON.stringify(w.body.totals));
+      chk("new bookings: last 24 hours only has today's + yesterday-evening's; 30 days adds the older one",
+        d1.body.totals.bookings === 3 && (await G.handleGuideNew(nd, { t: t(BOSS), days: 30 })).body.totals.bookings === 5);
+      const pol = w.body.items.find(x => x.pk === "CO-AAA-111"), mm = w.body.items.find(x => x.pk === "#3");
+      chk("new bookings: each shows guest, tour, ride date, location, riders, money and where it came from (partner + agent, website, Polaris phone/walk-in)",
+        pol.name === "Pat Polaris" && pol.system === "Polaris" && pol.source.label === "Phone / walk-in" && pol.location === "north_routt" && pol.due_cents === 23060
+        && mm.source.label === "Moving Mountains" && mm.source.agent === "Stephanie K" && w.body.items.find(x => x.pk === "#1").source.label === "Website"
+        && w.body.items.find(x => x.pk === "#1").label === "Grand Tour" && w.body.items.find(x => x.pk === "#1").ride_date === "2026-12-11", JSON.stringify(pol));
+      chk("new bookings: grouped by day booked, source and location (busiest first)",
+        w.body.by_source[0].total_cents >= w.body.by_source.at(-1).total_cents && w.body.by_location.some(x => x.key === "north_routt") && w.body.by_day.length >= 3);
+      chk("new bookings: managers only (guides, shop, and a manager working as a guide get nothing)",
+        (await G.handleGuideNew(nd, { t: t(JAKE) })).status === 403 && (await G.handleGuideNew(nd, { t: t(SHOP) })).status === 403 && (await G.handleGuideNew(nd, { t: t(BOSS), as: "guide" })).status === 403);
+    }
+
     // ── locations, staff, manager assignment ──
     chk("locations: REA tours = Rabbit Ears, guided backcountry = North Routt, rentals by the item's shop (Kremmling / Steamboat)",
       G.departureLocation({ type: "rea", item: "3 Hour - Grand Tour" }) === "rabbit_ears" && G.departureLocation({ type: "backcountry", item: "Pro-Ride Private Guided Backcountry" }) === "north_routt"

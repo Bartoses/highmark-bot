@@ -748,8 +748,62 @@ export async function handleGuideRun(deps, body) {
   return written(deps, { ok: true });
 }
 
-export async function handleGuideDay(deps, { t, d, as = null }) {
+// GET /guide/api/new?days=1|7|30 — bookings MADE in the last day / week / month (Sean, 2026-11-28), managers only:
+// totals (bookings, riders, revenue, paid, owed), by day / source / location, and every booking, newest first.
+// FareHarbor + Polaris (MPWR) rows; bookings.booked_at is the creation time for both. Never cached.
+const MPWR_SOURCE = { walkin_phone: "Phone / walk-in", online: "Website", marketplace: "Polaris marketplace" };
+export function newBookingItem(row, tours) {
+  const fh = String(row.fareharbor_pk ?? "").startsWith("#");
+  const raw = row.raw_payload?.booking ?? row.raw_payload ?? {};
+  const f = fh ? bookingFacts(row) : null;
+  const item = f?.item ?? row.product_title ?? null;
+  const tour = item ? matchTour(item, tours) : null;
+  const type = tour?.type ?? null;
+  const total = fh ? (Number(raw.receipt_total) || 0) : (Number(row.total_cents) || 0);
+  const paid = fh ? (Number(raw.amount_paid) || 0) : (Number(row.total_paid_cents ?? row.amount_paid_cents) || 0);
+  const name = fh ? (String(f.name || "").trim() || null) : (row.customers?.name ?? null);
+  return { pk: row.fareharbor_pk, system: fh ? "FareHarbor" : "Polaris", status: row.status, created_at: row.booked_at, start_at: row.start_at,
+    ride_date: row.start_at ? localDate(row.start_at, GUIDE_TZ) : null, name, item, label: tour?.label ?? item, type,
+    location: row.location ?? (type ? departureLocation({ type, item }) : null), pax: Number(row.customer_count) || 0,
+    total_cents: total, paid_cents: paid, due_cents: Math.max(0, total - paid),
+    source: fh ? bookingSource(raw) : { kind: "mpwr", label: MPWR_SOURCE[row.booking_source] ?? (row.booking_source ? String(row.booking_source) : "Polaris"), agent: null },
+    availability_pk: f?.availabilityPk ?? null };
+}
+export function summarizeNewBookings(items, { tz = GUIDE_TZ } = {}) {
+  const live = items.filter(x => x.status === "booked");
+  const sum = (arr, k) => arr.reduce((n, x) => n + (x[k] || 0), 0);
+  const group = (key) => {
+    const m = new Map();
+    for (const x of live) { const k = key(x) ?? "other"; const g = m.get(k) ?? m.set(k, { key: k, bookings: 0, riders: 0, total_cents: 0 }).get(k); g.bookings++; g.riders += x.pax; g.total_cents += x.total_cents; }
+    return [...m.values()].sort((a, b) => b.total_cents - a.total_cents || b.bookings - a.bookings);
+  };
+  return { totals: { bookings: live.length, riders: sum(live, "pax"), total_cents: sum(live, "total_cents"), paid_cents: sum(live, "paid_cents"), due_cents: sum(live, "due_cents") },
+    cancelled: items.filter(x => x.status === "cancelled").length,
+    by_day: group(x => (x.created_at ? localDate(x.created_at, tz) : null)).sort((a, b) => String(a.key).localeCompare(String(b.key))),
+    by_source: group(x => x.source?.label), by_location: group(x => x.location) };
+}
+export async function handleGuideNew(deps, { t, as = null, days = 7 }) {
   const a = await authed(deps, t); if (a.error) return a.error;
+  if (a.me.access !== "manager" || viewFor(a.me.access, as) !== "manager") return { status: 403, body: { error: "Managers only" } };
+  const n = [1, 7, 30].includes(Number(days)) ? Number(days) : 7;
+  const now = deps.now ?? new Date();
+  const since = new Date(now.getTime() - n * 864e5).toISOString();
+  const [{ data, error }, tours] = await Promise.all([
+    deps.crm.from("bookings").select("fareharbor_pk, company, status, start_at, end_at, customer_count, product_title, booked_at, booking_source, location, total_cents, total_paid_cents, updated_at, raw_payload, customers(name)")
+      .gte("booked_at", since).order("booked_at", { ascending: false }).limit(1000),
+    loadTours(deps.crm, "csr_rea"),
+  ]);
+  if (error) return { status: 500, body: { error: "could not read bookings" } };
+  const active = (tours ?? []).filter(x => x.active !== false);
+  // a rebooked row is the old half of a moved booking (the new one is its own row) — leave it out
+  const items = (data ?? []).filter(r => r.status !== "rebooked").map(r => newBookingItem(r, active));
+  items.sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0));   // newest first (by time, not text: offsets differ)
+  return { status: 200, body: { days: n, since, now: now.toISOString(), ...summarizeNewBookings(items), items: items.slice(0, 300) } };
+}
+
+export async function handleGuideDay(deps, { t, d, as = null, fresh = false }) {
+  const a = await authed(deps, t); if (a.error) return a.error;
+  if (fresh) bust(deps.crm, "bookings:");                    // "refresh" on the page: read FareHarbor bookings again now
   const view = viewFor(a.me.access, as);
   const today = a.date, date = allowedDate(d, today, view === "manager" ? "manager" : a.me.access);
   const all = await loadDay(deps.crm, deps.db1, { date });
