@@ -544,6 +544,18 @@ OFF in `messaging_config` (currently true for csr_rea), so it burns no API calls
 It recovers *texts* (and the confirmation-time CRM contact upsert); it does **not** insert missing `bookings` rows.
 +28 tests (`testFareHarborNormalizer`, in-memory mock DB2, no network).
 
+**New-item auto-create (2026-11-28).** The normalizer used to leave a booking unlinked (and so invisible in
+`daily_manifest`) whenever its FareHarbor item name had no `activities` row — FH renames/re-releases items each
+season, and 34 bookings (e.g. `2026`-era "Polaris 850 Khaos 155" Slash • Steamboat", "Sunset Ride - 3 Hour") hid this
+way until fixed by hand. `fareharborNormalizer.js` now **creates** the activity (`deriveActivityFromItemName`: best-guess
+category sled_rental/guided_tour/trailer/rzr_rental/other + location from the name/company; label drops the year prefix and
+" • Location"; `fareharbor_item_name` stays VERBATIM incl. double spaces) and links the booking, once per new name per run.
+Never when ANY row already carries that exact name (ambiguous → stays `no_activity_match`, never guessed). Opt-out:
+`autoCreateActivities:false`; dry run reports `activitiesCreated` without inserting. `cron-worker.js` texts the owner
+(`buildNewActivityAlert`, skipped in TEST_MODE) so the guessed category/location gets reviewed in DB2 → `activities`.
+Webhook-written rows still show `equipment` null / `waiver_signed` false in `daily_manifest` (the view reads the
+UNWRAPPED payload shape; the webhook wraps it as `{booking:{…}}`) — cosmetic, not fixed.
+
 ### FareHarbor guests → CRM `contacts` (fareharborContacts.js, 2026-09-20)
 Makes FH guests known contacts so the bot recognizes them when they text in and they can be segmented (1,216
 distinct guests since 2025; only 22 were already in `contacts`). **Not `upsertContact()`** — `contacts.opted_in` and

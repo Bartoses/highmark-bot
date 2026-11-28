@@ -21,7 +21,7 @@ import { runMpwrSync } from "./mpwrSync.js";
 import { runWorkOrderSync } from "./mpwrWorkOrders.js";
 import { runScheduledKnowledgeJobs } from "./knowledgeBase.js";
 import { pollNewBookings, isFareHarborPollDue } from "./bookingConfirmations.js";
-import { normalizeFareHarborBookings } from "./fareharborNormalizer.js";
+import { normalizeFareHarborBookings, buildNewActivityAlert } from "./fareharborNormalizer.js";
 import { mirrorFareHarborContacts } from "./fareharborContacts.js";
 import { drainEmailQueue, defaultQueueDeps } from "./emailSender.js";
 import { loadDbClients } from "./clients.js";
@@ -111,6 +111,22 @@ try {
     try {
       const fullSweep = new Date().getUTCHours() === 10 && new Date().getUTCMinutes() < 5;
       const r = await normalizeFareHarborBookings(crmSupabase, { mode: fullSweep ? "full" : "recent" });
+      // A brand-new FareHarbor item name was auto-added to `activities` (so its
+      // bookings stay visible) — text the owner once so the guessed category/location
+      // can be reviewed. Created rows exist after this tick, so it can't repeat.
+      const alert = buildNewActivityAlert(r.activitiesCreated);
+      if (alert) {
+        console.log(`[CRON-WORKER] ${alert}`);
+        if (process.env.TEST_MODE !== "true") {
+          try {
+            await twilioClient.messages.create({
+              body: alert.slice(0, 480),
+              from: process.env.TWILIO_PHONE_NUMBER || "+18668906657",
+              to: "+17202892483", // Highmark owner (same as selfSignup TEAM_NOTIFY_PHONE)
+            });
+          } catch (e) { console.error(`[CRON-WORKER] new-activity alert SMS failed: ${e.message}`); }
+        }
+      }
       if (r.updated || r.unresolved.length) {
         console.log(`[CRON-WORKER] FH normalize (${r.mode}): ${r.updated} updated ` +
           `(${r.customersLinked} customer links, ${r.customersCreated} new customers, ${r.activitiesLinked} activities), ` +

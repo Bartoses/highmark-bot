@@ -86,6 +86,50 @@ export function buildActivityIndex(activities = []) {
   return index;
 }
 
+// ── New-item auto-create ─────────────────────────────────────────────────────
+// FareHarbor items get renamed / re-released every season ("2026 Polaris 850 Khaos
+// 155" Slash • Steamboat"). A booking for an item with NO `activities` row can't
+// join daily_manifest, so it silently vanished from ops/briefings/revenue (34
+// bookings, Nov 2026). Rather than hide those, create the activity from the
+// item name with a best-guess category/location and alert the owner to review it.
+// Only when NO row carries that exact name — an ambiguous name is never guessed.
+const SLED_RE    = /\b(polaris|khaos|rmk|indy|voyageur|boost|patriot|sled\s*ski|snowmobile|slash)\b/i;
+const TRAILER_RE = /\btrailer\b/i;
+const RZR_RE     = /\brzr\b/i;
+const TOUR_RE    = /\b(tour|ride|guided|adventure|experience)\b/i;
+
+export function deriveActivityFromItemName(itemName, company = null) {
+  const name = String(itemName ?? "").replace(/\s+/g, " ").trim();
+  if (!name) return null;
+
+  const isRea = /rabbitears/i.test(company ?? "");
+  let location = /kremmling/i.test(name) ? "kremmling"
+              : /steamboat/i.test(name)  ? "steamboat"
+              : /north\s*routt/i.test(name) ? "north_routt"
+              : isRea ? "rabbit_ears" : "steamboat";
+
+  let category;
+  if (TRAILER_RE.test(name))                         category = "trailer";
+  else if (RZR_RE.test(name))                        category = "rzr_rental";
+  else if (!isRea && SLED_RE.test(name) && !/guided|private|pro-ride/i.test(name)) category = "sled_rental";
+  else if (TOUR_RE.test(name))                       category = "guided_tour";
+  else                                               category = "other";
+
+  // Friendly label: drop the model-year prefix and the " • Location" suffix.
+  const display = name.replace(/^(19|20)\d{2}\s+/, "").replace(/\s*[•·]\s*[^•·]*$/, "").trim() || name;
+  // fareharbor_item_name stays VERBATIM (FareHarbor names contain double spaces and
+  // the match is exact); only the label/guesses use the whitespace-collapsed copy.
+  return { fareharbor_item_name: String(itemName), display_name: display, category, location };
+}
+
+export function buildNewActivityAlert(created = []) {
+  if (!created.length) return null;
+  const lines = created.slice(0, 4).map(a => `${a.display_name} (${a.category}/${a.location})`);
+  const more = created.length > 4 ? ` +${created.length - 4} more` : "";
+  return `Highmark: ${created.length} new FareHarbor item${created.length === 1 ? "" : "s"} auto-added to the CRM activities table: ` +
+    `${lines.join("; ")}${more}. Review names/categories in DB2 → activities.`;
+}
+
 // The UPDATE patch for one row — only columns that are currently NULL.
 export function planBookingPatch(row, fields, { customerId = null, activityId = null } = {}) {
   const patch = {};
@@ -152,12 +196,12 @@ async function listCandidatePks(crm, { mode, since, maxRows }) {
 }
 
 export async function normalizeFareHarborBookings(crm, {
-  mode = "recent", since = FH_NORMALIZE_SINCE, maxRows = 10000, dryRun = false,
+  mode = "recent", since = FH_NORMALIZE_SINCE, maxRows = 10000, dryRun = false, autoCreateActivities = true,
 } = {}) {
   const summary = {
     mode, dryRun, scanned: 0, updated: 0,
     customersLinked: 0, customersCreated: 0, activitiesLinked: 0, totalsFilled: 0,
-    unresolved: [], samples: [],
+    activitiesCreated: [], unresolved: [], samples: [],
   };
   if (!crm) return summary;
 
@@ -167,6 +211,32 @@ export async function normalizeFareHarborBookings(crm, {
   const { data: acts, error: actErr } = await crm.from("activities").select("id, fareharbor_item_name, is_archived");
   if (actErr) throw new Error(`fareharbor normalizer activities query failed: ${actErr.message}`);
   const activityIndex = buildActivityIndex(acts ?? []);
+  const knownNames = new Set((acts ?? []).map(a => a.fareharbor_item_name));
+  const createdByName = new Map(); // name → id, so one new item = one insert per run
+
+  // Create the activity for an item nobody has a row for. Returns its id, or null
+  // (ambiguous existing name, blank name, or insert failure → stays unresolved).
+  const createActivity = async (itemName, company) => {
+    if (!autoCreateActivities || !itemName || knownNames.has(itemName)) return null;
+    if (createdByName.has(itemName)) return createdByName.get(itemName);
+    const spec = deriveActivityFromItemName(itemName, company);
+    if (!spec) return null;
+    let id = "(new)";
+    if (!dryRun) {
+      const { data: made, error } = await crm.from("activities").insert(spec).select("id").single();
+      if (error || !made) {
+        // Lost a race (or a unique key) → someone else just created it; reuse theirs.
+        const { data: again } = await crm.from("activities").select("id").eq("fareharbor_item_name", itemName).maybeSingle();
+        if (!again) return null;
+        createdByName.set(itemName, again.id);
+        return again.id;
+      }
+      id = made.id;
+    }
+    createdByName.set(itemName, id);
+    summary.activitiesCreated.push({ ...spec, id });
+    return id;
+  };
 
   const customerCache = new Map();
 
@@ -196,6 +266,7 @@ export async function normalizeFareHarborBookings(crm, {
     let activityId = null;
     if (row.activity_id == null) {
       activityId = f.itemName ? activityIndex.get(f.itemName) ?? null : null;
+      if (!activityId && f.itemName) activityId = await createActivity(f.itemName, row.company);
       if (!activityId) summary.unresolved.push({ pk: row.fareharbor_pk, reason: `no_activity_match:${f.itemName ?? "none"}` });
     }
 

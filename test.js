@@ -18714,8 +18714,9 @@ function makeFhMockCrm(seed) {
             return Promise.resolve({ data: null, error: { message: "duplicate key value violates unique constraint contacts_email_only_key" } });
           if (table === "contacts" && !st.insert.phone && st.insert.opted_in !== false)
             return Promise.resolve({ data: null, error: { message: "violates check constraint contacts_sms_needs_phone_chk" } });
-          const made = { id: `cust-${idn++}`, ...st.insert };
-          tables[table].push(made); writes.customerInserts++;
+          const made = { id: `${table === "activities" ? "act-new" : "cust"}-${idn++}`, ...st.insert };
+          tables[table].push(made);
+          if (table === "activities") writes.activityInserts = (writes.activityInserts ?? 0) + 1; else writes.customerInserts++;
           return Promise.resolve({ data: { id: made.id }, error: null });
         }
         return Promise.resolve({ data: run()[0] ?? null, error: null });
@@ -18857,7 +18858,7 @@ async function testFareHarborNormalizer() {
   let db = makeFhMockCrm(seed());
   let dry = await N.normalizeFareHarborBookings(db, { mode: "full", dryRun: true });
   chk("fhnorm: dry run writes nothing", db.writes.customerInserts === 0 && db.writes.bookingUpdates.length === 0, JSON.stringify(db.writes));
-  chk("fhnorm: dry run still reports the plan (3 rows to fix)", dry.updated === 3 && dry.customersCreated === 1, JSON.stringify({ u: dry.updated, c: dry.customersCreated }));
+  chk("fhnorm: dry run still reports the plan (4 rows to fix, incl. the new-item row)", dry.updated === 4 && dry.customersCreated === 1, JSON.stringify({ u: dry.updated, c: dry.customersCreated }));
 
   // apply
   db = makeFhMockCrm(seed());
@@ -18871,12 +18872,55 @@ async function testFareHarborNormalizer() {
   chk("fhnorm: fills total_cents / total_paid_cents from the payload", byPk["#1"].total_cents === 10000 && byPk["#1"].total_paid_cents === 10000);
   chk("fhnorm: leaves already-linked rows completely untouched",
     byPk["#4"].activity_id === "hand-mapped" && byPk["#4"].total_cents === 1 && !db.writes.bookingUpdates.some(w => w.pk === "#4"));
-  chk("fhnorm: unknown item + no contact is reported as unresolved, not guessed",
-    byPk["#5"].customer_id === null && byPk["#5"].activity_id === null &&
-    res.unresolved.some(u => u.pk === "#5" && u.reason === "no_contact") &&
-    res.unresolved.some(u => u.pk === "#5" && u.reason.startsWith("no_activity_match")));
+  chk("fhnorm: no contact is reported as unresolved (customer never guessed)",
+    byPk["#5"].customer_id === null && res.unresolved.some(u => u.pk === "#5" && u.reason === "no_contact"));
+  chk("fhnorm: a brand-new item name is AUTO-CREATED as an activity and linked (no longer hidden)",
+    typeof byPk["#5"].activity_id === "string" && byPk["#5"].activity_id.startsWith("act-new-") &&
+    db.tables.activities.some(a => a.fareharbor_item_name === "Brand New Tour" && a.category === "guided_tour" && a.location === "rabbit_ears") &&
+    res.activitiesCreated.length === 1 && db.writes.activityInserts === 1, JSON.stringify(res.activitiesCreated));
   chk("fhnorm: rows before the `since` cutoff are ignored", byPk["#6"].customer_id === null && !db.writes.bookingUpdates.some(w => w.pk === "#6"));
   chk("fhnorm: non-FareHarbor (MPWR CO-) rows are never touched", !db.writes.bookingUpdates.some(w => w.pk === "CO-AAA-BBB"));
+
+  // auto-create: opt-out, dry run, ambiguity, and verbatim names
+  let dbA = makeFhMockCrm(seed());
+  await N.normalizeFareHarborBookings(dbA, { mode: "full", autoCreateActivities: false });
+  chk("fhnorm: autoCreateActivities=false leaves an unknown item unresolved (no insert)",
+    dbA.writes.activityInserts === undefined && dbA.tables.bookings.find(r => r.fareharbor_pk === "#5").activity_id === null);
+  dbA = makeFhMockCrm(seed());
+  const dryNew = await N.normalizeFareHarborBookings(dbA, { mode: "full", dryRun: true });
+  chk("fhnorm: dry run reports the activity it WOULD create but inserts nothing",
+    dryNew.activitiesCreated.length === 1 && dbA.writes.activityInserts === undefined && dbA.tables.activities.length === 2);
+  const sp = { booking: { pk: 9, contact: { name: "Z", phone: "+19705550777" }, availability: { item: { name: 'Polaris 850 Khaos 155" Slash • Steamboat' } } } };
+  const sp2 = { booking: { pk: 10, contact: { name: "Y", phone: "+19705550778" }, availability: { item: { name: 'Polaris 850 Khaos 155" Slash • Steamboat' } } } };
+  dbA = makeFhMockCrm({ activities: [{ id: "x1", fareharbor_item_name: "Dup", is_archived: false }, { id: "x2", fareharbor_item_name: "Dup", is_archived: false }],
+    bookings: [
+      { fareharbor_pk: "#20", company: "coloradosledrentals", start_at: "2027-02-08", updated_at: new Date().toISOString(), customer_id: null, activity_id: null, total_cents: null, total_paid_cents: null, raw_payload: sp },
+      { fareharbor_pk: "#21", company: "coloradosledrentals", start_at: "2027-02-09", updated_at: new Date().toISOString(), customer_id: null, activity_id: null, total_cents: null, total_paid_cents: null, raw_payload: sp2 },
+      { fareharbor_pk: "#22", company: "coloradosledrentals", start_at: "2027-02-10", updated_at: new Date().toISOString(), customer_id: null, activity_id: null, total_cents: null, total_paid_cents: null,
+        raw_payload: { booking: { pk: 11, contact: { name: "W", phone: "+19705550779" }, availability: { item: { name: "Dup" } } } } },
+    ] });
+  const rNew = await N.normalizeFareHarborBookings(dbA, { mode: "full" });
+  const nb = Object.fromEntries(dbA.tables.bookings.map(r => [r.fareharbor_pk, r]));
+  chk("fhnorm: two bookings for one NEW item → ONE activity row, both linked",
+    dbA.writes.activityInserts === 1 && nb["#20"].activity_id === nb["#21"].activity_id && nb["#20"].activity_id.startsWith("act-new-"));
+  chk("fhnorm: an item name that already has ambiguous rows is NEVER auto-created or guessed",
+    nb["#22"].activity_id === null && rNew.unresolved.some(u => u.pk === "#22" && u.reason.startsWith("no_activity_match")));
+  chk("fhnorm: the created activity keeps the FareHarbor name verbatim (exact-match key)",
+    dbA.tables.activities.some(a => a.fareharbor_item_name === 'Polaris 850 Khaos 155" Slash • Steamboat'));
+
+  // pure: category / location / label derivation (names seen in prod, Nov 2026)
+  const d = (n, c = "coloradosledrentals") => N.deriveActivityFromItemName(n, c);
+  chk("fhnorm: derive — sled at Steamboat", (x => x.category === "sled_rental" && x.location === "steamboat" && x.display_name === 'Polaris 850 Khaos 155" Slash')(d('Polaris 850 Khaos 155" Slash • Steamboat')));
+  chk("fhnorm: derive — sled at Kremmling", (x => x.category === "sled_rental" && x.location === "kremmling")(d('Polaris 850 Khaos Slash 155" • Kremmling')));
+  chk("fhnorm: derive — strips the model-year prefix from the label", d('2026 Polaris 850 Khaos 165" Slash • Kremmling').display_name === 'Polaris 850 Khaos 165" Slash');
+  chk("fhnorm: derive — 'Indy Adventure' is a sled, not a tour", d('Polaris S4 Indy Adventure 137" 7S  • Steamboat').category === "sled_rental");
+  chk("fhnorm: derive — guided backcountry (CSR) is a guided tour", d("Pro-Ride Private Guided Backcountry Adventure (Full Day)").category === "guided_tour");
+  chk("fhnorm: derive — Rabbit Ears tour → guided_tour / rabbit_ears", (x => x.category === "guided_tour" && x.location === "rabbit_ears")(d('Sunset Ride - 3 Hour "Private"', "rabbitearsadventures")));
+  chk("fhnorm: derive — trailer + RZR", d("2-Place Trailer - Kremmling").category === "trailer" && d("2025 Polaris RZR Experience • 4 Seater • Kremmling").category === "rzr_rental");
+  chk("fhnorm: derive — unknown things are 'other' (still visible), blank is null", d("Gift Cards").category === "other" && N.deriveActivityFromItemName("  ") === null);
+  chk("fhnorm: derive — keeps double spaces verbatim", d('Sled Ski - Polaris S4 VOYAGEUR 146" 7S  • Steamboat').fareharbor_item_name === 'Sled Ski - Polaris S4 VOYAGEUR 146" 7S  • Steamboat');
+  chk("fhnorm: alert text — none when nothing created, readable when created",
+    N.buildNewActivityAlert([]) === null && /1 new FareHarbor item .*Boost Khaos 165 \(sled_rental\/steamboat\)/.test(N.buildNewActivityAlert([{ display_name: "Boost Khaos 165", category: "sled_rental", location: "steamboat" }])));
 
   // idempotent: a second pass has nothing left to do for the resolvable rows
   const res2 = await N.normalizeFareHarborBookings(db, { mode: "full" });
