@@ -19215,6 +19215,16 @@ async function testSnowReport() {
     g.now.temp_f === 23 && g.now.feels_f === 10 && g.now.wind_mph === 20 && g.now.gust_mph === 40 && g.next_24h_in === 6 && g.next_72h_in === 6, JSON.stringify(g.now) + " " + g.next_24h_in);
   chk("snow: NWS days are Denver calendar days (a 12-h amount starting 11 pm splits across midnight) with snow, high/low and a snow icon code",
     g.days[0].date === "2026-12-02" && g.days[0].snow_in === 2.3 && g.days[0].hi_f === 23 && g.days[1].snow_in === 3.7 && g.days[0].code >= 71 && g.days.some(d => d.date === "2026-12-05" && d.snow_in === 1), JSON.stringify(g.days));
+  chk("snow: Weather Service words → amounts (<½″, <1″, 1″, 1–3″, 2″) and the chance of snow per period",
+    S.parseSnowPhrase("Snow. New snow accumulation of less than half an inch possible.")?.text === "<½″" && S.parseSnowPhrase("New snow accumulation of less than one inch possible.")?.text === "<1″"
+    && S.parseSnowPhrase("New snow accumulation of around one inch possible.")?.text === "1″" && S.parseSnowPhrase("New snow accumulation of 1 to 3 inches possible.")?.max === 3
+    && S.parseSnowPhrase("New snow accumulation of around 2 inches possible.")?.text === "2″" && S.parseSnowPhrase("Sunny, with a high near 21.") === null);
+  {
+    const per = S.summarizeNwsText([{ name: "Tonight", shortForecast: "Patchy Blowing Snow", probabilityOfPrecipitation: { value: 2 }, detailedForecast: "Low around 15." },
+      { name: "Saturday Night", shortForecast: "Snow Showers", probabilityOfPrecipitation: { value: 79 }, detailedForecast: "Snow showers. New snow accumulation of 1 to 3 inches possible." }]);
+    chk("snow: forecast periods — blowing snow is not a snowfall; Saturday Night 1–3″ (79%)",
+      per[0].snowy === false && per[0].snow === null && per[1].snowy === true && per[1].snow === "1–3″" && per[1].pop === 79);
+  }
   chk("snow: ISO-8601 durations", S.isoDurationHours("PT6H") === 6 && S.isoDurationHours("P1D") === 24 && S.isoDurationHours("P3DT10H") === 82 && S.isoDurationHours("bad") === 1);
 
   // CAIC: today's areaIds change, so match by polygon
@@ -19235,7 +19245,8 @@ async function testSnowReport() {
     forecasts: S.SNOW_PLACES.map(p => fc(p.key === "buff_pass" ? 9 : p.key === "hahns_peak" ? 7 : 1)), errors: { avalanche: "HTTP 500" } });
   const buff = rep.places.find(p => p.key === "buff_pass");
   chk("snow: Buff Pass shows the summit station's numbers, both stations listed; places with no reading show none (not 0)",
-    buff.depth_in === 22 && buff.new_7d_in === 14 && buff.stations.length === 2 && buff.stations[1].depth_in === 11 && rep.places.find(p => p.key === "rabbit_ears").depth_in === null);
+    buff.depth_in === 22 && buff.new_7d_in === 14 && buff.stations.length === 2 && buff.sensor === "Tower sensor · 10,610 ft" && /forecast\.weather\.gov\/MapClick\.php\?lat=40\.5374/.test(buff.wx_url)
+    && /no snow sensor/.test(rep.places.find(p => p.key === "ski_area").sensor) && buff.stations[1].depth_in === 11 && rep.places.find(p => p.key === "rabbit_ears").depth_in === null);
   chk("snow: storm alert = the biggest 3-day forecast ≥ 6″ (Buff Pass 9″, Hahns Peak 7″ also listed); a dead source is reported, not fatal",
     rep.storm?.key === "buff_pass" && rep.storm.inches === 9 && rep.storm.places.length === 2 && rep.storm.peak_date === "2026-12-03" && rep.errors.avalanche === "HTTP 500");
   chk("snow: bot summary names places, depth, new snow, forecast", /Buffalo Pass: 22" on ground \(\+3" 24h\), 9" forecast next 7 days/.test(S.snowReportSummary(rep)), S.snowReportSummary(rep));

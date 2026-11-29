@@ -856,10 +856,13 @@ The **🔧 FLEET / WORK ORDERS** section surfaces open MPWR maintenance scoped t
 
 ### Snow report (snowReport.js, 2026-11-29)
 Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
-Guide app **Snow** tab (everyone; bottom tab bar): "the range" (places south → north, tap a peak) by On ground / New 24h / Last 7d /
-Next 7d; per place: depth + new 24 h / 7 d (from the hourly SNOTEL depth series: median of 3 readings, never negative), next 24 h / 3 d / 7 d
-snow, now temp / feels-like / wind / gusts, 7-day strip, CAIC danger by band (today + tomorrow, problem, summary), each station with its
-reading time, COtrip + mountain-report links; storm banner when ≥ 6″ in 3 days; NWS alert banner; ranking. Places: Gore/Lynx Pass, Rabbit Ears,
+Guide app **Snow** tab (everyone; bottom tab bar), laid out from Sean's example screenshot (2026-11-29): "the range" (peak height = the
+picked number, places south → north, tap a peak) + one place card: name, sensor + elevation, big number, 4 tappable tiles (On ground /
+Last 7d / Next 24h / Next 7d — they also set the range), now° · high/low, "Avy N Word ›" (expands CAIC danger by band, today + tomorrow,
+problem, summary), 📷 Cam, the NWS forecast in words ("Saturday Night 1–3″ (79%)", `parseSnowPhrase`; "slight chance" periods skipped,
+more/less shows every period), a 7-day snow bar chart, "Full 7-day forecast (weather.gov)", Stations + links; then a table of every spot
+(Ground · Last 7d · Next 7d · Avy 1–5). Depth + new 24 h / 7 d come from the hourly SNOTEL depth series (median of 3 readings, never
+negative). Storm banner when ≥ 6″ in 3 days; NWS alert banner. Places: Gore/Lynx Pass, Rabbit Ears,
 Steamboat ski area (forecast only — no SNOTEL on the mountain), Buffalo Pass (summit Tower + road Dry Lake), California Park, Steamboat Lake,
 Hahns Peak. Server cache: SNOTEL/alerts 15 min, forecast/avalanche 30 min; Refresh forces a re-read at most once a minute.
 **Bugs fixed with it:** the bot's `snotelStations` pointed "Rabbit Ears" at 713 (= Red Mountain Pass, San Juan Co.) and "Columbine" at 369

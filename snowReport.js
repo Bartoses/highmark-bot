@@ -151,14 +151,37 @@ export function summarizeNwsGrid(props, now = Date.now()) {
     updated_at: props.updateTime ?? null,
   };
 }
+// NWS text forecast ("Tonight", "Monday", …): the snow amount from "New snow accumulation of …" and the chance of precip.
+const NUMW = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20 };
+const numOf = w => (/^\d+(\.\d+)?$/.test(w) ? Number(w) : NUMW[String(w).toLowerCase()] ?? null);
+export function parseSnowPhrase(text) {
+  const m = /new snow accumulation of ([^.]*?)\s*(?:inch|inches)\b/i.exec(String(text ?? ""));
+  if (!m) return null;
+  const t = m[1].trim().toLowerCase();
+  if (/less than (?:a |one )?half(?: an)?/.test(t)) return { text: "<½″", max: 0.5 };
+  let r = /less than (?:about )?(\w+)/.exec(t); if (r && numOf(r[1]) != null) return { text: `<${numOf(r[1])}″`, max: numOf(r[1]) };
+  r = /(\w+)\s+to\s+(\w+)/.exec(t); if (r && numOf(r[1]) != null && numOf(r[2]) != null) return { text: `${numOf(r[1])}–${numOf(r[2])}″`, max: numOf(r[2]) };
+  r = /(?:around|about|up to)?\s*(\w+)$/.exec(t); if (r && numOf(r[1]) != null) return { text: `${numOf(r[1])}″`, max: numOf(r[1]) };
+  return null;
+}
+export function summarizeNwsText(periods) {
+  return (periods ?? []).slice(0, 14).map(p => {
+    const snow = parseSnowPhrase(p.detailedForecast);
+    const pop = p.probabilityOfPrecipitation?.value ?? null;
+    return { name: p.name, short: p.shortForecast ?? "", pop, snow: snow?.text ?? null, snow_max: snow?.max ?? 0,
+      snowy: !!snow || /snow/i.test(p.shortForecast ?? "") && !/blowing snow/i.test(p.shortForecast ?? "") || false };
+  });
+}
 export async function fetchNwsForecast(p, { fetchImpl = fetch, now = Date.now() } = {}) {
-  const grid = await cached(`nwspt:${p.lat},${p.lon}`, 864e5, async () => {
+  const urls = await cached(`nwspt2:${p.lat},${p.lon}`, 864e5, async () => {
     const j = await getJson(`${NWS}/points/${p.lat.toFixed(4)},${p.lon.toFixed(4)}`, fetchImpl);
     if (!j?.properties?.forecastGridData) throw new Error("no NWS grid");
-    return j.properties.forecastGridData;
+    return { grid: j.properties.forecastGridData, text: j.properties.forecast ?? null };
   });
-  const g = await getJson(grid, fetchImpl, 20000);
-  return summarizeNwsGrid(g?.properties, now);
+  const [g, t] = await Promise.all([getJson(urls.grid, fetchImpl, 20000), urls.text ? getJson(urls.text, fetchImpl, 20000).catch(() => null) : null]);
+  const out = summarizeNwsGrid(g?.properties, now);
+  if (out) out.periods = summarizeNwsText(t?.properties?.periods);
+  return out;
 }
 
 // ── Open-Meteo (fallback only — its free tier is for non-commercial use) ────────────────────────────────────────────
@@ -290,7 +313,9 @@ export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], a
       key: pl.key, name: pl.name, short: pl.short, lat: pl.at.lat, lon: pl.at.lon, ft: pl.at.ft,
       depth_in: main?.depth_in ?? null, new_24h_in: main?.new_24h_in ?? null, new_7d_in: main?.new_7d_in ?? null,
       stations, now: fc?.now ?? null, sky: skyFor(fc?.now?.code), next_24h_in: fc?.next_24h_in ?? null, next_72h_in: fc?.next_72h_in ?? null,
-      next_7d_in: next7(fc), days: fc?.days ?? [], avalanche: avalanche[i] ?? null, alerts: alerts[i] ?? [],
+      next_7d_in: next7(fc), days: fc?.days ?? [], periods: fc?.periods ?? [], avalanche: avalanche[i] ?? null, alerts: alerts[i] ?? [],
+      sensor: main ? `${main.name} sensor · ${main.ft.toLocaleString("en-US")} ft` : `Forecast at ${pl.at.ft.toLocaleString("en-US")} ft · no snow sensor`,
+      wx_url: `https://forecast.weather.gov/MapClick.php?lat=${pl.at.lat}&lon=${pl.at.lon}`,
       storm: !!(fc && fc.next_72h_in >= STORM_INCHES), links: pl.links,
     };
   });
