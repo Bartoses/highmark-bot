@@ -19251,6 +19251,27 @@ async function testSnowReport() {
     rep.storm?.key === "buff_pass" && rep.storm.inches === 9 && rep.storm.places.length === 2 && rep.storm.peak_date === "2026-12-03" && rep.errors.avalanche === "HTTP 500");
   chk("snow: bot summary names places, depth, new snow, forecast", /Buffalo Pass: 22" on ground \(\+3" 24h\), 9" forecast next 7 days/.test(S.snowReportSummary(rep)), S.snowReportSummary(rep));
 
+  // ride-day call + the morning-text line
+  const P = (o) => ({ depth_in: 30, avalanche: null, now: { gust_mph: 10, feels_f: 15 }, alerts: [], ...o });
+  const lvl = (o) => S.rideCall(P(o)).level;
+  chk("snow: ride call — Good by default; Watch for a thin base / avalanche 3 / gusts 30+ / feels 0° / an advisory; Tough for under 8″ / avalanche 4+ / gusts 45+ / feels −20° / a warning",
+    lvl({}) === "good" && lvl({ depth_in: 12 }) === "watch" && lvl({ avalanche: { days: [{ top: { level: 3, word: "Considerable" } }] } }) === "watch"
+    && lvl({ now: { gust_mph: 32, feels_f: 15 } }) === "watch" && lvl({ now: { gust_mph: 5, feels_f: -3 } }) === "watch" && lvl({ alerts: [{ event: "Winter Weather Advisory" }] }) === "watch"
+    && lvl({ depth_in: 6 }) === "tough" && lvl({ avalanche: { days: [{ top: { level: 4, word: "High" } }] } }) === "tough" && lvl({ now: { gust_mph: 50, feels_f: 10 } }) === "tough"
+    && lvl({ now: { gust_mph: 5, feels_f: -25 } }) === "tough" && lvl({ alerts: [{ event: "Winter Storm Warning" }] }) === "tough"
+    && lvl({ depth_in: null }) === "good" && S.rideCall(P({ depth_in: 6, avalanche: { days: [{ top: { level: 3, word: "Considerable" } }] } })).reasons.join() === "thin snow (6″),avalanche Considerable");
+  chk("snow: every place in the report carries its ride call", rep.places.every(p => ["good", "watch", "tough"].includes(p.call?.level)) && rep.places.find(p => p.key === "rabbit_ears").call.level === "good");
+  const bl = S.snowBriefingLine(rep);
+  chk("snow: morning-text line = deepest spots (+new), worst avalanche, storm; nothing when no sensor has data",
+    bl === "❄️ Buff Pass 22″ (+3) · Storm: ~9″ Buffalo Pass in 3 days" && S.snowBriefingLine({ places: [] }) === null, bl);
+  {
+    const OB = await import("./operatorBriefing.js");
+    const line = OB.buildConditionsLine({ weather: { rabbit_ears_pass: { temp: 21, desc: "clear" } }, snow: { stations: { a: { snow_depth_in: 2 } }, avalanche_danger: "Alpine: Low", line: "❄️ Buff Pass 22″ · Avy 3 Considerable" } });
+    const old = OB.buildConditionsLine({ snow: { stations: { a: { name: "X", snow_depth_in: 40 } }, avalanche_danger: "Alpine: Low | Treeline: Low" } });
+    chk("snow: the morning text's conditions use the snow line when there is one (old rows still work)",
+      line === "21°F clear\n❄️ Buff Pass 22″ · Avy 3 Considerable" && old === '40" base, Avalanche: Low', line + " | " + old);
+  }
+
   // getSnowReport with every source failing → still a report, each failure named
   S.clearSnowCache();
   const dead = await S.getSnowReport({ fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) }) });

@@ -150,9 +150,14 @@
   .stline { font-size:14px; border-top:1px solid var(--line); padding:8px 0; } .stline:first-child { border-top:0; }
   .lnk { display:inline-block; margin:8px 8px 0 0; }
   .range .pcard { border-top:1px solid var(--line); margin:8px -8px -6px; padding:14px; }
-  .tiles { display:grid; grid-template-columns:repeat(4,1fr); gap:6px; margin-top:12px; }
+  .tiles { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; margin-top:12px; }
   .tile { border:1px solid var(--line); background:#F4F6F8; border-radius:12px; padding:8px 2px; font-family:inherit; color:var(--ink); text-align:center; min-height:58px; }
-  .tile b { display:block; font-size:19px; font-weight:800; } .tile span { font-size:12px; color:var(--muted); }
+  .tile b { display:block; font-size:17px; font-weight:800; } .tile span { font-size:11px; color:var(--muted); line-height:1.2; display:block; }
+  .callrow { margin-top:12px; font-size:15px; font-weight:700; }
+  .call { display:inline-block; border-radius:999px; padding:3px 11px; font-size:14px; font-weight:800; margin:0 4px; } .call.sm { font-size:12px; padding:2px 8px; }
+  .call.good { background:#E2F3EA; color:var(--ok); } .call.watch { background:#FFF3DF; color:#8A5A12; } .call.tough { background:var(--warnbg); color:var(--warn); }
+  .cdot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:middle; background:#C9D0D7; }
+  .cdot.good { background:#2E9D62; } .cdot.watch { background:#E0A030; } .cdot.tough { background:var(--red); }
   .tile[aria-pressed="true"] { border:2px solid var(--acc); background:#EAF3FC; } .tile[aria-pressed="true"] b { color:var(--acc); }
   .nowrow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; font-size:16px; }
   .linkb { border:0; background:none; font-family:inherit; color:var(--acc); font-weight:700; font-size:15px; padding:6px 0; }
@@ -169,7 +174,7 @@
   .fulllink { display:block; text-align:center; margin-top:12px; font-weight:700; color:var(--acc); }
   details.more { margin-top:10px; } details.more summary { cursor:pointer; color:var(--muted); font-size:14px; font-weight:700; padding:6px 0; }
   .stable { padding:6px 10px; }
-  .trow { display:grid; grid-template-columns:20px minmax(0,1.6fr) 1fr 1fr 1fr 34px; gap:4px; align-items:center; padding:11px 0; border-top:1px solid var(--line); font-size:15px; text-align:right; cursor:pointer; }
+  .trow { display:grid; grid-template-columns:16px minmax(0,2fr) 0.85fr 0.85fr 0.85fr 30px; gap:4px; align-items:center; padding:11px 0; border-top:1px solid var(--line); font-size:14px; text-align:right; cursor:pointer; }
   .trow .sp { text-align:left; font-weight:800; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; } .trow .n { text-align:left; color:var(--muted); font-weight:800; }
   .trow.th { border-top:0; font-size:11px; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); font-weight:700; cursor:default; padding:6px 0; }
   .trow.th span:nth-child(2) { text-align:left; } .trow .hot { color:var(--acc); font-weight:800; }
@@ -641,8 +646,9 @@
   // ── Snow: live snow on the ground, new snow, forecast, weather and avalanche danger where we ride (GET /guide/api/snow) ──
   // Layout per Sean's example: the range (peak height = the chosen number), one place card (4 tappable numbers, now / high / low,
   // avalanche, cam, the Weather Service forecast in words, a 7-day snow bar chart) and a table of every spot.
-  var SNOW_METRICS = [["ground", "On ground"], ["new7", "Last 7d"], ["next24", "Next 24h"], ["next7", "Next 7d"]];
-  function snowVal(p, m) { return m === "ground" ? p.depth_in : m === "new7" ? p.new_7d_in : m === "next24" ? p.next_24h_in : p.next_7d_in; }
+  var SNOW_METRICS = [["ground", "On ground"], ["new24", "New 24h"], ["new7", "Last 7d"], ["next24", "Next 24h"], ["next7", "Next 7d"]];
+  function snowVal(p, m) { return m === "ground" ? p.depth_in : m === "new24" ? p.new_24h_in : m === "new7" ? p.new_7d_in : m === "next24" ? p.next_24h_in : p.next_7d_in; }
+  function callPill(c, small) { return c ? "<span class='call " + c.level + (small ? " sm" : "") + "'>" + esc(c.word) + "</span>" : ""; }
   function inch(v) { return v == null ? "—" : (Math.round(v * 10) / 10) + "″"; }
   function plus(v) { return v == null ? "—" : "+" + inch(v); }
   function deg(v) { return v == null ? "—" : v + "°"; }
@@ -686,7 +692,7 @@
   function forecastWords(p) {
     var per = p.periods || [];
     if (!per.length) return "";
-    var snowy = per.filter(function (x) { return x.snow || (x.snowy && (x.pop || 0) >= 30); });   // skip "slight chance" noise
+    var snowy = per.filter(function (x) { return (x.snow || x.snowy) && ((x.pop || 0) >= 30 || x.snow_max >= 2); });   // skip low-chance flurries
     var line = function (x) { return esc(x.name) + (x.snow ? " <b>" + esc(x.snow) + "</b>" : "") + (x.pop != null ? " <span class='meta'>(" + x.pop + "%)</span>" : ""); };
     var short = snowy.length ? snowy.slice(0, 4).map(line).join(" · ") : "No snow in the forecast · " + esc(per[0].name) + ": " + esc(per[0].short);
     var all = per.map(function (x) { return "<div class='fper'><b>" + esc(x.name) + "</b> " + esc(x.short) + (x.snow ? " · <b>" + esc(x.snow) + "</b>" : "") + (x.pop ? " <span class='meta'>(" + x.pop + "%)</span>" : "") + "</div>"; }).join("");
@@ -727,12 +733,13 @@
     h += "<div class='pcard'><div class='snowhead'><div><h3>" + esc(p.name || "") + "</h3><div class='meta'>" + esc(p.sensor || "") + "</div></div>" +
       "<div class='bigsnow'>" + inch(snowVal(p, m)) + "<small>" + esc(mLabel.toLowerCase()) + "</small></div></div>";
     h += "<div class='tiles'>" + SNOW_METRICS.map(function (x) {
-      var v = snowVal(p, x[0]); return "<button class='tile' data-sm='" + x[0] + "' aria-pressed='" + (m === x[0]) + "'><b>" + (x[0] === "new7" ? plus(v) : inch(v)) + "</b><span>" + x[1] + "</span></button>"; }).join("") + "</div>";
+      var v = snowVal(p, x[0]); return "<button class='tile' data-sm='" + x[0] + "' aria-pressed='" + (m === x[0]) + "'><b>" + (x[0] === "new7" || x[0] === "new24" ? plus(v) : inch(v)) + "</b><span>" + x[1] + "</span></button>"; }).join("") + "</div>";
+    if (p.call) h += "<div class='callrow'>Ride call " + callPill(p.call) + (p.call.reasons.length ? " <span class='meta'>" + esc(p.call.reasons.join(" · ")) + "</span>" : " <span class='meta'>nothing flagged</span>") + "</div>";
     h += "<div class='nowrow'><span>🌡 <b>" + deg(p.now && p.now.temp_f) + "</b> · " + deg(today.hi_f) + "/" + deg(today.lo_f) + "</span>" +
       "<button class='linkb strong' id='avyB' type='button'>" + (top ? "Avy <span class='dpill d" + top.level + "'>" + top.level + "</span> " + esc(top.word) : "Avy not rated") + " ›</button>" +
       (cam ? "<a class='camb' href='" + esc(cam.url) + "' target='_blank' rel='noopener'>📷 Cam</a>" : "") + "</div>";
     if (p.now && (p.now.wind_mph != null || p.now.feels_f != null)) h += "<div class='meta' style='margin-top:4px'>Feels " + deg(p.now.feels_f) + " · wind " + (p.now.wind_mph == null ? "—" : p.now.wind_mph + " mph") + (p.now.gust_mph ? ", gusts " + p.now.gust_mph : "") +
-      (p.new_24h_in ? " · <b>+" + inch(p.new_24h_in) + " last 24h</b>" : "") + "</div>";
+"</div>";
     if (S.snowAvy) h += "<div class='avybox'>" + avyHtml(p.avalanche) + "</div>";
     h += forecastWords(p) + barsHtml(p.days);
     h += "<a class='fulllink' href='" + esc(p.wx_url || "https://www.weather.gov/") + "' target='_blank' rel='noopener'>Full 7-day forecast (weather.gov) ›</a>";
@@ -745,12 +752,12 @@
     h += "</div></div>";
     // every spot
     var ranked = places.slice().sort(function (a, b) { var x = snowVal(a, m), y = snowVal(b, m); return (y == null ? -1 : y) - (x == null ? -1 : x); });
-    h += "<div class='card stable'><div class='trow th'><span></span><span>Spot</span><span>Ground</span><span>Last 7d</span><span>Next 7d</span><span>Avy</span></div>" + ranked.map(function (x, i) {
+    h += "<div class='card stable'><div class='trow th'><span></span><span>Spot</span><span>Ground</span><span>" + (m === "new24" ? "New 24h" : "Last 7d") + "</span><span>" + (m === "next24" ? "Next 24h" : "Next 7d") + "</span><span>Avy</span></div>" + ranked.map(function (x, i) {
       var t = avyTop(x);
-      return "<div class='trow" + (x.key === S.snowPick ? " sel" : "") + "' data-sp='" + esc(x.key) + "' role='button' tabindex='0'><span class='n'>" + (i + 1) + "</span><span class='sp'>" + esc(x.short) + "</span>" +
-        "<span" + (m === "ground" ? " class='hot'" : "") + ">" + inch(x.depth_in) + "</span><span" + (m === "new7" ? " class='hot'" : "") + ">" + plus(x.new_7d_in) + "</span>" +
+      return "<div class='trow" + (x.key === S.snowPick ? " sel" : "") + "' data-sp='" + esc(x.key) + "' role='button' tabindex='0'><span class='n'>" + (i + 1) + "</span><span class='sp'><i class='cdot " + (x.call ? x.call.level : "") + "' title='" + esc(x.call ? x.call.word : "") + "'></i>" + esc(x.short) + "</span>" +
+        "<span" + (m === "ground" ? " class='hot'" : "") + ">" + inch(x.depth_in) + "</span><span" + (m === "new7" || m === "new24" ? " class='hot'" : "") + ">" + plus(m === "new24" ? x.new_24h_in : x.new_7d_in) + "</span>" +
         "<span" + (m === "next7" || m === "next24" ? " class='hot'" : "") + ">" + inch(m === "next24" ? x.next_24h_in : x.next_7d_in) + "</span><span>" + (t ? "<span class='dpill d" + t.level + "'>" + t.level + "</span>" : "<span class='meta'>–</span>") + "</span></div>";
-    }).join("") + (m === "next24" ? "<p class='hint' style='margin:6px 0 0'>Next 7d column shows the next 24 h while that number is picked.</p>" : "") + "</div>";
+    }).join("") + "<p class='hint' style='margin:6px 0 0'>Dot = ride call: <span class='cdot good'></span>Good <span class='cdot watch'></span>Watch <span class='cdot tough'></span>Tough</p></div>";
     var errs = Object.keys(r.errors || {});
     h += "<p class='hint'>Snow: NRCS SNOTEL sensors (hourly). Forecast: National Weather Service. Avalanche: CAIC (1 Low · 2 Moderate · 3 Considerable · 4 High · 5 Extreme). " + (errs.length ? "<b>Couldn't reach: " + esc(errs.join(", ")) + "</b> — showing what we have." : "") +
       " Roads + chain law: <a href='" + esc(r.sources.roads_url) + "' target='_blank' rel='noopener'>COtrip</a>.</p>";

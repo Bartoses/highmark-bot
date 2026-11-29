@@ -17,7 +17,7 @@ import { getDefaultClient, getAllClients } from "./clients.js";
 import { runCrawlerForClient, buildCrawlerContext } from "./crawler.js";
 import { runOptimizationAnalysis } from "./optimizationEngine.js";
 import { getActivePartnerActivities, buildPartnerActivitiesContext } from "./partnerActivities.js";
-import { getSnowReport, snowReportSummary } from "./snowReport.js";
+import { getSnowReport, snowReportSummary, snowBriefingLine } from "./snowReport.js";
 
 const FAREHARBOR_BASE     = "https://fareharbor.com/api/external/v1";
 const OPENWEATHER_BASE    = "https://api.openweathermap.org/data/2.5";
@@ -431,7 +431,7 @@ async function refreshSnowConditions(supabase, client) {
       client_id:       "csr_rea",
       type:            "snow_conditions",
       key:             "snow_conditions",
-      data:            { stations: stationResults, avalanche_danger: avalancheDanger, storm: report.storm ?? null },
+      data:            { stations: stationResults, avalanche_danger: avalancheDanger, storm: report.storm ?? null, line: snowBriefingLine(report) },
       summary,
       fetched_at:      new Date().toISOString(),
       next_refresh_at: new Date(Date.now() + THREE_HOURS_MS).toISOString(),

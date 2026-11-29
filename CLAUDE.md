@@ -864,7 +864,13 @@ more/less shows every period), a 7-day snow bar chart, "Full 7-day forecast (wea
 (Ground · Last 7d · Next 7d · Avy 1–5). Depth + new 24 h / 7 d come from the hourly SNOTEL depth series (median of 3 readings, never
 negative). Storm banner when ≥ 6″ in 3 days; NWS alert banner. Places: Gore/Lynx Pass, Rabbit Ears,
 Steamboat ski area (forecast only — no SNOTEL on the mountain), Buffalo Pass (summit Tower + road Dry Lake), California Park, Steamboat Lake,
-Hahns Peak. Server cache: SNOTEL/alerts 15 min, forecast/avalanche 30 min; Refresh forces a re-read at most once a minute.
+Hahns Peak. Sean's follow-up answers (2026-11-29): opens on the spot with the most for the picked number (a spot with a sensor first),
+default Next 7d, CSR light look; added a **New 24h** tile (5 tiles), a **ride call** per spot (`rideCall`, Good / Watch / Tough —
+Tough: < 8″ on ground, avalanche 4+, gusts 45+, feels ≤ −20°, Blizzard/Avalanche/Winter Storm Warning; Watch: < 18″, avalanche 3, gusts 30+,
+feels ≤ 0°, any other alert; first-guess thresholds in `RIDE_CALL_RULES`, tune with the crew) shown in the card + as a dot in the table,
+and a **snow line in the morning text** (`snowBriefingLine` → `knowledge_base.snow_conditions.data.line` → `buildConditionsLine`, e.g.
+"❄️ Buff Pass 22″ (+3) · Calif. Park 9″ · Stbt Lake 8″ · Avy 3 Considerable · next 7d: 2″ Ski area · Tough: Lynx Pass, Rabbit Ears"; also
+the reply to "snow"/"conditions"). Server cache: SNOTEL/alerts 15 min, forecast/avalanche 30 min; Refresh forces a re-read at most once a minute.
 **Bugs fixed with it:** the bot's `snotelStations` pointed "Rabbit Ears" at 713 (= Red Mountain Pass, San Juan Co.) and "Columbine" at 369
 (= Brumley, Lake Co.), and the old CSV report-generator URL + CAIC `api-proxy` URL both 400/404'd — `knowledge_base.snow_conditions` had been
 empty (`{stations:{}, avalanche_danger:null}`). `refreshSnowConditions` now uses snowReport.js (keeps the old data shape + adds
@@ -886,7 +892,7 @@ fallback poll likewise moved to the worker (`pollNewBookings` + `isFareHarborPol
 | FH items (catalog, pricing) | Daily 2am | JS from FH API |
 | FH availability | Every 3hr | JS from FH minimal endpoint |
 | Weather | Every 1hr | OpenWeather (Steamboat + Rabbit Ears Pass + Storm Peak) |
-| Snow conditions | Every 3hr (:30) | SNOTEL 4 stations + CAIC avalanche danger |
+| Snow conditions | Every 3hr (:30) | snowReport.js: 6 SNOTEL stations + NWS forecast + CAIC avalanche (+ morning-text snow line) |
 | Website | Monday 3am | Single Haiku call, hash-gated |
 | Whole-site crawl | Monday 4am | crawler.js BFS + per-page Haiku |
 | Optimization analysis | Daily 5am | optimizationEngine per client |

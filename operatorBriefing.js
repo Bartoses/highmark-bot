@@ -1822,11 +1822,14 @@ export function buildConditionsLine(snap) {
     ? s.avalanche_danger.split("|")[0].trim().replace("Alpine:", "Avalanche:").trim()
     : null;
 
+  // snowReport.js (via knowledge_base snow_conditions.line): the deepest spots + new snow, worst avalanche level, storm/next 7d
+  const snowLine = typeof s?.line === "string" && s.line ? s.line : null;
   const parts = [
     pass   ? `${pass.temp}°F ${pass.desc}` : (temp && desc ? `${temp} ${desc}` : null),
-    depth,
-    avDanger,
+    snowLine ? null : depth,
+    snowLine ? null : avDanger,
   ].filter(Boolean);
+  if (snowLine) return parts.length ? `${parts.join(", ")}\n${snowLine}` : snowLine;
 
   return parts.length ? parts.join(", ") : "Conditions unavailable.";
 }
@@ -3127,13 +3130,15 @@ function formatWeatherResponse(snap) {
     emit(loc.name, `${loc.name}: ${loc.temp}°F, ${loc.desc}`);
   }
 
-  if (s?.stations) {
+  if (typeof s?.line === "string" && s.line) {
+    lines.push(s.line);                       // snowReport.js: deepest spots + new snow, avalanche, storm / next 7d, Tough spots
+  } else if (s?.stations) {
     for (const st of Object.values(s.stations).slice(0, 2)) {
       const depth = st.snow_depth_in != null ? `${st.snow_depth_in}" snow` : "N/A";
       lines.push(`${st.name}: ${depth}`);
     }
   }
-  if (s?.avalanche_danger) {
+  if (s?.avalanche_danger && !s?.line) {
     lines.push(`Avalanche: ${s.avalanche_danger.split("|")[0].trim()}`);
   }
 
