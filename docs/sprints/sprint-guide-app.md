@@ -45,6 +45,15 @@ address), return minutes after the ride, seats per van. Table `shuttle_settings`
 `booking_staff_notes`. The sheet sync needs the "Weekly Shop Manifest" shared with the connected Google account (still
 "Permission denied" on 2026-11-23).
 
+## Snow tab (Sean, 2026-11-29: "real time and live snow amounts and weather and snow forecast at main places … avalanche forecast as well")
+- Everyone gets a **Snow** tab. Places south → north: Gore/Lynx Pass, Rabbit Ears Pass, Steamboat ski area, Buffalo Pass (summit + road),
+  California Park, Steamboat Lake, Hahns Peak. Switch On ground / New 24h / Last 7d / Next 7d; tap a peak for its card.
+- Sources (all free, no keys): NRCS SNOTEL stations hourly (snow on the ground, new snow), National Weather Service forecast (temp,
+  feels-like, wind, gusts, snow next 24 h / 3 / 7 days) + alerts, CAIC avalanche danger (today + tomorrow, by elevation band).
+- Storm banner when 6″+ is forecast in 3 days. Road status + webcams: links to COtrip and the mountain report for now.
+- Sean's answers: Snow tab (not the text), Buff Pass both stations, add Lynx Pass + the ski area, extras = wind/feels-like, road status,
+  webcams, storm alert.
+
 ## Navigation + New bookings + brand (Sean, 2026-11-28: "hard to read and understand on mobile, simple flow"; "new bookings in the last day or week with revenue"; "on brand"; "fresh data")
 - **Bottom tab bar**: Today · Season · New · Settings (managers); Today · Upcoming (guides, shop). Hidden on sub-screens
   (a booking, editors, save bar). Tapping Today again jumps back to today.

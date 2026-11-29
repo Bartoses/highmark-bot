@@ -3267,6 +3267,7 @@ async function main() {
     await testWaiverImport();         // Smartwaiver → waivers + contacts: email-match dedupe, consent only from verified+ticked, never downgrade, no DOB/DL
     await testOutboundMessaging();    // send API + queue + Resend webhook + suppression: consent enforced server-side, idempotent, fail-closed
     await testRideRecap();            // Ride Recap: item mapping, eligibility, missing-data rules, links/UTM, settings, referral hook, Gmail contract, snapshots
+    await testSnowReport();           // Snow tab: SNOTEL + NWS + CAIC + alerts, and the bot's snow knowledge
     await testGuideApp();             // Guide Ride Log slice 1: signed links, departures, claim/split, log, photos, recap uses them
     await testEmailTracking();        // opens + clicks: signed links (no open redirect), footer/unsubscribe untouched, bot filter, stats, public routes
   } catch (e) {
@@ -19165,6 +19166,95 @@ async function testRideMedia() {
     JSON.stringify(Array.from(ctx.HM_EMAIL_IMAGE_TYPES)) === JSON.stringify(M.EMAIL_IMAGE_TYPES));
 }
 
+async function testSnowReport() {
+  const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, detail || "expected truthy");
+  const S = await import("./snowReport.js");
+  S.clearSnowCache();
+  // stations: the ones the crew asked for, verified ids (713 = Red Mountain Pass and 369 = Brumley were wrong)
+  const ids = Object.values(S.SNOTEL_STATIONS).map(x => x.id);
+  const { CLIENTS } = await import("./clients.js").catch(() => ({}));
+  const csr = (CLIENTS ?? {}).csr_rea ?? (await import("./clients.js")).getAllClients?.().find?.(c => c.id === "csr_rea");
+  chk("snow: Rabbit Ears = 709, Buff Pass = Tower 825 + Dry Lake 457, Steamboat Lake/Hahns Peak = Elk River 467, California Park = Elkhead Divide 1252, Lynx Pass = 607",
+    S.SNOTEL_STATIONS.rabbit_ears.id === "709:CO:SNTL" && S.SNOTEL_STATIONS.tower.id === "825:CO:SNTL" && S.SNOTEL_STATIONS.dry_lake.id === "457:CO:SNTL"
+    && S.SNOTEL_STATIONS.elk_river.id === "467:CO:SNTL" && S.SNOTEL_STATIONS.elkhead_divide.id === "1252:CO:SNTL" && S.SNOTEL_STATIONS.lynx_pass.id === "607:CO:SNTL"
+    && !ids.includes("713:CO:SNTL") && !ids.includes("369:CO:SNTL"));
+  chk("snow: the bot's station list no longer points at Red Mountain Pass (713) or Brumley (369)",
+    !csr || (!JSON.stringify(csr.snotelStations).includes("713:CO") && !JSON.stringify(csr.snotelStations).includes("369:CO") && JSON.stringify(csr.snotelStations).includes("709:CO:SNTL")));
+  chk("snow: every place the crew named is there, south → north, Buff Pass with both stations",
+    ["rabbit_ears", "buff_pass", "steamboat_lake", "california_park", "hahns_peak", "lynx_pass", "ski_area"].every(k => S.SNOW_PLACES.some(p => p.key === k))
+    && S.SNOW_PLACES.every((p, i, a) => i === 0 || a[i - 1].at.lat <= p.at.lat + 0.02) && S.SNOW_PLACES.find(p => p.key === "buff_pass").stations.length === 2);
+
+  // SNOTEL: depth series → now / new 24 h / new 7 d (jitter-proof, never negative)
+  const series = [];
+  for (let h = 0; h <= 168; h++) {
+    const ms = Date.parse("2026-11-22T00:00:00-07:00") + h * 3600e3;
+    const v = h < 150 ? 10 + (h % 2) : 18 + (h % 2);                   // 10–11″ all week, then +8″ in the last day; ±1″ jitter
+    series.push({ date: new Date(ms - 7 * 3600e3).toISOString().slice(0, 16).replace("T", " "), value: v });
+  }
+  series[60].value = null;
+  const sum = S.summarizeSnotel({ SNWD: series, TOBS: [{ date: "x", value: 21.5 }], WTEQ: [{ date: "x", value: 3.1 }] });
+  chk("snow: SNOTEL depth now, +24 h and +7 d come from the hourly depth series (median of 3, ±1 h window)",
+    sum.depth_in === 18 && sum.new_24h_in === 7 && sum.new_7d_in === 8 && sum.temp_f === 21.5 && sum.swe_in === 3.1 && sum.reading_at === "2026-11-29T07:00:00.000Z", JSON.stringify(sum));
+  const melt = S.summarizeSnotel({ SNWD: series.map((x, i) => ({ ...x, value: 30 - Math.floor(i / 24) })) });
+  chk("snow: settling/melting never shows as negative new snow; no readings → null",
+    melt.new_24h_in === 0 && melt.new_7d_in === 0 && S.summarizeSnotel({ SNWD: [] }) === null);
+  chk("snow: AWDB hourly times are Mountain STANDARD time (UTC−7) all winter", S.awdbTimeToIso("2026-11-29 14:00") === "2026-11-29T14:00:00-07:00");
+
+  // NWS grid → now / next 24 h / days (amounts split over their hours, units converted)
+  const NOW = Date.parse("2026-12-02T19:00:00Z");                     // noon Denver
+  const grid = {
+    temperature: { values: [{ validTime: "2026-12-02T18:00:00+00:00/PT6H", value: -5 }, { validTime: "2026-12-03T00:00:00+00:00/P1D", value: -15 }] },
+    apparentTemperature: { values: [{ validTime: "2026-12-02T18:00:00+00:00/PT6H", value: -12 }] },
+    windSpeed: { values: [{ validTime: "2026-12-02T18:00:00+00:00/PT3H", value: 32.18688 }] },
+    windGust: { values: [{ validTime: "2026-12-02T18:00:00+00:00/PT3H", value: 64.37376 }] },
+    snowfallAmount: { values: [{ validTime: "2026-12-02T18:00:00+00:00/PT6H", value: 60.96 }, { validTime: "2026-12-03T06:00:00+00:00/PT12H", value: 101.6 }, { validTime: "2026-12-06T00:00:00+00:00/PT6H", value: 25.4 }] },
+    skyCover: { values: [{ validTime: "2026-12-02T18:00:00+00:00/P1D", value: 90 }] }, updateTime: "2026-12-02T18:30:00+00:00",
+  };
+  const g = S.summarizeNwsGrid(grid, NOW);
+  chk("snow: NWS forecast — now 23°F feels 10°F, wind 20 mph gusts 40; 2.4″ over 6 h counts 5/6 from noon; next 24 h = 2.0 + 4.0 = 6.0″",
+    g.now.temp_f === 23 && g.now.feels_f === 10 && g.now.wind_mph === 20 && g.now.gust_mph === 40 && g.next_24h_in === 6 && g.next_72h_in === 6, JSON.stringify(g.now) + " " + g.next_24h_in);
+  chk("snow: NWS days are Denver calendar days (a 12-h amount starting 11 pm splits across midnight) with snow, high/low and a snow icon code",
+    g.days[0].date === "2026-12-02" && g.days[0].snow_in === 2.3 && g.days[0].hi_f === 23 && g.days[1].snow_in === 3.7 && g.days[0].code >= 71 && g.days.some(d => d.date === "2026-12-05" && d.snow_in === 1), JSON.stringify(g.days));
+  chk("snow: ISO-8601 durations", S.isoDurationHours("PT6H") === 6 && S.isoDurationHours("P1D") === 24 && S.isoDurationHours("P3DT10H") === 82 && S.isoDurationHours("bad") === 1);
+
+  // CAIC: today's areaIds change, so match by polygon
+  const sq = (x0, y0, x1, y1) => [[[x0, y0], [x1, y0], [x1, y1], [x0, y1], [x0, y0]]];
+  const areas = [{ id: "A", geometry: { type: "Polygon", coordinates: sq(-107, 40.3, -106.5, 40.7) } },
+                 { id: "B", geometry: { type: "MultiPolygon", coordinates: [sq(-107.2, 40.75, -106.8, 41)] } }];
+  chk("snow: avalanche area = the CAIC polygon containing the spot; a spot a few hundred m outside a zone line gets the nearest zone; far away = none",
+    S.areaForPoint(areas, 40.37, -106.74) === "A" && S.areaForPoint(areas, 40.85, -106.97) === "B" && S.areaForPoint(areas, 40.298, -106.7) === "A" && S.areaForPoint(areas, 39.5, -105) === null);
+  const av = S.summarizeAvalanche({ dangerRatings: { days: [{ date: "2026-11-29T23:30:00Z", alp: "considerable", tln: "moderate", btl: "low" }, { date: "2026-11-30T23:30:00Z", alp: "noRating", tln: "high", btl: "low" }] },
+    avalancheSummary: { days: [{ content: "<p>Danger stays <b>elevated</b> &amp; touchy.</p>" }] }, avalancheProblems: { days: [[{ type: "persistentSlab" }, { type: "windSlab" }]] } });
+  chk("snow: avalanche danger by band, worst of the day, tomorrow, problems, plain-text summary",
+    av.days[0].alp.word === "Considerable" && av.days[0].btl.level === 1 && av.days[0].top.word === "Considerable" && av.days[1].alp === null && av.days[1].top.word === "High"
+    && av.problems.join() === "persistentSlab,windSlab" && av.summary === "Danger stays elevated & touchy.");
+
+  // the whole report, with one source down
+  const fc = (snow72) => ({ now: { temp_f: 20 }, next_24h_in: 1, next_72h_in: snow72, days: [{ date: "2026-12-03", snow_in: snow72 }, { date: "2026-12-04", snow_in: 0 }] });
+  const rep = S.buildSnowReport({ snotel: { "825:CO:SNTL": { depth_in: 22, new_24h_in: 3, new_7d_in: 14 }, "457:CO:SNTL": { depth_in: 11 } },
+    forecasts: S.SNOW_PLACES.map(p => fc(p.key === "buff_pass" ? 9 : p.key === "hahns_peak" ? 7 : 1)), errors: { avalanche: "HTTP 500" } });
+  const buff = rep.places.find(p => p.key === "buff_pass");
+  chk("snow: Buff Pass shows the summit station's numbers, both stations listed; places with no reading show none (not 0)",
+    buff.depth_in === 22 && buff.new_7d_in === 14 && buff.stations.length === 2 && buff.stations[1].depth_in === 11 && rep.places.find(p => p.key === "rabbit_ears").depth_in === null);
+  chk("snow: storm alert = the biggest 3-day forecast ≥ 6″ (Buff Pass 9″, Hahns Peak 7″ also listed); a dead source is reported, not fatal",
+    rep.storm?.key === "buff_pass" && rep.storm.inches === 9 && rep.storm.places.length === 2 && rep.storm.peak_date === "2026-12-03" && rep.errors.avalanche === "HTTP 500");
+  chk("snow: bot summary names places, depth, new snow, forecast", /Buffalo Pass: 22" on ground \(\+3" 24h\), 9" forecast next 7 days/.test(S.snowReportSummary(rep)), S.snowReportSummary(rep));
+
+  // getSnowReport with every source failing → still a report, each failure named
+  S.clearSnowCache();
+  const dead = await S.getSnowReport({ fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) }) });
+  chk("snow: every source down → an empty report that says so (never throws)",
+    dead.places.length === S.SNOW_PLACES.length && dead.places.every(p => p.depth_in === null) && dead.errors.snotel && dead.errors.forecast && dead.errors.avalanche);
+  S.clearSnowCache();
+
+  // the fresh-snow campaign trigger reads NEW snow, never total depth
+  const { evaluateTrigger } = await import("./campaignTriggers.js");
+  const kb = (stations) => ({ from: () => ({ select: () => ({ eq: () => ({ single: async () => ({ data: { data: { stations } } }) }) }) }) });
+  chk("snow: fresh-snow trigger fires on 8″ new in 24 h, not on a 22″ base with nothing new",
+    (await evaluateTrigger(kb({ a: { snow_depth_in: 22, new_snow_24h_in: 8 } }), "snow_fresh", { threshold_inches: 6 }, "csr_rea")) === true
+    && (await evaluateTrigger(kb({ a: { snow_depth_in: 22, new_snow_24h_in: 0 } }), "snow_fresh", { threshold_inches: 6 }, "csr_rea")) === false);
+}
+
 async function testGuideApp() {
   const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, detail || "expected truthy");
   const G = await import("./guideApp.js");
@@ -19619,6 +19709,15 @@ async function testGuideApp() {
     chk("recap side: a split log only reaches its own riders",
       G.pickRideLogForBooking([{ availability_pk: "9", booking_pks: ["#7"], highlight: "A" }, { availability_pk: "9", booking_pks: [], highlight: "B" }], { pk: "#8", availabilityPk: "9" })?.highlight === "B"
       && G.pickRideLogForBooking([{ availability_pk: "9", booking_pks: ["#7"], highlight: "A" }], { pk: "#8", availabilityPk: "9" }) === null);
+    // ── Snow tab: any signed-in staff member; Refresh re-reads the sources at most once a minute ──
+    {
+      const calls = [];
+      const sdeps = { ...deps, snowReport: async (o) => { calls.push(o); return { places: [{ key: "rabbit_ears" }], errors: {} }; } };
+      const a1 = await G.handleGuideSnow(sdeps, { t: t(JAKE) }), a2 = await G.handleGuideSnow(sdeps, { t: t(BOSS), fresh: true }), a3 = await G.handleGuideSnow(sdeps, { t: t(SHOP), fresh: true });
+      chk("snow tab: guides, shop and managers all get the report; no link = 401; refresh forced at most once a minute",
+        a1.status === 200 && a1.body.places[0].key === "rabbit_ears" && a2.status === 200 && a3.status === 200
+        && calls[0].fresh === false && calls[1].fresh === true && calls[2].fresh === false && (await G.handleGuideSnow(sdeps, { t: "nope" })).status === 401, JSON.stringify(calls));
+    }
   } finally {
     if (prevSecret === undefined) delete process.env.GUIDE_LINK_SECRET; else process.env.GUIDE_LINK_SECRET = prevSecret;
   }

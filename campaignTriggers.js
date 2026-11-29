@@ -44,14 +44,11 @@ async function evaluateSnowFresh(supabase, config, clientId, override) {
       .eq("key", "snow_conditions")
       .single();
 
+    // "fresh" = NEW snow in the last 24 h at any station (snowReport.js), never the total depth on the ground
+    // (comparing depth to the threshold used to fire on any snowpack deeper than 6″).
     if (snowRow?.data?.stations) {
-      const maxDepth = Math.max(
-        0,
-        ...Object.values(snowRow.data.stations)
-          .map(s => s.snow_depth_in ?? 0)
-          .filter(v => !isNaN(v))
-      );
-      if (maxDepth > 0) return maxDepth >= threshold;
+      const fresh = Object.values(snowRow.data.stations).map(s => Number(s.new_snow_24h_in)).filter(Number.isFinite);
+      if (fresh.length) return Math.max(...fresh) >= threshold;
     }
   } catch { /* fall through to weather */ }
 

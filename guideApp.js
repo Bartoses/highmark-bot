@@ -13,6 +13,7 @@
 // DB2 tables: ride_logs, ride_assignments, ride_media (db2_ride_logs.sql). Storage: recap-photos (same as recaps).
 // Slice 1 = departures, claim, photos, ride details. Later: videos, rider tags, manager board, Drive sync.
 // ─────────────────────────────────────────────────────────────────────────────
+import { getSnowReport } from "./snowReport.js";
 import crypto from "crypto";
 import { bookingFacts, matchTour, localDate, addDays, localHour, cleanFirstName } from "./rideRecap.js";
 import { processRidePhoto, uploadRidePhotos, PHOTO_SPEC, storagePublicUrl, MAP_BUCKET, tourSlug, RECAP_TEMPLATES } from "./recapSimple.js";
@@ -799,6 +800,16 @@ export async function handleGuideNew(deps, { t, as = null, days = 7 }) {
   const items = (data ?? []).filter(r => r.status !== "rebooked").map(r => newBookingItem(r, active));
   items.sort((x, y) => (Date.parse(y.created_at) || 0) - (Date.parse(x.created_at) || 0));   // newest first (by time, not text: offsets differ)
   return { status: 200, body: { days: n, since, now: now.toISOString(), ...summarizeNewBookings(items), items: items.slice(0, 300) } };
+}
+
+// ── Snow tab: live snow, weather, forecast + avalanche danger at the places the crew rides (snowReport.js). Everyone. ──
+let lastSnowFresh = 0;
+export async function handleGuideSnow(deps, { t, fresh = false }) {
+  const a = await authed(deps, t); if (a.error) return a.error;
+  const force = !!fresh && Date.now() - lastSnowFresh > 60e3;     // "Refresh" re-reads the sources, at most once a minute
+  if (force) lastSnowFresh = Date.now();
+  const report = await (deps.snowReport ?? getSnowReport)({ fresh: force });
+  return { status: 200, body: report };
 }
 
 export async function handleGuideDay(deps, { t, d, as = null, fresh = false }) {

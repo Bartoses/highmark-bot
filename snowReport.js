@@ -1,0 +1,348 @@
+// snowReport.js — live snow + weather + avalanche for the places the crew rides (Guide app "Snow" tab, and the SMS bot's
+// snow_conditions knowledge). Free public sources, no keys:
+//   • NRCS SNOTEL (official snow stations, hourly) — AWDB REST API: depth, new snow (24 h / 7 d from the depth series), SWE, temp
+//   • National Weather Service gridded forecast — current temp / feels-like / wind / gusts at each spot and the snow forecast
+//     (next 24 h / 3 days / 7 days). Public domain. Open-Meteo is only a fallback (its free tier is non-commercial).
+//   • CAIC (Colorado Avalanche Information Center) — today's + tomorrow's danger by elevation band. CAIC regroups its forecast
+//     areas every day (areaIds change), so each place is matched to the area whose polygon CONTAINS it, never by a fixed id.
+//   • National Weather Service — active alerts (Winter Storm Warning, Avalanche Warning, …) at each spot
+// Each source is fetched, cached and allowed to fail on its own: a dead source hides its numbers, never the page.
+// Station ids/coordinates verified against the AWDB stations API (2026-11-29). The bot's old config pointed "Rabbit Ears" at
+// 713 = Red Mountain Pass (San Juan County) and "Columbine" at 369 = Brumley (Lake County) — both wrong; see SNOTEL_STATIONS.
+
+const AWDB = "https://wcc.sc.egov.usda.gov/awdbRestApi/services/v1";
+const OPEN_METEO = "https://api.open-meteo.com/v1/forecast";
+const CAIC = "https://avalanche.state.co.us/avid";
+const NWS = "https://api.weather.gov";
+const UA = "ride-log-snow/1.0 (ops dashboard)";
+
+// Official stations (NRCS AWDB, all Routt County). ft = station elevation.
+export const SNOTEL_STATIONS = {
+  rabbit_ears:    { id: "709:CO:SNTL",  name: "Rabbit Ears",    ft: 9390,  lat: 40.36735, lon: -106.74118 },
+  tower:          { id: "825:CO:SNTL",  name: "Tower",          ft: 10610, lat: 40.5374,  lon: -106.67655 },
+  dry_lake:       { id: "457:CO:SNTL",  name: "Dry Lake",       ft: 8240,  lat: 40.5337,  lon: -106.7814 },
+  elk_river:      { id: "467:CO:SNTL",  name: "Elk River",      ft: 8710,  lat: 40.84758, lon: -106.96861 },
+  elkhead_divide: { id: "1252:CO:SNTL", name: "Elkhead Divide", ft: 8780,  lat: 40.79637, lon: -107.10113 },
+  lynx_pass:      { id: "607:CO:SNTL",  name: "Lynx Pass",      ft: 8910,  lat: 40.07832, lon: -106.67095 },
+};
+
+const COTRIP = "https://maps.cotrip.org/";
+// The places, south → north. `at` = where the forecast/avalanche/alerts are taken (ft for the model's elevation).
+// `stations` = the snow stations shown for the place, each with a plain note of what it measures.
+export const SNOW_PLACES = [
+  { key: "lynx_pass", name: "Gore / Lynx Pass", short: "Lynx Pass", at: { lat: 40.0783, lon: -106.671, ft: 8910 },
+    stations: [{ s: "lynx_pass", note: "Lynx Pass station, 8,910 ft" }],
+    links: [{ label: "CO-134 Gore Pass road + cams (COtrip)", url: COTRIP }] },
+  { key: "rabbit_ears", name: "Rabbit Ears Pass", short: "Rabbit Ears", at: { lat: 40.3674, lon: -106.7412, ft: 9390 },
+    stations: [{ s: "rabbit_ears", note: "West summit station, 9,390 ft" }],
+    links: [{ label: "US-40 road + cams (COtrip)", url: COTRIP }] },
+  { key: "ski_area", name: "Steamboat ski area", short: "Ski area", at: { lat: 40.4535, lon: -106.7395, ft: 10500 },
+    stations: [],
+    links: [{ label: "Mountain report + webcams", url: "https://www.steamboat.com/the-mountain/mountain-report" }] },
+  { key: "buff_pass", name: "Buffalo Pass", short: "Buff Pass", at: { lat: 40.5374, lon: -106.6766, ft: 10300 },
+    stations: [{ s: "tower", note: "Summit (Tower), 10,610 ft" }, { s: "dry_lake", note: "Road / Dry Lake, 8,240 ft" }],
+    links: [] },
+  { key: "california_park", name: "California Park", short: "Calif. Park", at: { lat: 40.785, lon: -107.06, ft: 8600 },
+    stations: [{ s: "elkhead_divide", note: "Elkhead Divide station, 8,780 ft (west edge of the park)" }],
+    links: [] },
+  { key: "steamboat_lake", name: "Steamboat Lake", short: "Stbt Lake", at: { lat: 40.805, lon: -106.955, ft: 8100 },
+    stations: [{ s: "elk_river", note: "Elk River station, 8,710 ft (3 mi north)" }],
+    links: [] },
+  { key: "hahns_peak", name: "Hahns Peak", short: "Hahns Pk", at: { lat: 40.8086, lon: -106.938, ft: 9300 },
+    stations: [{ s: "elk_river", note: "Elk River station, 8,710 ft (closest)" }],
+    links: [] },
+];
+
+// ── tiny in-memory cache (per process) ──
+const CACHE = new Map();
+async function cached(key, ttlMs, fn, { fresh = false } = {}) {
+  const hit = CACHE.get(key);
+  if (!fresh && hit && Date.now() - hit.at < ttlMs) return hit.value;
+  const value = await fn();
+  CACHE.set(key, { at: Date.now(), value });
+  return value;
+}
+export function clearSnowCache() { CACHE.clear(); }
+
+async function getJson(url, fetchImpl, ms = 12000) {
+  const res = await fetchImpl(url, { headers: { "User-Agent": UA, Accept: "application/json" }, signal: AbortSignal.timeout(ms) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+// ── SNOTEL ──────────────────────────────────────────────────────────────────────────────────────────────────────────
+// AWDB hourly dates are station-local STANDARD time (MST, UTC−7, no daylight saving) → "YYYY-MM-DD HH:MM".
+export function awdbTimeToIso(s) { return s ? String(s).replace(" ", "T") + ":00-07:00" : null; }
+function mstStamp(ms) { return new Date(ms - 7 * 3600e3).toISOString().slice(0, 16).replace("T", " "); }
+const median = a => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor((b.length - 1) / 2)] : null; };
+
+// Snow on the ground now and how much it changed. Hourly depth sensors jitter ±1″, so "now" is the median of the last 3
+// readings and "then" the median of the readings within ±1 h of N hours earlier; new snow = the rise, never negative.
+export function summarizeSnotel(series) {
+  const pts = (series?.SNWD ?? []).filter(v => Number.isFinite(v?.value)).map(v => ({ t: Date.parse(awdbTimeToIso(v.date)), v: v.value })).filter(p => Number.isFinite(p.t));
+  if (!pts.length) return null;
+  pts.sort((a, b) => a.t - b.t);
+  const last = pts[pts.length - 1];
+  const now = median(pts.slice(-3).map(p => p.v));
+  const around = h => median(pts.filter(p => Math.abs(p.t - (last.t - h * 3600e3)) <= 3600e3).map(p => p.v));
+  const rise = h => { const then = around(h); return then == null || now == null ? null : Math.max(0, Math.round(now - then)); };
+  const lastOf = el => { const a = (series?.[el] ?? []).filter(v => Number.isFinite(v?.value)); return a.length ? a[a.length - 1].value : null; };
+  return { depth_in: now == null ? null : Math.round(now), new_24h_in: rise(24), new_7d_in: rise(168),
+    swe_in: lastOf("WTEQ"), temp_f: lastOf("TOBS"), reading_at: new Date(last.t).toISOString() };
+}
+
+export async function fetchSnotel(ids, { fetchImpl = fetch, now = Date.now() } = {}) {
+  const url = `${AWDB}/data?stationTriplets=${ids.join(",")}&elements=SNWD,TOBS,WTEQ&duration=HOURLY` +
+    `&beginDate=${encodeURIComponent(mstStamp(now - 8 * 864e5))}&endDate=${encodeURIComponent(mstStamp(now + 3600e3))}`;
+  const data = await getJson(url, fetchImpl, 20000);
+  const out = {};
+  for (const st of Array.isArray(data) ? data : []) {
+    const series = {};
+    for (const el of st.data ?? []) series[el?.stationElement?.elementCode] = el.values ?? [];
+    out[st.stationTriplet] = summarizeSnotel(series);
+  }
+  return out;
+}
+
+// ── National Weather Service gridded forecast (primary; public domain, commercial use OK) ─────────────────────────
+// /points/{lat},{lon} → the forecast grid cell (cached a day) → /gridpoints/… layers, each a list of
+// {validTime:"2026-11-29T18:00:00+00:00/PT6H", value}. Expanded to hours: levels repeat, amounts (snowfall) split evenly.
+export function isoDurationHours(d) {
+  const m = /^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?)?$/.exec(String(d ?? ""));
+  return m ? (Number(m[1] || 0) * 24 + Number(m[2] || 0) + (Number(m[3] || 0) >= 30 ? 1 : 0)) || 1 : 1;
+}
+function hourly(layer, { amount = false, conv = v => v } = {}) {
+  const out = new Map();
+  for (const { validTime, value } of layer?.values ?? []) {
+    if (value == null || typeof value === "object") continue;
+    const [start, dur] = String(validTime).split("/");
+    const t0 = Date.parse(start), n = isoDurationHours(dur);
+    if (!Number.isFinite(t0)) continue;
+    for (let i = 0; i < n; i++) out.set(t0 + i * 3600e3, conv(amount ? value / n : value));
+  }
+  return out;
+}
+const cToF = c => c * 9 / 5 + 32, kmhToMph = k => k / 1.609344, mmToIn = mm => mm / 25.4;
+const localDate = ms => new Date(ms).toLocaleDateString("en-CA", { timeZone: "America/Denver" });
+export function summarizeNwsGrid(props, now = Date.now()) {
+  if (!props) return null;
+  const T = hourly(props.temperature, { conv: cToF }), A = hourly(props.apparentTemperature, { conv: cToF });
+  const W = hourly(props.windSpeed, { conv: kmhToMph }), G = hourly(props.windGust, { conv: kmhToMph });
+  const S = hourly(props.snowfallAmount, { amount: true, conv: mmToIn }), C = hourly(props.skyCover);
+  const h0 = Math.floor(now / 3600e3) * 3600e3, at = (m, t) => m.get(t) ?? m.get(t - 3600e3) ?? null;
+  const r = v => (Number.isFinite(v) ? Math.round(v) : null), r1 = v => Math.round(10 * v) / 10;
+  const snowBetween = (a, b) => { let s = 0; for (const [t, v] of S) if (t >= a && t < b) s += v; return r1(s); };
+  const sky = (snow, cover) => snow >= 0.1 ? (snow >= 4 ? 75 : 73) : cover == null ? null : cover < 25 ? 0 : cover < 70 ? 2 : 3;   // → WMO-ish code
+  const days = [];
+  for (let i = 0; i < 7; i++) {
+    const date = localDate(now + i * 864e5);
+    const hrs = [...T.keys()].filter(t => localDate(t) === date), temps = hrs.map(t => T.get(t));
+    let snow = 0; for (const [t, v] of S) if (localDate(t) === date && (i > 0 || t >= h0)) snow += v;
+    const gusts = [...G].filter(([t]) => localDate(t) === date).map(([, v]) => v);
+    const covers = [...C].filter(([t]) => localDate(t) === date && new Date(t).getUTCHours() >= 14 && new Date(t).getUTCHours() <= 23).map(([, v]) => v);
+    if (!temps.length && !snow) continue;
+    days.push({ date, snow_in: r1(snow), hi_f: temps.length ? r(Math.max(...temps)) : null, lo_f: temps.length ? r(Math.min(...temps)) : null,
+      gust_mph: gusts.length ? r(Math.max(...gusts)) : null, code: sky(snow, covers.length ? covers.reduce((a, b) => a + b, 0) / covers.length : null) });
+  }
+  const snowNow = at(S, h0) ?? 0;
+  return {
+    now: { temp_f: r(at(T, h0)), feels_f: r(at(A, h0)), wind_mph: r(at(W, h0)), gust_mph: r(at(G, h0)), code: sky(snowNow * 6, at(C, h0)), at: new Date(h0).toISOString() },
+    next_24h_in: snowBetween(h0, h0 + 24 * 3600e3), next_72h_in: snowBetween(h0, h0 + 72 * 3600e3), days, source: "nws",
+    updated_at: props.updateTime ?? null,
+  };
+}
+export async function fetchNwsForecast(p, { fetchImpl = fetch, now = Date.now() } = {}) {
+  const grid = await cached(`nwspt:${p.lat},${p.lon}`, 864e5, async () => {
+    const j = await getJson(`${NWS}/points/${p.lat.toFixed(4)},${p.lon.toFixed(4)}`, fetchImpl);
+    if (!j?.properties?.forecastGridData) throw new Error("no NWS grid");
+    return j.properties.forecastGridData;
+  });
+  const g = await getJson(grid, fetchImpl, 20000);
+  return summarizeNwsGrid(g?.properties, now);
+}
+
+// ── Open-Meteo (fallback only — its free tier is for non-commercial use) ────────────────────────────────────────────
+// one call for every place ──────────────────────────────────────────────────────────────────────────
+export async function fetchForecasts(points, { fetchImpl = fetch } = {}) {
+  const q = new URLSearchParams({
+    latitude: points.map(p => p.lat).join(","), longitude: points.map(p => p.lon).join(","),
+    elevation: points.map(p => Math.round(p.ft * 0.3048)).join(","),
+    current: "temperature_2m,apparent_temperature,wind_speed_10m,wind_gusts_10m,weather_code",
+    hourly: "snowfall", daily: "snowfall_sum,temperature_2m_max,temperature_2m_min,weather_code,wind_gusts_10m_max",
+    temperature_unit: "fahrenheit", wind_speed_unit: "mph", precipitation_unit: "inch", timezone: "America/Denver", forecast_days: "7",
+  });
+  const j = await getJson(`${OPEN_METEO}?${q}`, fetchImpl);
+  return (Array.isArray(j) ? j : [j]).map(summarizeForecast);
+}
+export function summarizeForecast(j) {
+  if (!j || !j.daily) return null;
+  const c = j.current ?? {}, h = j.hourly ?? {}, d = j.daily;
+  const nowKey = c.time ? String(c.time).slice(0, 13) : null;
+  let start = (h.time ?? []).findIndex(t => String(t).slice(0, 13) >= nowKey);
+  if (start < 0) start = 0;
+  const sum = n => Math.round(10 * (h.snowfall ?? []).slice(start, start + n).reduce((s, v) => s + (Number(v) || 0), 0)) / 10;
+  const r1 = v => Number.isFinite(v) ? Math.round(v) : null;
+  return {
+    now: { temp_f: r1(c.temperature_2m), feels_f: r1(c.apparent_temperature), wind_mph: r1(c.wind_speed_10m), gust_mph: r1(c.wind_gusts_10m), code: c.weather_code ?? null, at: c.time ?? null },
+    next_24h_in: sum(24), next_72h_in: sum(72),
+    days: (d.time ?? []).map((t, i) => ({ date: t, snow_in: Math.round(10 * (Number(d.snowfall_sum?.[i]) || 0)) / 10,
+      hi_f: r1(d.temperature_2m_max?.[i]), lo_f: r1(d.temperature_2m_min?.[i]), gust_mph: r1(d.wind_gusts_10m_max?.[i]), code: d.weather_code?.[i] ?? null })),
+  };
+}
+export const next7 = fc => fc ? Math.round(10 * fc.days.reduce((s, x) => s + x.snow_in, 0)) / 10 : null;
+
+// WMO weather code → a word + an icon
+export function skyFor(code) {
+  if (code == null) return null;
+  if (code === 0) return { icon: "☀️", text: "Clear" };
+  if (code <= 2) return { icon: "🌤️", text: "Partly cloudy" };
+  if (code === 3) return { icon: "☁️", text: "Cloudy" };
+  if (code === 45 || code === 48) return { icon: "🌫️", text: "Fog" };
+  if (code >= 71 && code <= 77) return { icon: "🌨️", text: code === 75 ? "Heavy snow" : "Snow" };
+  if (code === 85 || code === 86) return { icon: "🌨️", text: "Snow showers" };
+  if (code >= 51 && code <= 67) return { icon: "🌧️", text: "Rain / drizzle" };
+  if (code >= 80 && code <= 82) return { icon: "🌦️", text: "Showers" };
+  if (code >= 95) return { icon: "⛈️", text: "Thunder" };
+  return { icon: "☁️", text: "Cloudy" };
+}
+
+// ── CAIC ────────────────────────────────────────────────────────────────────────────────────────────────────────────
+export function pointInRing([x, y], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i], [xj, yj] = ring[j];
+    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function polygonsOf(g) { return !g ? [] : g.type === "Polygon" ? [g.coordinates] : g.type === "MultiPolygon" ? g.coordinates : []; }
+const inPolygon = (pt, poly) => pointInRing(pt, poly[0] ?? []) && !poly.slice(1).some(h => pointInRing(pt, h));
+// The CAIC area containing the point; else the area whose edge is within ~5 km (Lynx Pass sits right on a zone line);
+// else null (no CAIC forecast covers it).
+export function areaForPoint(features, lat, lon, maxKm = 5) {
+  const pt = [lon, lat];
+  const hit = (features ?? []).find(f => polygonsOf(f.geometry).some(p => inPolygon(pt, p)));
+  if (hit) return hit.id ?? hit.properties?.id ?? null;
+  const k = Math.cos(lat * Math.PI / 180);
+  let best = null, bd = Infinity;
+  const segKm = ([x1, y1], [x2, y2]) => {                     // distance from the spot to an edge, km (flat-earth, fine at this scale)
+    const ax = (x1 - lon) * k, ay = y1 - lat, bx = (x2 - lon) * k, by = y2 - lat, dx = bx - ax, dy = by - ay, L = dx * dx + dy * dy;
+    const u = L ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / L)) : 0;
+    return Math.hypot(ax + u * dx, ay + u * dy) * 111;
+  };
+  for (const f of features ?? []) for (const poly of polygonsOf(f.geometry)) {
+    const ring = poly[0] ?? [];
+    for (let i = 1; i < ring.length; i++) { const d = segKm(ring[i - 1], ring[i]); if (d < bd) { bd = d; best = f.id ?? f.properties?.id; } }
+  }
+  return bd <= maxKm ? best : null;
+}
+const DANGER = { low: 1, moderate: 2, considerable: 3, high: 4, extreme: 5, veryHigh: 5 };
+const DANGER_WORD = { 1: "Low", 2: "Moderate", 3: "Considerable", 4: "High", 5: "Extreme" };
+const band = v => DANGER[v] ? { level: DANGER[v], word: DANGER_WORD[DANGER[v]] } : null;
+const stripHtml = s => String(s ?? "").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&#39;|&rsquo;/g, "’").replace(/&quot;/g, '"').replace(/\s+/g, " ").trim();
+export function summarizeAvalanche(product) {
+  if (!product) return null;
+  const days = (product.dangerRatings?.days ?? []).map(d => {
+    const alp = band(d.alp), tln = band(d.tln), btl = band(d.btl);
+    const top = Math.max(alp?.level ?? 0, tln?.level ?? 0, btl?.level ?? 0);
+    return { date: d.date, alp, tln, btl, top: top ? { level: top, word: DANGER_WORD[top] } : null };
+  });
+  const summary = stripHtml(product.avalancheSummary?.days?.[0]?.content);
+  return { days: days.slice(0, 2), summary: summary.length > 320 ? summary.slice(0, 317).replace(/\s+\S*$/, "") + "…" : summary,
+    issued_at: product.issueDateTime ?? null, expires_at: product.expiryDateTime ?? null,
+    problems: (product.avalancheProblems?.days?.[0] ?? []).map(p => p?.type).filter(Boolean).slice(0, 3) };
+}
+export async function fetchAvalanche(points, { fetchImpl = fetch, now = new Date() } = {}) {
+  const dt = new Date(now).toISOString().replace(/\.\d{3}Z$/, ".000Z");
+  const [products, areas] = await Promise.all([
+    getJson(`${CAIC}/products/all?datetime=${dt}&includeExpired=true`, fetchImpl, 20000),
+    getJson(`${CAIC}/products/all/area?productType=avalancheforecast&datetime=${dt}&includeExpired=true`, fetchImpl, 20000),
+  ]);
+  const fcs = (Array.isArray(products) ? products : []).filter(p => p?.type === "avalancheforecast");
+  return points.map(p => {
+    const id = areaForPoint(areas?.features, p.lat, p.lon);
+    return id ? summarizeAvalanche(fcs.find(f => f.areaId === id)) : null;
+  });
+}
+export const prettyProblem = t => ({ windSlab: "Wind slab", persistentSlab: "Persistent slab", stormSlab: "Storm slab", wetSlab: "Wet slab",
+  wetLoose: "Wet loose", dryLoose: "Dry loose", deepPersistentSlab: "Deep persistent slab", cornice: "Cornice", glide: "Glide" }[t] ?? t);
+
+// ── NWS alerts ──────────────────────────────────────────────────────────────────────────────────────────────────────
+export async function fetchAlerts(p, { fetchImpl = fetch } = {}) {
+  const j = await getJson(`${NWS}/alerts/active?point=${p.lat.toFixed(4)},${p.lon.toFixed(4)}`, fetchImpl);
+  return (j?.features ?? []).map(f => f.properties).filter(Boolean)
+    .map(x => ({ event: x.event, headline: x.headline ?? null, ends: x.ends ?? x.expires ?? null, severity: x.severity ?? null }));
+}
+
+// ── the whole report ────────────────────────────────────────────────────────────────────────────────────────────────
+export const STORM_INCHES = 6;   // highlight a place when this much is forecast in the next 3 days
+
+export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], alerts = [], errors = {}, now = new Date() }) {
+  const places = SNOW_PLACES.map((pl, i) => {
+    const fc = forecasts[i] ?? null;
+    const stations = pl.stations.map(({ s, note }) => {
+      const st = SNOTEL_STATIONS[s], r = snotel[st.id] ?? null;
+      return { id: st.id, name: st.name, ft: st.ft, note, ...(r ?? {}), ok: !!r,
+        url: `https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=${st.id.split(":")[0]}` };
+    });
+    const main = stations.find(s => s.ok) ?? null;
+    return {
+      key: pl.key, name: pl.name, short: pl.short, lat: pl.at.lat, lon: pl.at.lon, ft: pl.at.ft,
+      depth_in: main?.depth_in ?? null, new_24h_in: main?.new_24h_in ?? null, new_7d_in: main?.new_7d_in ?? null,
+      stations, now: fc?.now ?? null, sky: skyFor(fc?.now?.code), next_24h_in: fc?.next_24h_in ?? null, next_72h_in: fc?.next_72h_in ?? null,
+      next_7d_in: next7(fc), days: fc?.days ?? [], avalanche: avalanche[i] ?? null, alerts: alerts[i] ?? [],
+      storm: !!(fc && fc.next_72h_in >= STORM_INCHES), links: pl.links,
+    };
+  });
+  // the next storm: the biggest 3-day forecast anywhere (≥ STORM_INCHES), and when it peaks
+  const top = places.filter(p => p.storm).sort((a, b) => b.next_72h_in - a.next_72h_in)[0];
+  let storm = null;
+  if (top) {
+    const peak = top.days.slice(0, 3).reduce((m, d) => (d.snow_in > (m?.snow_in ?? -1) ? d : m), null);
+    storm = { place: top.name, key: top.key, inches: top.next_72h_in, peak_date: peak?.date ?? null,
+      places: places.filter(p => p.storm).map(p => ({ name: p.short, inches: p.next_72h_in })) };
+  }
+  return { generated_at: new Date(now).toISOString(), places, storm, errors,
+    sources: {
+      snotel: "NRCS SNOTEL stations (hourly)", forecast: "National Weather Service", avalanche: "Colorado Avalanche Information Center", alerts: "National Weather Service",
+      avalanche_url: "https://avalanche.state.co.us/", roads_url: COTRIP,
+    } };
+}
+
+// NWS per place; any place NWS can't answer falls back to one Open-Meteo call for those places.
+async function forecastsFor(pts, { fetchImpl, now }) {
+  const out = await Promise.all(pts.map(p => fetchNwsForecast(p, { fetchImpl, now }).catch(() => null)));
+  const miss = out.map((x, i) => (x ? null : i)).filter(i => i != null);
+  if (miss.length) {
+    const fb = await fetchForecasts(miss.map(i => pts[i]), { fetchImpl }).catch(() => []);
+    miss.forEach((i, k) => { if (fb[k]) out[i] = { ...fb[k], source: "open-meteo" }; });
+  }
+  if (!out.some(Boolean)) throw new Error("no forecast");
+  return out;
+}
+const TTL = { snotel: 15 * 60e3, forecast: 30 * 60e3, avalanche: 30 * 60e3, alerts: 15 * 60e3 };
+export async function getSnowReport({ fetchImpl = fetch, fresh = false, now = new Date() } = {}) {
+  const ids = [...new Set(Object.values(SNOTEL_STATIONS).map(s => s.id))];
+  const pts = SNOW_PLACES.map(p => p.at);
+  const errors = {};
+  const safe = (name, p) => p.catch(e => { errors[name] = String(e?.message ?? e).slice(0, 120); return null; });
+  const [snotel, forecasts, avalanche, alerts] = await Promise.all([
+    safe("snotel", cached("snotel", TTL.snotel, () => fetchSnotel(ids, { fetchImpl, now: +now }), { fresh })),
+    safe("forecast", cached("forecast", TTL.forecast, () => forecastsFor(pts, { fetchImpl, now: +now }), { fresh })),
+    safe("avalanche", cached("avalanche", TTL.avalanche, () => fetchAvalanche(pts, { fetchImpl, now }), { fresh })),
+    safe("alerts", cached("alerts", TTL.alerts, () => Promise.all(pts.map(p => fetchAlerts(p, { fetchImpl }).catch(() => []))), { fresh })),
+  ]);
+  return buildSnowReport({ snotel: snotel ?? {}, forecasts: forecasts ?? [], avalanche: avalanche ?? [], alerts: alerts ?? [], errors, now });
+}
+
+// One short paragraph for the SMS bot's knowledge (knowledge_base snow_conditions.summary).
+export function snowReportSummary(r) {
+  const lines = (r?.places ?? []).filter(p => p.depth_in != null || p.next_7d_in != null).map(p => {
+    const bits = [];
+    if (p.depth_in != null) bits.push(`${p.depth_in}" on ground` + (p.new_24h_in ? ` (+${p.new_24h_in}" 24h)` : ""));
+    if (p.next_7d_in != null) bits.push(`${p.next_7d_in}" forecast next 7 days`);
+    const av = p.avalanche?.days?.[0]?.top; if (av) bits.push(`avalanche ${av.word}`);
+    return `${p.name}: ${bits.join(", ")}`;
+  });
+  return lines.join(" | ");
+}

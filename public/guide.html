@@ -121,6 +121,35 @@
   .stop { border-top:1px solid var(--line); padding:8px 0; font-size:14px; } .stop:first-child { border-top:0; }
   .pick label { display:flex; align-items:center; gap:10px; min-height:44px; border-bottom:1px solid var(--line); font-size:15px; }
   .pick input { width:22px; height:22px; flex:none; }
+  /* Snow tab */
+  .snowseg button { font-size:14px; white-space:nowrap; padding:0 4px; }
+  .storm { background:#FFF6E5; border:1px solid #F0D7A6; color:#6B4A10; }
+  .storm b { color:#4A3208; }
+  .alertc { background:var(--warnbg); border-color:#F5C6C0; color:var(--warn); font-size:15px; }
+  .range { padding:12px 8px 6px; }
+  .range svg { width:100%; height:auto; display:block; }
+  .range .rh { display:flex; justify-content:space-between; align-items:baseline; padding:0 6px 4px; }
+  .range .rh b { font-size:13px; letter-spacing:.8px; text-transform:uppercase; } .range .rh span { font-size:12px; color:var(--muted); letter-spacing:.4px; }
+  .peak { cursor:pointer; } .peak:focus { outline:none; } .peak:focus-visible .pk { stroke:var(--acc); stroke-width:3; }
+  .snowhead { display:grid; grid-template-columns:1fr auto; gap:2px 10px; align-items:start; }
+  .snowhead h3 { margin:0; font-size:21px; } .snowhead .bigsnow { font-size:38px; font-weight:800; line-height:1; color:var(--acc); text-align:right; }
+  .snowhead .bigsnow small { display:block; font-size:13px; font-weight:700; color:var(--muted); }
+  .kv { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
+  .kv div { background:#F4F6F8; border-radius:10px; padding:8px; } .kv b { display:block; font-size:19px; } .kv span { font-size:12px; color:var(--muted); }
+  .wx { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:10px; font-size:15px; } .wx b { font-weight:800; }
+  .days7 { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-top:10px; text-align:center; font-size:12px; }
+  .days7 div { background:#F4F6F8; border-radius:8px; padding:6px 0; } .days7 .ic { font-size:18px; display:block; } .days7 b { display:block; font-size:14px; }
+  .days7 .sn { color:var(--acc); } .days7 .hl { color:var(--muted); font-size:11px; }
+  .avy { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
+  .avy div { border-radius:10px; padding:8px; font-size:12px; font-weight:700; text-align:center; }
+  .avy div b { display:block; font-size:15px; }
+  .d1 { background:#50B848; color:#fff; } .d2 { background:#FFF200; color:#3A3500; } .d3 { background:#F7941E; color:#2E1800; } .d4 { background:#ED1C24; color:#fff; } .d5 { background:#1E1E1E; color:#fff; } .d0 { background:#EEF1F4; color:var(--muted); }
+  .dpill { display:inline-block; border-radius:999px; padding:2px 9px; font-size:12px; font-weight:800; }
+  .rankrow { display:grid; grid-template-columns:28px 1fr auto; gap:8px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
+  .rankrow:first-child { border-top:0; } .rankrow .n { width:26px; height:26px; border-radius:8px; background:var(--ink); color:#fff; font-weight:800; font-size:14px; display:flex; align-items:center; justify-content:center; }
+  .rankrow .v { font-size:22px; font-weight:800; color:var(--acc); } .rankrow.sel { background:#F2F7FC; margin:0 -14px; padding:10px 14px; }
+  .stline { font-size:14px; border-top:1px solid var(--line); padding:8px 0; } .stline:first-child { border-top:0; }
+  .lnk { display:inline-block; margin:8px 8px 0 0; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
 </style>
 </head>
@@ -138,7 +167,7 @@
   var TEAM = null;
   try { TEAM = JSON.parse(localStorage.getItem("guideTeam") || "null"); } catch (e) { TEAM = null; }
   if (!T && TEAM && TEAM.code && TEAM.phone) T = "team:" + TEAM.code + ":" + TEAM.phone;
-  var S = { day: null, date: null, today: null, open: null, tab: "bookings", sub: "tours", admin: null, editTour: null, editStaff: null, uploading: 0, queue: [], drafts: {}, view: null, loc: null, season: false, seasonData: null, seasonTab: "days", editRun: null, newData: null, newDays: 7, loadedAt: 0 };
+  var S = { day: null, date: null, today: null, open: null, tab: "bookings", sub: "tours", admin: null, editTour: null, editStaff: null, uploading: 0, queue: [], drafts: {}, view: null, loc: null, season: false, seasonData: null, seasonTab: "days", editRun: null, newData: null, newDays: 7, loadedAt: 0, snow: null, snowAt: 0, snowMetric: "ground", snowPick: null };
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var COND = [["fresh_snow", "Fresh snow"], ["bluebird", "Bluebird"], ["snowing", "Snowing"], ["windy", "Windy"], ["cold", "Cold"]];
@@ -232,10 +261,10 @@
     S.drafts[S.open] = { miles: $("miles").value, high_point_ft: $("hp").value, stops: $("stops").value, highlight: $("hl").value, group_note: $("note").value,
       conditions: Array.prototype.filter.call(document.querySelectorAll("#cond .chip"), function (c) { return c.getAttribute("aria-pressed") === "true"; }).map(function (c) { return c.getAttribute("data-c"); }) };
   }
-  // ── bottom tab bar (Today · Season · New · Settings for managers; Today · Upcoming for everyone else) ──
+  // ── bottom tab bar (Today · Season · New · Snow · Settings for managers; Today · Upcoming · Snow for everyone else) ──
   function navItems() {
-    return S.view === "manager" ? [["bookings", "📅", "Today"], ["season", "🗓️", "Season"], ["new", "✨", "New"], ["settings", "⚙️", "Settings"]]
-      : [["bookings", "📅", "Today"], ["season", "🗓️", "Upcoming"]];
+    return S.view === "manager" ? [["bookings", "📅", "Today"], ["season", "🗓️", "Season"], ["new", "✨", "New"], ["snow", "❄️", "Snow"], ["settings", "⚙️", "Settings"]]
+      : [["bookings", "📅", "Today"], ["season", "🗓️", "Upcoming"], ["snow", "❄️", "Snow"]];
   }
   function renderNav() {
     var nav = $("nav"), sub = S.open || S.editRun || S.editTour || S.editStaff || !$("bar").hidden || !S.view || !S.day;
@@ -266,6 +295,7 @@
     if (S.editRun) return renderRunEdit();
     if (S.tab === "season") return renderSeason();
     if (S.tab === "new" && S.view === "manager") return renderNew();
+    if (S.tab === "snow") return renderSnow();
     if (S.open && dep(S.open)) renderRide(dep(S.open)); else { S.open = null; renderList(); }
   }
 
@@ -575,6 +605,7 @@
   function topLevel() { return S.view && S.day && !S.open && !S.editRun && !S.editTour && !S.editStaff && $("bar").hidden && !document.querySelector(".sheet"); }
   function refreshNow(force) {
     if (S.tab === "new") { S.newData = null; return renderNew(); }
+    if (S.tab === "snow") return loadSnow(!!force);
     if (S.tab === "season") { S.seasonData = null; return renderSeason(); }
     if (S.tab === "bookings") { DAYC = {}; return load(S.date, true).then(function () { if (force) toast("Up to date"); }); }
   }
@@ -582,6 +613,98 @@
   function autoRefresh() { if (document.visibilityState === "visible" && topLevel() && !typing() && Date.now() - (S.loadedAt || 0) > 60000) refreshNow(false); }
   document.addEventListener("visibilitychange", autoRefresh);
   setInterval(autoRefresh, 120000);
+
+  // ── Snow: live snow on the ground, new snow, forecast, weather and avalanche danger where we ride (GET /guide/api/snow) ──
+  var SNOW_METRICS = [["ground", "On ground"], ["new24", "New 24h"], ["new7", "Last 7d"], ["next7", "Next 7d"]];
+  function snowVal(p, m) { return m === "ground" ? p.depth_in : m === "new24" ? p.new_24h_in : m === "new7" ? p.new_7d_in : p.next_7d_in; }
+  function inch(v) { return v == null ? "—" : (Math.round(v * 10) / 10) + "″"; }
+  function deg(v) { return v == null ? "—" : v + "°"; }
+  function shortDay(d) { try { return new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", timeZone: "UTC" }); } catch (e) { return d; } }
+  function skyIcon(code) { if (code == null) return "·"; if (code === 0) return "☀️"; if (code <= 2) return "🌤️"; if (code === 3) return "☁️"; if (code >= 71 && code <= 86) return "🌨️"; if (code >= 51 && code <= 82) return "🌧️"; return "☁️"; }
+  function avyDayLabel(iso) { var d = new Date(new Date(iso).getTime() - 12 * 3600e3).toLocaleDateString("en-CA", { timeZone: "America/Denver" }); return d === S.today ? "Today" : d === addD(S.today, 1) ? "Tomorrow" : dayName(d); }
+  function loadSnow(fresh) {
+    if (!S.snow) $("main").innerHTML = "<div class='empty'><span class='spin'></span>Loading snow report…</div>";
+    return api("GET", "/guide/api/snow" + (fresh ? "?fresh=1" : "")).then(function (j) {
+      S.snow = j; S.snowAt = Date.now(); if (S.tab === "snow") renderSnow(); if (fresh) toast("Up to date");
+    }).catch(function (e) { if (S.tab === "snow" && !S.snow) $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
+  }
+  function rangeSvg(places, m) {
+    var W = 360, H = 190, base = 160, n = places.length, step = W / n;
+    var vals = places.map(function (p) { return snowVal(p, m); }), max = Math.max.apply(null, vals.map(function (v) { return v || 0; }).concat([1]));
+    var back = "<path d='M0 " + base + " L30 120 L70 140 L110 100 L150 130 L200 95 L240 125 L290 90 L330 120 L360 105 L360 " + (base + 30) + " L0 " + (base + 30) + "Z' fill='#DCE6F0'/>";
+    var peaks = places.map(function (p, i) {
+      var v = vals[i], cx = step * i + step / 2, hgt = 40 + 70 * ((v || 0) / max), top = base - hgt, sel = S.snowPick === p.key;
+      var lbl = String(p.short).split(" "), y2 = lbl.length > 1;
+      return "<g class='peak' tabindex='0' role='button' aria-label='" + esc(p.name + ": " + inch(v)) + "' data-sp='" + esc(p.key) + "'>" +
+        "<path class='pk' d='M" + (cx - step * 0.62) + " " + base + " L" + cx + " " + top + " L" + (cx + step * 0.62) + " " + base + "Z' fill='" + (sel ? "#0B2D4F" : "#2E4A66") + "'/>" +
+        "<path d='M" + (cx - 9) + " " + (top + 13) + " L" + cx + " " + top + " L" + (cx + 9) + " " + (top + 13) + " L" + (cx + 3) + " " + (top + 9) + " L" + (cx - 3) + " " + (top + 12) + "Z' fill='#fff'/>" +
+        "<text x='" + cx + "' y='" + (top - 8) + "' text-anchor='middle' font-size='15' font-weight='800' fill='" + (sel ? "#1670C2" : "#06121F") + "'>" + esc(v == null ? "—" : inch(v)) + "</text>" +
+        "<text x='" + cx + "' y='" + (base + 14) + "' text-anchor='middle' font-size='10.5' font-weight='700' fill='" + (sel ? "#1670C2" : "#4F5D6B") + "'>" + esc(lbl[0]) + "</text>" +
+        (y2 ? "<text x='" + cx + "' y='" + (base + 26) + "' text-anchor='middle' font-size='10.5' font-weight='700' fill='" + (sel ? "#1670C2" : "#4F5D6B") + "'>" + esc(lbl.slice(1).join(" ")) + "</text>" : "") + "</g>";
+    }).join("");
+    return "<svg viewBox='0 0 " + W + " " + (H + 4) + "' role='img' aria-label='Snow by place, south to north'>" + back + peaks + "</svg>";
+  }
+  function avyHtml(a) {
+    if (!a || !a.days || !a.days.length) return "<p class='meta' style='margin:6px 0 0'>No CAIC avalanche forecast for this spot.</p>";
+    var d0 = a.days[0], cell = function (b, label) { var l = b ? b.level : 0; return "<div class='d" + l + "'>" + label + "<b>" + (b ? b.word : "No rating") + "</b></div>"; };
+    var h = "<div class='meta' style='margin-top:8px'>" + esc(avyDayLabel(d0.date)) + "</div><div class='avy'>" + cell(d0.alp, "Above treeline") + cell(d0.tln, "Near treeline") + cell(d0.btl, "Below treeline") + "</div>";
+    if (a.days[1] && a.days[1].top) h += "<p class='meta' style='margin:8px 0 0'>" + esc(avyDayLabel(a.days[1].date)) + ": <span class='dpill d" + a.days[1].top.level + "'>" + esc(a.days[1].top.word) + "</span> at worst</p>";
+    if (a.problems && a.problems.length) h += "<p class='meta' style='margin:6px 0 0'>Problem: " + esc(a.problems.map(function (x) { return ({ windSlab: "Wind slab", persistentSlab: "Persistent slab", stormSlab: "Storm slab", wetSlab: "Wet slab", wetLoose: "Wet loose", dryLoose: "Dry loose", deepPersistentSlab: "Deep persistent slab", cornice: "Cornice" })[x] || x; }).join(", ")) + "</p>";
+    if (a.summary) h += "<p style='font-size:14px;margin:8px 0 0'>" + esc(a.summary) + "</p>";
+    return h;
+  }
+  function renderSnow() {
+    $("hd").innerHTML = headerTop("Snow report") + "<div class='seg snowseg'>" + SNOW_METRICS.map(function (x) { return "<button data-sm='" + x[0] + "' aria-pressed='" + (S.snowMetric === x[0]) + "'>" + x[1] + "</button>"; }).join("") + "</div>";
+    wireHeader();
+    each("[data-sm]", function (b) { b.onclick = function () { S.snowMetric = b.getAttribute("data-sm"); renderSnow(); }; });
+    $("bar").hidden = true;
+    var r = S.snow;
+    if (!r) { loadSnow(false); return; }
+    if (Date.now() - S.snowAt > 10 * 60e3) loadSnow(false);              // older than 10 min → fetch again in the background
+    var places = r.places || [], m = S.snowMetric;
+    if (!S.snowPick || !places.some(function (p) { return p.key === S.snowPick; })) {
+      var best = places.slice().sort(function (a, b) { return (snowVal(b, m) || 0) - (snowVal(a, m) || 0); })[0]; S.snowPick = best ? best.key : null;
+    }
+    var idx = 0; places.forEach(function (p, i) { if (p.key === S.snowPick) idx = i; });
+    var p = places[idx] || {};
+    var h = freshLine(S.snowAt);
+    if (r.storm) h += "<div class='card storm'>❄️ <b>Storm coming:</b> about " + inch(r.storm.inches) + " at " + esc(r.storm.place) + " in the next 3 days" +
+      (r.storm.peak_date ? ", most on " + esc(shortDay(r.storm.peak_date)) : "") + (r.storm.places.length > 1 ? "<div class='meta' style='color:inherit;margin-top:4px'>" + esc(r.storm.places.map(function (x) { return x.name + " " + inch(x.inches); }).join(" · ")) + "</div>" : "") + "</div>";
+    var alerts = {}; places.forEach(function (x) { (x.alerts || []).forEach(function (a) { (alerts[a.event] = alerts[a.event] || []).push(x.short); }); });
+    Object.keys(alerts).forEach(function (ev) { h += "<div class='card alertc'>⚠️ <b>" + esc(ev) + "</b> · " + esc(alerts[ev].join(", ")) + "</div>"; });
+    h += "<div class='card range'><div class='rh'><b>The range</b><span>South → North · tap a peak</span></div>" + rangeSvg(places, m) + "</div>";
+    // the selected place
+    var main = (p.stations || []).filter(function (s) { return s.ok; })[0];
+    h += "<div class='card'><div class='snowhead'><div><h3>" + esc(p.name || "") + "</h3><div class='meta'>" + (p.sky ? esc(p.sky.icon + " " + p.sky.text) : "") + "</div></div>" +
+      "<div class='bigsnow'>" + inch(snowVal(p, m)) + "<small>" + esc((SNOW_METRICS.filter(function (x) { return x[0] === m; })[0] || [])[1] || "") + "</small></div></div>";
+    h += "<div class='kv'><div><b>" + inch(p.depth_in) + "</b><span>on ground</span></div><div><b>" + (p.new_24h_in == null ? "—" : "+" + inch(p.new_24h_in)) + "</b><span>new 24h</span></div><div><b>" + (p.new_7d_in == null ? "—" : "+" + inch(p.new_7d_in)) + "</b><span>last 7 days</span></div>" +
+      "<div><b>" + inch(p.next_24h_in) + "</b><span>next 24h</span></div><div><b>" + inch(p.next_72h_in) + "</b><span>next 3 days</span></div><div><b>" + inch(p.next_7d_in) + "</b><span>next 7 days</span></div></div>";
+    if (p.now) h += "<div class='wx'><span>Now <b>" + deg(p.now.temp_f) + "</b></span><span>Feels <b>" + deg(p.now.feels_f) + "</b></span><span>Wind <b>" + (p.now.wind_mph == null ? "—" : p.now.wind_mph + " mph") + "</b>" + (p.now.gust_mph ? " gusts <b>" + p.now.gust_mph + "</b>" : "") + "</span></div>";
+    if (p.days && p.days.length) h += "<div class='days7'>" + p.days.slice(0, 7).map(function (d, i) {
+      return "<div><span class='hl'>" + (i === 0 ? "Today" : esc(shortDay(d.date))) + "</span><span class='ic'>" + skyIcon(d.code) + "</span><b class='sn'>" + (d.snow_in >= 0.1 ? inch(d.snow_in) : "0″") + "</b><span class='hl'>" + deg(d.hi_f) + "/" + deg(d.lo_f) + "</span></div>"; }).join("") + "</div>";
+    h += "<h2 style='margin-top:16px'>Avalanche danger</h2>" + avyHtml(p.avalanche);
+    h += "<h2>Snow stations</h2>" + ((p.stations || []).length ? (p.stations || []).map(function (s) {
+      return "<div class='stline'><b>" + esc(s.note) + "</b><br>" + (s.ok ? inch(s.depth_in) + " on ground" + (s.new_24h_in != null ? " · +" + inch(s.new_24h_in) + " 24h" : "") + (s.temp_f != null ? " · " + Math.round(s.temp_f) + "°" : "") +
+        " <span class='meta'>· reading " + esc(clock(new Date(s.reading_at).getTime())) + "</span>" : "<span class='meta'>No reading right now</span>") + "</div>"; }).join("")
+      : "<p class='meta' style='margin:0'>No snow station on the mountain. See the mountain report for snow totals.</p>");
+    h += (p.links || []).concat([{ label: "CAIC forecast", url: r.sources.avalanche_url }]).map(function (l) { return "<a class='btn small ghost lnk' href='" + esc(l.url) + "' target='_blank' rel='noopener'>" + esc(l.label) + " ↗</a>"; }).join("");
+    h += "<div class='row' style='margin-top:12px;gap:8px'><button class='btn ghost' id='snowS'" + (idx === 0 ? " disabled" : "") + ">← South</button><button class='btn ghost' id='snowN'" + (idx >= places.length - 1 ? " disabled" : "") + ">North →</button></div></div>";
+    // ranking
+    var ranked = places.filter(function (x) { return snowVal(x, m) != null; }).sort(function (a, b) { return (snowVal(b, m) || 0) - (snowVal(a, m) || 0); });
+    h += "<h2>Who's got the most</h2><div class='card'>" + ranked.map(function (x, i) {
+      var top = x.avalanche && x.avalanche.days && x.avalanche.days[0] && x.avalanche.days[0].top;
+      return "<div class='rankrow" + (x.key === S.snowPick ? " sel" : "") + "' data-sp='" + esc(x.key) + "' role='button' tabindex='0'><span class='n'>" + (i + 1) + "</span><span><b>" + esc(x.name) + "</b><br><span class='meta'>" +
+        (x.now && x.now.temp_f != null ? deg(x.now.temp_f) + " · " : "") + (x.next_7d_in != null && m !== "next7" ? inch(x.next_7d_in) + " next 7d" : x.depth_in != null ? inch(x.depth_in) + " on ground" : "forecast only") + (top ? " · <span class='dpill d" + top.level + "'>" + esc(top.word) + "</span>" : "") + "</span></span><span class='v'>" + inch(snowVal(x, m)) + "</span></div>";
+    }).join("") + "</div>";
+    var errs = Object.keys(r.errors || {});
+    h += "<p class='hint'>Snow: NRCS SNOTEL stations (hourly). Forecast: National Weather Service. Avalanche: CAIC. " + (errs.length ? "<b>Couldn't reach: " + esc(errs.join(", ")) + "</b> — showing what we have." : "") +
+      " Road closures + chain law: <a href='" + esc(r.sources.roads_url) + "' target='_blank' rel='noopener'>COtrip</a>.</p>";
+    $("main").innerHTML = h;
+    var pick = function (k) { S.snowPick = k; renderSnow(); };
+    each("[data-sp]", function (g) { g.onclick = function () { pick(g.getAttribute("data-sp")); if (g.classList.contains("rankrow")) scrollTo(0, 0); }; g.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); g.onclick(); } }; });
+    if ($("snowS")) $("snowS").onclick = function () { if (idx > 0) pick(places[idx - 1].key); };
+    if ($("snowN")) $("snowN").onclick = function () { if (idx < places.length - 1) pick(places[idx + 1].key); };
+  }
 
   // ── managers: New bookings (made in the last day / week / month), with revenue ──
   function ago(iso) {
