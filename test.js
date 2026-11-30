@@ -19184,20 +19184,43 @@ async function testSnowReport() {
     ["rabbit_ears", "buff_pass", "steamboat_lake", "california_park", "hahns_peak", "lynx_pass", "ski_area"].every(k => S.SNOW_PLACES.some(p => p.key === k))
     && S.SNOW_PLACES.every((p, i, a) => i === 0 || a[i - 1].at.lat <= p.at.lat + 0.02) && S.SNOW_PLACES.find(p => p.key === "buff_pass").stations.length === 2);
 
-  // SNOTEL: depth series → now / new 24 h / new 7 d (jitter-proof, never negative)
+  // SNOTEL: the real Tower (Buff Pass) storm of Nov 27–29, 2026 — 8″ all week, snowing Fri midnight → Sat noon to 24″, settling to 22″
+  const mt = (d, h) => new Date(Date.parse(`${d}T00:00:00-07:00`) + h * 3600e3 - 7 * 3600e3).toISOString().slice(0, 16).replace("T", " ");
   const series = [];
-  for (let h = 0; h <= 168; h++) {
-    const ms = Date.parse("2026-11-22T00:00:00-07:00") + h * 3600e3;
-    const v = h < 150 ? 10 + (h % 2) : 18 + (h % 2);                   // 10–11″ all week, then +8″ in the last day; ±1″ jitter
-    series.push({ date: new Date(ms - 7 * 3600e3).toISOString().slice(0, 16).replace("T", " "), value: v });
+  for (let h = 0; h <= 24 * 7 + 20; h++) {                               // Nov 22 00:00 → Nov 29 20:00 (MST)
+    const day = Math.floor(h / 24), hr = h % 24, d = `2026-11-${String(22 + day).padStart(2, "0")}`;
+    let v = 8 + (h % 3 === 0 ? 1 : 0) * (h < 140 ? 1 : 0);                 // ±1″ jitter before the storm
+    if (d === "2026-11-28") v = Math.min(24, 8 + Math.round(hr * 16 / 12));// +16″ by Sat noon
+    if (d === "2026-11-28" && hr >= 18) v = 23;
+    if (d === "2026-11-29") v = hr < 6 ? 23 : 22;                          // settling
+    series.push({ date: mt(d, hr), value: v });
   }
   series[60].value = null;
-  const sum = S.summarizeSnotel({ SNWD: series, TOBS: [{ date: "x", value: 21.5 }], WTEQ: [{ date: "x", value: 3.1 }] });
-  chk("snow: SNOTEL depth now, +24 h and +7 d come from the hourly depth series (median of 3, ±1 h window)",
-    sum.depth_in === 18 && sum.new_24h_in === 7 && sum.new_7d_in === 8 && sum.temp_f === 21.5 && sum.swe_in === 3.1 && sum.reading_at === "2026-11-29T07:00:00.000Z", JSON.stringify(sum));
-  const melt = S.summarizeSnotel({ SNWD: series.map((x, i) => ({ ...x, value: 30 - Math.floor(i / 24) })) });
-  chk("snow: settling/melting never shows as negative new snow; no readings → null",
+  const NOWT = Date.parse("2026-11-29T21:00:00-07:00");                   // Sunday 9 pm — when Sean compared with OpenSnow
+  const sum = S.summarizeSnotel({ SNWD: series, TOBS: [{ date: "x", value: 21.5 }], WTEQ: [{ date: "x", value: 4.6 }] }, { now: NOWT });
+  chk("snow: new 24h = the 24 h to 6 am (Sat 6 am → Sun 6 am: 8 more inches after 6 am Sat), not the 24 h to now (which would be 0)",
+    sum.depth_in === 22 && sum.new_24h_in === 8 && sum.new_today_in === 0 && sum.window_end === "2026-11-29T13:00:00.000Z", JSON.stringify(sum));
+  chk("snow: last 7 days counts the storm as it fell (+16″), not depth-minus-depth after settling (+14″); jitter adds nothing",
+    sum.new_7d_in === 16 && sum.temp_f === 21.5 && sum.swe_in === 4.6, JSON.stringify(sum));
+  const melt = S.summarizeSnotel({ SNWD: series.map((x, i) => ({ ...x, value: 30 - Math.floor(i / 24) })) }, { now: NOWT });
+  chk("snow: settling/melting never counts as new snow; no readings → null",
     melt.new_24h_in === 0 && melt.new_7d_in === 0 && S.summarizeSnotel({ SNWD: [] }) === null);
+  chk("snow: last 6 am Mountain — 9 pm Sunday → Sunday 6 am; 5 am Monday → still Sunday 6 am",
+    S.last6amMountain(NOWT) === Date.parse("2026-11-29T06:00:00-07:00") && S.last6amMountain(Date.parse("2026-11-30T05:00:00-07:00")) === Date.parse("2026-11-29T06:00:00-07:00"));
+  // resort-reported snow (Colorado Ski Country feed)
+  const feed = { open_resorts: [{ resort: { resort_title: "Steamboat", snocountry_resort_id: "303021", is_open: true, available_lifts: 23 },
+    snow_report: { snow_total_24_hour: 5, snow_total_48_hour: 10, overnight_snowfall: 1, mid_mountain_snow_depth: 11, surface_conditions: "PP/MM", open_lifts: 6, updated: "2026-11-29T05:05:05-07:00" } }], closed_resorts: [] };
+  const rr = S.resortReport(feed, "303021");
+  chk("snow: Steamboat's own report — 24 h 5″, 48 h 10″, overnight 1″, mid-mountain 11″, Packed powder / Machine made, 6/23 lifts",
+    rr.new_24h_in === 5 && rr.new_48h_in === 10 && rr.overnight_in === 1 && rr.depth_in === 11 && rr.surface === "Packed powder / Machine made" && rr.lifts_open === 6 && rr.lifts_total === 23
+    && S.resortReport(feed, "999") === null, JSON.stringify(rr));
+  const repR = S.buildSnowReport({ snotel: { "825:CO:SNTL": { depth_in: 22, new_24h_in: 8, new_7d_in: 16 } }, forecasts: S.SNOW_PLACES.map(() => ({ now: { temp_f: 10 }, days: [], next_72h_in: 0 })),
+    resorts: feed, now: new Date("2026-11-29T21:00:00-07:00") });
+  const skiR = repR.places.find(p => p.key === "ski_area");
+  chk("snow: the ski area shows Steamboat's reported numbers (not the Buff Pass sensor), with the surface as a condition; a 2-day-old report is ignored",
+    skiR.snow_source === "reported" && skiR.depth_in === 11 && skiR.new_24h_in === 5 && skiR.new_48h_in === 10 && skiR.new_7d_in === null && !skiR.borrowed_snow
+    && skiR.conditions[0].label === "Packed powder / Machine made" && repR.places.find(p => p.key === "buff_pass").depth_in === 22
+    && S.buildSnowReport({ snotel: { "825:CO:SNTL": { depth_in: 22 } }, forecasts: [], resorts: feed, now: new Date("2026-12-01T21:00:00-07:00") }).places.find(p => p.key === "ski_area").snow_source === "sensor");
   chk("snow: AWDB hourly times are Mountain STANDARD time (UTC−7) all winter", S.awdbTimeToIso("2026-11-29 14:00") === "2026-11-29T14:00:00-07:00");
 
   // NWS grid → now / next 24 h / days (amounts split over their hours, units converted)
