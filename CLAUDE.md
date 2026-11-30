@@ -865,11 +865,12 @@ more/less shows every period), a 7-day snow bar chart, "Full 7-day forecast (wea
 negative). Storm banner when ≥ 6″ in 3 days; NWS alert banner. Places: Gore/Lynx Pass, Rabbit Ears,
 Steamboat ski area (forecast only — no SNOTEL on the mountain), Buffalo Pass (summit Tower + road Dry Lake), California Park, Steamboat Lake,
 Hahns Peak. Sean's follow-up answers (2026-11-29): opens on the spot with the most for the picked number (a spot with a sensor first),
-default Next 7d, CSR light look; added a **New 24h** tile (5 tiles), a **ride call** per spot (`rideCall`, Good / Watch / Tough —
-Tough: < 8″ on ground, avalanche 4+, gusts 45+, feels ≤ −20°, Blizzard/Avalanche/Winter Storm Warning; Watch: < 18″, avalanche 3, gusts 30+,
-feels ≤ 0°, any other alert; first-guess thresholds in `RIDE_CALL_RULES`, tune with the crew) shown in the card + as a dot in the table,
-and a **snow line in the morning text** (`snowBriefingLine` → `knowledge_base.snow_conditions.data.line` → `buildConditionsLine`, e.g.
-"❄️ Buff Pass 22″ (+3) · Calif. Park 9″ · Stbt Lake 8″ · Avy 3 Considerable · next 7d: 2″ Ski area · Tough: Lynx Pass, Rabbit Ears"; also
+default Next 7d, CSR light look; added a **New 24h** tile (5 tiles), **conditions** per spot (`snowConditions` — Sean, 2026-11-30: "not really a ride call, just how the conditions are": ❄️ Powder (4″+ new in
+24 h), 🌨️ Fresh snow, 🌫️ Hard to see (fog / blowing snow / snowing, from the NWS short forecast + now), 🧊 Icy / crusty (34°+ in the last
+24 h then ≤ 30° with no new snow), 💧 Wet / heavy (34°+ now), 💨 Wind-packed / drifting (gusts 30+), 🪨 Thin cover (< 12″), 🥶 Very cold (feels
+≤ −10°), else ✅ Packed; each with its reason; avalanche stays separate; first-guess thresholds in `CONDITION_RULES`) as chips in the card +
+an icon in the table, and a **snow line in the morning text** (`snowBriefingLine` → `knowledge_base.snow_conditions.data.line` → `buildConditionsLine`, e.g.
+"❄️ Buff Pass 22″ (+3) · Calif. Park 9″ · Stbt Lake 8″ · Avy 3 Considerable · next 7d: 2″ Ski area · Icy / crusty: Lynx Pass" — powder / icy / hard-to-see spots only; also
 the reply to "snow"/"conditions"). Server cache: SNOTEL/alerts 15 min, forecast/avalanche 30 min; Refresh forces a re-read at most once a minute.
 **Bugs fixed with it:** the bot's `snotelStations` pointed "Rabbit Ears" at 713 (= Red Mountain Pass, San Juan Co.) and "Columbine" at 369
 (= Brumley, Lake Co.), and the old CSV report-generator URL + CAIC `api-proxy` URL both 400/404'd — `knowledge_base.snow_conditions` had been

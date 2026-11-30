@@ -153,11 +153,12 @@
   .tiles { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; margin-top:12px; }
   .tile { border:1px solid var(--line); background:#F4F6F8; border-radius:12px; padding:8px 2px; font-family:inherit; color:var(--ink); text-align:center; min-height:58px; }
   .tile b { display:block; font-size:17px; font-weight:800; } .tile span { font-size:11px; color:var(--muted); line-height:1.2; display:block; }
-  .callrow { margin-top:12px; font-size:15px; font-weight:700; }
-  .call { display:inline-block; border-radius:999px; padding:3px 11px; font-size:14px; font-weight:800; margin:0 4px; } .call.sm { font-size:12px; padding:2px 8px; }
-  .call.good { background:#E2F3EA; color:var(--ok); } .call.watch { background:#FFF3DF; color:#8A5A12; } .call.tough { background:var(--warnbg); color:var(--warn); }
-  .cdot { display:inline-block; width:9px; height:9px; border-radius:50%; margin-right:6px; vertical-align:middle; background:#C9D0D7; }
-  .cdot.good { background:#2E9D62; } .cdot.watch { background:#E0A030; } .cdot.tough { background:var(--red); }
+  .condrow { margin-top:12px; } .condrow .label { font-size:13px; letter-spacing:.5px; text-transform:uppercase; color:var(--muted); margin-bottom:4px; }
+  .cond { display:inline-block; border-radius:999px; padding:4px 11px; font-size:14px; font-weight:800; margin:0 6px 6px 0; background:#EEF1F4; color:var(--ink); }
+  .cond.c-powder, .cond.c-fresh { background:#E3F0FB; color:#0B4F8A; } .cond.c-icy { background:#E8F4F8; color:#1F5D73; }
+  .cond.c-visibility, .cond.c-wind { background:#FFF3DF; color:#7A4E0F; } .cond.c-thin, .cond.c-wet, .cond.c-cold { background:var(--warnbg); color:var(--warn); }
+  .cond.c-packed { background:#E2F3EA; color:var(--ok); }
+  .cic { font-style:normal; display:inline-block; width:20px; margin-right:2px; }
   .tile[aria-pressed="true"] { border:2px solid var(--acc); background:#EAF3FC; } .tile[aria-pressed="true"] b { color:var(--acc); }
   .nowrow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; font-size:16px; }
   .linkb { border:0; background:none; font-family:inherit; color:var(--acc); font-weight:700; font-size:15px; padding:6px 0; }
@@ -648,7 +649,7 @@
   // avalanche, cam, the Weather Service forecast in words, a 7-day snow bar chart) and a table of every spot.
   var SNOW_METRICS = [["ground", "On ground"], ["new24", "New 24h"], ["new7", "Last 7d"], ["next24", "Next 24h"], ["next7", "Next 7d"]];
   function snowVal(p, m) { return m === "ground" ? p.depth_in : m === "new24" ? p.new_24h_in : m === "new7" ? p.new_7d_in : m === "next24" ? p.next_24h_in : p.next_7d_in; }
-  function callPill(c, small) { return c ? "<span class='call " + c.level + (small ? " sm" : "") + "'>" + esc(c.word) + "</span>" : ""; }
+  function condChips(tags) { return (tags || []).map(function (t) { return "<span class='cond c-" + esc(t.key) + "'>" + t.icon + " " + esc(t.label) + "</span>"; }).join(""); }
   function inch(v) { return v == null ? "—" : (Math.round(v * 10) / 10) + "″"; }
   function plus(v) { return v == null ? "—" : "+" + inch(v); }
   function deg(v) { return v == null ? "—" : v + "°"; }
@@ -734,7 +735,9 @@
       "<div class='bigsnow'>" + inch(snowVal(p, m)) + "<small>" + esc(mLabel.toLowerCase()) + "</small></div></div>";
     h += "<div class='tiles'>" + SNOW_METRICS.map(function (x) {
       var v = snowVal(p, x[0]); return "<button class='tile' data-sm='" + x[0] + "' aria-pressed='" + (m === x[0]) + "'><b>" + (x[0] === "new7" || x[0] === "new24" ? plus(v) : inch(v)) + "</b><span>" + x[1] + "</span></button>"; }).join("") + "</div>";
-    if (p.call) h += "<div class='callrow'>Ride call " + callPill(p.call) + (p.call.reasons.length ? " <span class='meta'>" + esc(p.call.reasons.join(" · ")) + "</span>" : " <span class='meta'>nothing flagged</span>") + "</div>";
+    h += "<div class='condrow'><div class='label'>Conditions</div>" + ((p.conditions || []).length ? condChips(p.conditions) +
+      "<div class='meta' style='margin-top:4px'>" + esc(p.conditions.map(function (t) { return t.label + ": " + t.why; }).join(" · ")) + "</div>"
+      : "<span class='meta'>No snow sensor here — see the forecast below.</span>") + "</div>";
     h += "<div class='nowrow'><span>🌡 <b>" + deg(p.now && p.now.temp_f) + "</b> · " + deg(today.hi_f) + "/" + deg(today.lo_f) + "</span>" +
       "<button class='linkb strong' id='avyB' type='button'>" + (top ? "Avy <span class='dpill d" + top.level + "'>" + top.level + "</span> " + esc(top.word) : "Avy not rated") + " ›</button>" +
       (cam ? "<a class='camb' href='" + esc(cam.url) + "' target='_blank' rel='noopener'>📷 Cam</a>" : "") + "</div>";
@@ -754,10 +757,10 @@
     var ranked = places.slice().sort(function (a, b) { var x = snowVal(a, m), y = snowVal(b, m); return (y == null ? -1 : y) - (x == null ? -1 : x); });
     h += "<div class='card stable'><div class='trow th'><span></span><span>Spot</span><span>Ground</span><span>" + (m === "new24" ? "New 24h" : "Last 7d") + "</span><span>" + (m === "next24" ? "Next 24h" : "Next 7d") + "</span><span>Avy</span></div>" + ranked.map(function (x, i) {
       var t = avyTop(x);
-      return "<div class='trow" + (x.key === S.snowPick ? " sel" : "") + "' data-sp='" + esc(x.key) + "' role='button' tabindex='0'><span class='n'>" + (i + 1) + "</span><span class='sp'><i class='cdot " + (x.call ? x.call.level : "") + "' title='" + esc(x.call ? x.call.word : "") + "'></i>" + esc(x.short) + "</span>" +
+      return "<div class='trow" + (x.key === S.snowPick ? " sel" : "") + "' data-sp='" + esc(x.key) + "' role='button' tabindex='0'><span class='n'>" + (i + 1) + "</span><span class='sp'><i class='cic' title='" + esc((x.conditions || []).map(function (t) { return t.label; }).join(", ")) + "'>" + ((x.conditions || [])[0] ? x.conditions[0].icon : "") + "</i>" + esc(x.short) + "</span>" +
         "<span" + (m === "ground" ? " class='hot'" : "") + ">" + inch(x.depth_in) + "</span><span" + (m === "new7" || m === "new24" ? " class='hot'" : "") + ">" + plus(m === "new24" ? x.new_24h_in : x.new_7d_in) + "</span>" +
         "<span" + (m === "next7" || m === "next24" ? " class='hot'" : "") + ">" + inch(m === "next24" ? x.next_24h_in : x.next_7d_in) + "</span><span>" + (t ? "<span class='dpill d" + t.level + "'>" + t.level + "</span>" : "<span class='meta'>–</span>") + "</span></div>";
-    }).join("") + "<p class='hint' style='margin:6px 0 0'>Dot = ride call: <span class='cdot good'></span>Good <span class='cdot watch'></span>Watch <span class='cdot tough'></span>Tough</p></div>";
+    }).join("") + "<p class='hint' style='margin:6px 0 0'>❄️ Powder · 🌨️ Fresh snow · 🧊 Icy / crusty · 🌫️ Hard to see · 💨 Windy · 🪨 Thin cover · 💧 Wet · 🥶 Very cold · ✅ Packed</p></div>";
     var errs = Object.keys(r.errors || {});
     h += "<p class='hint'>Snow: NRCS SNOTEL sensors (hourly). Forecast: National Weather Service. Avalanche: CAIC (1 Low · 2 Moderate · 3 Considerable · 4 High · 5 Extreme). " + (errs.length ? "<b>Couldn't reach: " + esc(errs.join(", ")) + "</b> — showing what we have." : "") +
       " Roads + chain law: <a href='" + esc(r.sources.roads_url) + "' target='_blank' rel='noopener'>COtrip</a>.</p>";

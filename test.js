@@ -19251,16 +19251,19 @@ async function testSnowReport() {
     rep.storm?.key === "buff_pass" && rep.storm.inches === 9 && rep.storm.places.length === 2 && rep.storm.peak_date === "2026-12-03" && rep.errors.avalanche === "HTTP 500");
   chk("snow: bot summary names places, depth, new snow, forecast", /Buffalo Pass: 22" on ground \(\+3" 24h\), 9" forecast next 7 days/.test(S.snowReportSummary(rep)), S.snowReportSummary(rep));
 
-  // ride-day call + the morning-text line
-  const P = (o) => ({ depth_in: 30, avalanche: null, now: { gust_mph: 10, feels_f: 15 }, alerts: [], ...o });
-  const lvl = (o) => S.rideCall(P(o)).level;
-  chk("snow: ride call — Good by default; Watch for a thin base / avalanche 3 / gusts 30+ / feels 0° / an advisory; Tough for under 8″ / avalanche 4+ / gusts 45+ / feels −20° / a warning",
-    lvl({}) === "good" && lvl({ depth_in: 12 }) === "watch" && lvl({ avalanche: { days: [{ top: { level: 3, word: "Considerable" } }] } }) === "watch"
-    && lvl({ now: { gust_mph: 32, feels_f: 15 } }) === "watch" && lvl({ now: { gust_mph: 5, feels_f: -3 } }) === "watch" && lvl({ alerts: [{ event: "Winter Weather Advisory" }] }) === "watch"
-    && lvl({ depth_in: 6 }) === "tough" && lvl({ avalanche: { days: [{ top: { level: 4, word: "High" } }] } }) === "tough" && lvl({ now: { gust_mph: 50, feels_f: 10 } }) === "tough"
-    && lvl({ now: { gust_mph: 5, feels_f: -25 } }) === "tough" && lvl({ alerts: [{ event: "Winter Storm Warning" }] }) === "tough"
-    && lvl({ depth_in: null }) === "good" && S.rideCall(P({ depth_in: 6, avalanche: { days: [{ top: { level: 3, word: "Considerable" } }] } })).reasons.join() === "thin snow (6″),avalanche Considerable");
-  chk("snow: every place in the report carries its ride call", rep.places.every(p => ["good", "watch", "tough"].includes(p.call?.level)) && rep.places.find(p => p.key === "rabbit_ears").call.level === "good");
+  // conditions (what it's like out there) + the morning-text line
+  const P = (o) => ({ depth_in: 30, new_24h_in: 0, new_7d_in: 0, now: { temp_f: 20, feels_f: 10, gust_mph: 10, code: 0 }, days: [{ hi_f: 25 }], periods: [{ short: "Sunny" }], stations: [{ ok: true, temp_max_24h: 24 }], ...o });
+  const keys = (o) => S.snowConditions(P(o)).map(t => t.key).join();
+  chk("snow: conditions — powder (4″+ new), fresh snow, hard to see (fog / blowing snow / snowing), icy (thaw then freeze), wet (34°+), windy, thin (<12″), very cold, else packed",
+    keys({ new_24h_in: 6 }) === "powder" && keys({ new_24h_in: 2 }) === "fresh" && keys({ new_7d_in: 8 }) === "fresh"
+    && keys({ periods: [{ short: "Patchy Blowing Snow" }] }) === "visibility,packed" && keys({ periods: [{ short: "Slight Chance Snow Showers" }] }) === "packed"
+    && keys({ stations: [{ ok: true, temp_max_24h: 38 }], now: { temp_f: 22, feels_f: 15, gust_mph: 5 } }) === "icy"
+    && keys({ now: { temp_f: 36, feels_f: 33, gust_mph: 5 } }) === "wet" && keys({ now: { temp_f: 20, feels_f: 5, gust_mph: 35 } }) === "wind,packed"
+    && keys({ depth_in: 7 }) === "thin" && keys({ now: { temp_f: 5, feels_f: -15, gust_mph: 5 } }) === "cold,packed" && keys({}) === "packed"
+    && keys({ depth_in: null }) === "", ["powder", "visibility", "icy", "wind", "thin"].map(k => k).join());
+  chk("snow: each condition says why (e.g. Icy / crusty: 38° earlier, 22° now)",
+    S.snowConditions(P({ stations: [{ ok: true, temp_max_24h: 38 }], now: { temp_f: 22, feels_f: 15, gust_mph: 5 } }))[0].why === "38° earlier, 22° now");
+  chk("snow: every place in the report carries its conditions", rep.places.every(p => Array.isArray(p.conditions)));
   const bl = S.snowBriefingLine(rep);
   chk("snow: morning-text line = deepest spots (+new), worst avalanche, storm; nothing when no sensor has data",
     bl === "❄️ Buff Pass 22″ (+3) · Storm: ~9″ Buffalo Pass in 3 days" && S.snowBriefingLine({ places: [] }) === null, bl);
