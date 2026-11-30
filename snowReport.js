@@ -49,7 +49,7 @@ export const SNOW_PLACES = [
     // weather from Storm Peak Observatory at the top of the mountain (CAIC station table, DRI station "STORM").
     stations: [{ s: "tower", note: "Summit height: Tower station, 10,610 ft, 6.7 mi NE (nearest snow sensor)" },
                { s: "dry_lake", note: "Lower down: Dry Lake station, 8,240 ft, 6 mi N" }],
-    sensor: "Nearest snow sensors (Tower · Dry Lake) · Storm Peak weather", obs: "Storm Peak Observat",
+    sensor: "Nearest snow sensors (Tower · Dry Lake) · Storm Peak weather", obs: "Storm Peak Observat", resort: "303021",
     links: [CAMS.steamboat_stake, CAMS.steamboat_cams, { label: "Mountain report", url: "https://www.steamboat.com/the-mountain/mountain-report" }] },
   { key: "buff_pass", name: "Buffalo Pass", short: "Buff Pass", at: { lat: 40.5374, lon: -106.6766, ft: 10300 },
     stations: [{ s: "tower", note: "Summit (Tower), 10,610 ft" }, { s: "dry_lake", note: "Road / Dry Lake, 8,240 ft" }],
@@ -90,20 +90,45 @@ export function awdbTimeToIso(s) { return s ? String(s).replace(" ", "T") + ":00
 function mstStamp(ms) { return new Date(ms - 7 * 3600e3).toISOString().slice(0, 16).replace("T", " "); }
 const median = a => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor((b.length - 1) / 2)] : null; };
 
-// Snow on the ground now and how much it changed. Hourly depth sensors jitter ±1″, so "now" is the median of the last 3
-// readings and "then" the median of the readings within ±1 h of N hours earlier; new snow = the rise, never negative.
-export function summarizeSnotel(series) {
+// Snowfall from an hourly depth series. Two lessons from Sean's OpenSnow comparison (2026-11-30):
+//  • "New 24h" means the 24 h ending at 6 am Mountain (what resorts + OpenSnow report each morning), not the 24 h ending now —
+//    a storm that ended yesterday noon was showing +0″.
+//  • Depth minus depth undercounts: new snow settles as it falls. So snowfall = the sum of each climb (trough → peak) in the
+//    depth series, after a 5-reading median to drop the ±1″ sensor jitter; a climb counts only when it's ≥ 2″ (noise floor).
+export function snowfallBetween(pts, fromMs, toMs) {
+  const w = pts.filter(p => p.t >= fromMs - 2 * 3600e3 && p.t <= toMs);
+  if (w.length < 3) return null;
+  const sm = w.map((p, i) => ({ t: p.t, v: median(w.slice(Math.max(0, i - 2), i + 3).map(x => x.v)) })).filter(p => p.t >= fromMs);
+  if (!sm.length) return null;
+  let trough = sm[0].v, peak = sm[0].v, total = 0;
+  for (const { v } of sm.slice(1)) {
+    if (v > peak) peak = v;
+    else if (v < peak - 1) { if (peak - trough >= 2) total += peak - trough; trough = v; peak = v; }
+    if (v < trough) { trough = v; peak = v; }
+  }
+  if (peak - trough >= 2) total += peak - trough;
+  return Math.round(total);
+}
+// The most recent 6 am Mountain (13:00 UTC; Mountain standard time, the season we care about) at or before `ms`.
+export function last6amMountain(ms) {
+  const d = new Date(ms), t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 13);
+  return t <= ms ? t : t - 864e5;
+}
+
+// Snow on the ground now (median of the last 3 hourly readings — sensors jitter ±1″) and snowfall: 24 h to 6 am, since 6 am, 7 days.
+export function summarizeSnotel(series, { now: nowMs = Date.now() } = {}) {
   const pts = (series?.SNWD ?? []).filter(v => Number.isFinite(v?.value)).map(v => ({ t: Date.parse(awdbTimeToIso(v.date)), v: v.value })).filter(p => Number.isFinite(p.t));
   if (!pts.length) return null;
   pts.sort((a, b) => a.t - b.t);
   const last = pts[pts.length - 1];
   const now = median(pts.slice(-3).map(p => p.v));
-  const around = h => median(pts.filter(p => Math.abs(p.t - (last.t - h * 3600e3)) <= 3600e3).map(p => p.v));
-  const rise = h => { const then = around(h); return then == null || now == null ? null : Math.max(0, Math.round(now - then)); };
+  const six = last6amMountain(Math.min(nowMs, last.t + 3600e3));
   const lastOf = el => { const a = (series?.[el] ?? []).filter(v => Number.isFinite(v?.value)); return a.length ? a[a.length - 1].value : null; };
   // warmest station reading in the last 24 h — above freezing then cold again = melt-freeze crust
   const t24 = (series?.TOBS ?? []).filter(v => Number.isFinite(v?.value) && Date.parse(awdbTimeToIso(v.date)) >= last.t - 24 * 3600e3).map(v => v.value);
-  return { depth_in: now == null ? null : Math.round(now), new_24h_in: rise(24), new_7d_in: rise(168),
+  return { depth_in: now == null ? null : Math.round(now),
+    new_24h_in: snowfallBetween(pts, six - 24 * 3600e3, six), new_today_in: snowfallBetween(pts, six, last.t),
+    new_7d_in: snowfallBetween(pts, last.t - 168 * 3600e3, last.t), window_end: new Date(six).toISOString(),
     swe_in: lastOf("WTEQ"), temp_f: lastOf("TOBS"), temp_max_24h: t24.length ? Math.max(...t24) : null, reading_at: new Date(last.t).toISOString() };
 }
 
@@ -115,7 +140,7 @@ export async function fetchSnotel(ids, { fetchImpl = fetch, now = Date.now() } =
   for (const st of Array.isArray(data) ? data : []) {
     const series = {};
     for (const el of st.data ?? []) series[el?.stationElement?.elementCode] = el.values ?? [];
-    out[st.stationTriplet] = summarizeSnotel(series);
+    out[st.stationTriplet] = summarizeSnotel(series, { now });
   }
   return out;
 }
@@ -325,16 +350,17 @@ export function snowConditions(p, R = CONDITION_RULES) {
   const now = p?.now ?? {}, temp = now.temp_f ?? st.temp_f ?? null, today = (p?.days ?? [])[0] ?? {};
   const sky = String((p?.periods ?? [])[0]?.short ?? "");
   const warmest = Math.max(st.temp_max_24h ?? -99, today.hi_f ?? -99);
-  if (n24 >= R.powder) add("powder", "❄️", "Powder", `+${n24}″ in the last 24 h`);
+  if (p?.resort?.surface) add("surface", "🎿", p.resort.surface, `${p.resort.name} report`);
+  if (n24 >= R.powder) add("powder", "❄️", "Powder", `+${n24}″ in the 24 h to 6 am`);
   else if (n24 >= R.fresh24 || n7 >= R.fresh7) add("fresh", "🌨️", "Fresh snow", n24 >= R.fresh24 ? `+${n24}″ in 24 h` : `+${n7}″ this week`);
   if (/fog|blowing snow|blizzard|heavy snow|snow\b|snow showers/i.test(sky) && !/slight chance|chance/i.test(sky) || (now.code != null && now.code >= 71 && now.code <= 86) || now.code === 45 || now.code === 48)
     add("visibility", "🌫️", "Hard to see", sky || "snowing now");
   if (temp != null && temp >= R.wet) add("wet", "💧", "Wet / heavy snow", `${Math.round(temp)}° now`);
   else if (warmest >= R.thaw && temp != null && temp <= R.freeze && n24 < 2) add("icy", "🧊", "Icy / crusty", `${Math.round(warmest)}° earlier, ${Math.round(temp)}° now`);
   if (now.gust_mph != null && now.gust_mph >= R.wind) add("wind", "💨", n7 >= R.fresh7 || n24 >= R.fresh24 ? "Wind drifting" : "Wind-packed", `gusts ${now.gust_mph} mph`);
-  if (d != null && d < R.thin) add("thin", "🪨", "Thin cover", `${d}″ on the ground — watch for rocks`);
+  if (d != null && d < R.thin && !p?.resort) add("thin", "🪨", "Thin cover", `${d}″ on the ground — watch for rocks`);
   if (now.feels_f != null && now.feels_f <= R.cold) add("cold", "🥶", "Very cold", `feels ${now.feels_f}°`);
-  if (!tags.some(t => ["powder", "fresh", "icy", "wet", "thin"].includes(t.key)) && d != null) add("packed", "✅", "Packed / settled", n7 ? `+${n7}″ this week` : "no new snow this week");
+  if (!tags.some(t => ["powder", "fresh", "icy", "wet", "thin", "surface"].includes(t.key)) && d != null) add("packed", "✅", "Packed / settled", n7 ? `+${n7}″ this week` : "no new snow this week");
   return tags;
 }
 
@@ -377,10 +403,30 @@ export async function fetchCaicStations({ fetchImpl = fetch } = {}) {
   return parseCaicStationTable(await res.text());
 }
 
+// ── Resort-reported snow (Colorado Ski Country's public feed, the same numbers the resorts post each morning) ──
+// Steamboat = snocountry_resort_id "303021". Gives 24 h / 48 h / overnight snowfall, mid-mountain depth, surface, lifts open.
+const CSCUSA_FEED = "https://snow.coloradoski.com/view/publicreport-feed";
+const SURFACE = { PP: "Packed powder", MM: "Machine made", P: "Powder", HP: "Hard pack", LSGR: "Loose granular", FG: "Frozen granular",
+  WP: "Wet packed", WG: "Wet granular", IC: "Icy", CRUST: "Crust", SPR: "Spring snow", VAR: "Variable", WS: "Wet snow" };
+export const surfaceWords = code => String(code ?? "").split(/[\/,]/).map(c => c.trim().toUpperCase()).filter(Boolean).map(c => SURFACE[c] ?? c).join(" / ");
+export function resortReport(feed, id) {
+  for (const r of [...(feed?.open_resorts ?? []), ...(feed?.closed_resorts ?? [])]) {
+    if (String(r?.resort?.snocountry_resort_id) !== String(id)) continue;
+    const x = r.snow_report ?? {};
+    const n = v => (Number.isFinite(Number(v)) && v !== null && v !== "" ? Number(v) : null);
+    return { name: r.resort.resort_title, open: !!r.resort.is_open, new_24h_in: n(x.snow_total_24_hour), new_48h_in: n(x.snow_total_48_hour),
+      overnight_in: n(x.overnight_snowfall), depth_in: n(x.mid_mountain_snow_depth), surface: surfaceWords(x.surface_conditions) || null,
+      surface_code: x.surface_conditions ?? null, lifts_open: n(x.open_lifts), lifts_total: n(x.available_lifts ?? r.resort.available_lifts),
+      updated_at: x.updated ?? null, note: x.resort_conditions ?? null };
+  }
+  return null;
+}
+export async function fetchResortFeed({ fetchImpl = fetch } = {}) { return getJson(CSCUSA_FEED, fetchImpl, 20000); }
+
 // ── the whole report ────────────────────────────────────────────────────────────────────────────────────────────────
 export const STORM_INCHES = 6;   // highlight a place when this much is forecast in the next 3 days
 
-export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], alerts = [], obs = {}, errors = {}, now = new Date() }) {
+export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], alerts = [], obs = {}, resorts = null, errors = {}, now = new Date() }) {
   const places = SNOW_PLACES.map((pl, i) => {
     const fc = forecasts[i] ?? null;
     const stations = pl.stations.map(({ s, note }) => {
@@ -389,6 +435,9 @@ export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], a
         url: `https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=${st.id.split(":")[0]}` };
     });
     const main = stations.find(s => s.ok) ?? null;
+    // the resort's own reported snow (ski area) — used when posted in the last 36 h
+    const rr = pl.resort && resorts ? resortReport(resorts, pl.resort) : null;
+    const reported = rr && rr.updated_at && Date.parse(now) - Date.parse(rr.updated_at) < 36 * 3600e3 ? rr : null;
     // a live weather station for the place (Storm Peak on the ski area) beats the forecast model for "now"
     const o = pl.obs ? obs[pl.obs] ?? null : null;
     const nowWx = fc?.now ? { ...fc.now } : null;
@@ -400,12 +449,14 @@ export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], a
     }
     return {
       key: pl.key, name: pl.name, short: pl.short, lat: pl.at.lat, lon: pl.at.lon, ft: pl.at.ft,
-      depth_in: main?.depth_in ?? null, new_24h_in: main?.new_24h_in ?? null, new_7d_in: main?.new_7d_in ?? null,
+      depth_in: reported?.depth_in ?? main?.depth_in ?? null, new_24h_in: reported?.new_24h_in ?? main?.new_24h_in ?? null,
+      new_7d_in: reported ? null : main?.new_7d_in ?? null, new_today_in: reported ? null : main?.new_today_in ?? null, new_48h_in: reported?.new_48h_in ?? null,
+      resort: reported, snow_source: reported ? "reported" : main ? "sensor" : null,
       stations, now: nowWx, obs: o ? { name: "Storm Peak Observatory", ft: o.ft, temp_f: o.temp_f, max_f: o.max_f, min_f: o.min_f, wind_mph: o.wind_mph, gust_mph: o.gust_mph, rh: o.rh, at: o.at } : null,
       sky: skyFor(fc?.now?.code), next_24h_in: fc?.next_24h_in ?? null, next_72h_in: fc?.next_72h_in ?? null,
       next_7d_in: next7(fc), days: fc?.days ?? [], periods: fc?.periods ?? [], avalanche: avalanche[i] ?? null, alerts: alerts[i] ?? [],
-      borrowed_snow: !!pl.sensor,                                   // snow numbers come from a nearby spot's sensor (ski area)
-      sensor: pl.sensor ? pl.sensor : main ? `${main.name} sensor · ${main.ft.toLocaleString("en-US")} ft` : `Forecast at ${pl.at.ft.toLocaleString("en-US")} ft · no snow sensor`,
+      borrowed_snow: !!pl.sensor && !reported,                                   // snow numbers come from a nearby spot's sensor (ski area)
+      sensor: reported ? `Reported by ${reported.name} · mid-mountain` : pl.sensor ? pl.sensor : main ? `${main.name} sensor · ${main.ft.toLocaleString("en-US")} ft` : `Forecast at ${pl.at.ft.toLocaleString("en-US")} ft · no snow sensor`,
       wx_url: `https://forecast.weather.gov/MapClick.php?lat=${pl.at.lat}&lon=${pl.at.lon}`,
       storm: !!(fc && fc.next_72h_in >= STORM_INCHES), links: pl.links,
     };
@@ -437,20 +488,21 @@ async function forecastsFor(pts, { fetchImpl, now }) {
   if (!out.some(Boolean)) throw new Error("no forecast");
   return out;
 }
-const TTL = { snotel: 15 * 60e3, forecast: 30 * 60e3, avalanche: 30 * 60e3, alerts: 15 * 60e3, obs: 15 * 60e3 };
+const TTL = { snotel: 15 * 60e3, forecast: 30 * 60e3, avalanche: 30 * 60e3, alerts: 15 * 60e3, obs: 15 * 60e3, resorts: 15 * 60e3 };
 export async function getSnowReport({ fetchImpl = fetch, fresh = false, now = new Date() } = {}) {
   const ids = [...new Set(Object.values(SNOTEL_STATIONS).map(s => s.id))];
   const pts = SNOW_PLACES.map(p => p.at);
   const errors = {};
   const safe = (name, p) => p.catch(e => { errors[name] = String(e?.message ?? e).slice(0, 120); return null; });
-  const [snotel, forecasts, avalanche, alerts, obs] = await Promise.all([
+  const [snotel, forecasts, avalanche, alerts, obs, resorts] = await Promise.all([
     safe("snotel", cached("snotel", TTL.snotel, () => fetchSnotel(ids, { fetchImpl, now: +now }), { fresh })),
     safe("forecast", cached("forecast", TTL.forecast, () => forecastsFor(pts, { fetchImpl, now: +now }), { fresh })),
     safe("avalanche", cached("avalanche", TTL.avalanche, () => fetchAvalanche(pts, { fetchImpl, now }), { fresh })),
     safe("alerts", cached("alerts", TTL.alerts, () => Promise.all(pts.map(p => fetchAlerts(p, { fetchImpl }).catch(() => []))), { fresh })),
     safe("stations", cached("obs", TTL.obs, () => fetchCaicStations({ fetchImpl }), { fresh })),
+    safe("resort report", cached("resorts", TTL.resorts, () => fetchResortFeed({ fetchImpl }), { fresh })),
   ]);
-  return buildSnowReport({ snotel: snotel ?? {}, forecasts: forecasts ?? [], avalanche: avalanche ?? [], alerts: alerts ?? [], obs: obs ?? {}, errors, now });
+  return buildSnowReport({ snotel: snotel ?? {}, forecasts: forecasts ?? [], avalanche: avalanche ?? [], alerts: alerts ?? [], obs: obs ?? {}, resorts, errors, now });
 }
 
 // One short paragraph for the SMS bot's knowledge (knowledge_base snow_conditions.summary).

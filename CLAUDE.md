@@ -884,7 +884,15 @@ Dry Lake 457, 6 mi N — labeled as such; `borrowed_snow` keeps it out of the mo
 (temp, 24 h hi/lo, wind, gusts) from **Storm Peak Observatory** (DRI, 10,532 ft) via the CAIC station table
 `https://stations.avalanche.state.co.us/zones.php` (`parseCaicStationTable`, 15-min cache). Rabbit Ears adds the **Columbine** station
 (408, 9,170 ft, east summit). Cams (`CAMS`, shown as 📷 buttons): Steamboat snow stake (YouTube live), Steamboat Pilot mid-mtn/summit snow cams,
-Buff Pass parking lot (EarthCam), Rabbit Ears Pass (OpenSnow). AWDB hourly stamps are MST (UTC−7) even though the stations API says
+Buff Pass parking lot (EarthCam), Rabbit Ears Pass (OpenSnow). **Correct-data fix (Sean compared with OpenSnow, 2026-11-30):** (1) "New 24h" was the 24 h ending NOW, so a storm that ended Sat noon showed
++0″ on Sunday night — it is now the **24 h ending 6 am Mountain** (`last6amMountain`), the window resorts + OpenSnow report, plus
+`new_today_in` (since 6 am); (2) new snow is the **sum of each climb** in the 5-reading-median depth series (`snowfallBetween`, ≥ 2″ noise floor),
+not depth-minus-depth, which settling ate (Tower storm: +16″ as it fell vs +14″ by subtraction). (3) The ski area uses **Steamboat's own
+report** from Colorado Ski Country's public feed `https://snow.coloradoski.com/view/publicreport-feed` (`resortReport`, snocountry id
+303021): 24 h / 48 h / overnight / mid-mountain depth / surface (PP/MM → words) / lifts, if posted in the last 36 h, else the nearest sensors.
+OpenSnow's backcountry numbers (Buff Pass, Rabbit Ears Peak) are labeled "Estimated" = a weather model, not a measurement; ours are the
+SNOTEL sensors, so they can differ (sensor 9,390 ft vs OpenSnow's Rabbit Ears Peak 10,623 ft). The card says where each number comes from.
+AWDB hourly stamps are MST (UTC−7) even though the stations API says
 dataTimeZone −8 — checked against the clock.
 
 ### Knowledge Base Refresh
