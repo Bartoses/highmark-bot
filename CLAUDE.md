@@ -137,6 +137,7 @@ emailSender.js — email queue → Resend batches → delivery tracking; claim-b
 rideMedia.js — ride photo/video Drive naming contract (Tour Photos/<YYYY-MM-DD>/"<Label> <time> - <Guide> - <NN>.jpg"), buildPhotoHint for recaps, pickRidePhotoName == Apps Script hmPickPhotoName_ (parity-tested)
 rideRecap.js — Ride Recap: daily same-evening recap per finished FH ride (recap_settings/recap_tours/recap_log/recap_review/recap_rewards in DB2), renders branded HTML, queues transport='gmail' category='recap' rows (from_name + photo_hint for the Apps Script); referral-reward hook (off until reward_code); CLI previews by default
 guideApp.js            — Guide Ride Log slice 1: signed briefing links (GUIDE_APP_LINKS, GUIDE_LINK_SECRET), today's FH departures by availability_pk, claim/split, ride_logs, photo upload → ride_media (hosted), handlers for /guide/api/*; public/guide.html = the phone page; open access via team code (GUIDE_TEAM_CODE, t='team:<code>:<staff phone>', any role) until Google sign-in; any-day browsing (‹ ›), "next booking" on an empty day, and GET /guide/api/season = every day of the season (Nov 1–Apr 30) with bookings/riders by location (managers past + future; guides upcoming + their own); managers also get per-booking price/paid/owed/source, a guide picker per booking (POST /guide/api/assign-booking) and Season → Report; bottom tab bar Today · Season · New · Settings; New = bookings made in the last 24 h/7 d/30 d with revenue (GET /guide/api/new); short-lived caches cleared on every save (`written()`), `?fresh=1` refresh. Railway services run in **US East (us-east4-eqdc4a)** since 2026-11-24, next to both Supabase DBs (were in Singapore)
+snowReport.js — live snow report (Guide app Snow tab GET /guide/api/snow + the bot's snow_conditions KB): NRCS SNOTEL hourly (AWDB REST API; verified stations Rabbit Ears 709, Tower 825 + Dry Lake 457 = Buff Pass, Elk River 467 = Steamboat Lake/Hahns Peak, Elkhead Divide 1252 = California Park, Lynx Pass 607), NWS gridded forecast (Open-Meteo only as fallback — its free tier is non-commercial), CAIC avalanche danger matched by POLYGON (areaIds change daily), NWS alerts; per-source cache + failure isolation
 recapSimple.js — Ride Recap "simple" template (recap_settings.template='simple'; default v1): renderSimpleRecap, hosted photos (POST /api/v1/recaps/photo → sharp → Supabase Storage recap-photos), route-map hero (recap_tours.map_url), live "Next storm"; preview: npm run recap:preview
 emailTracking.js — marketing email opens + clicks: signed /e/c/ click links + /e/o/ open pixel (HMAC, EMAIL_TRACKING_SECRET), bot filter, DB2 `email_events`, per-campaign engagement stats
 emailSuppression.js — address-level unsubscribe/suppress (every contact row carrying an email), do-not-email records
@@ -853,6 +854,30 @@ The briefing is an **action center, not a report** — each employee gets *their
 
 The **🔧 FLEET / WORK ORDERS** section surfaces open MPWR maintenance scoped to the recipient's fleet(s) (`locationsToFleets`: Kremmling→`kremmling`, everything else→`steamboat`). `mpwrWorkOrders.runWorkOrderSync` (cron worker, same :00/:30 window as the booking sync) pulls `/work-orders.data` per outfitter, fetches `/work-orders/{id}.data` for each **open** WO to enrich model + rentability, and upserts into DB2 `work_orders`. **Out-of-service is derived from the vehicle, not the WO** — `rentabilityStatus` "Not Rentable" on an active unit = down; dispositioned/inactive vehicles are flagged `retired` and **excluded** from the briefing (never-closed cruft). `getOpenWorkOrders` returns open, non-retired WOs sorted by `workOrderUrgencyCmp` (out-of-service → safety issue → soonest est. completion). The MPWR deep link is always included. Pure helpers (`fleetForLocation`, `normalizeLocations`, `locationsToFleets`, `filterManifestByLocations`, `wantsSection`, `workOrderUrgencyCmp`, `buildWorkOrdersLines`, `humanizeWorkType`, `deriveOutOfService`, `isVehicleRetired`, `normalizeWorkOrderRow`) are unit-tested in `testLocationFleetBriefing`. Portal **Settings → Operator Intelligence** card adds a per-phone Locations checkbox row + a `fleet` section toggle. Reuses `MPWR_TOKEN` + `MPWR_OUTFITTER_*` (must be set on the **highmark-cron** service). Degrades gracefully if `db2_work_orders.sql` / the `locations` column are absent.
 
+### Snow report (snowReport.js, 2026-11-29)
+Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
+Guide app **Snow** tab (everyone; bottom tab bar), laid out from Sean's example screenshot (2026-11-29): "the range" (peak height = the
+picked number, places south → north, tap a peak) + one place card: name, sensor + elevation, big number, 4 tappable tiles (On ground /
+Last 7d / Next 24h / Next 7d — they also set the range), now° · high/low, "Avy N Word ›" (expands CAIC danger by band, today + tomorrow,
+problem, summary), 📷 Cam, the NWS forecast in words ("Saturday Night 1–3″ (79%)", `parseSnowPhrase`; "slight chance" periods skipped,
+more/less shows every period), a 7-day snow bar chart, "Full 7-day forecast (weather.gov)", Stations + links; then a table of every spot
+(Ground · Last 7d · Next 7d · Avy 1–5). Depth + new 24 h / 7 d come from the hourly SNOTEL depth series (median of 3 readings, never
+negative). Storm banner when ≥ 6″ in 3 days; NWS alert banner. Places: Gore/Lynx Pass, Rabbit Ears,
+Steamboat ski area (forecast only — no SNOTEL on the mountain), Buffalo Pass (summit Tower + road Dry Lake), California Park, Steamboat Lake,
+Hahns Peak. Sean's follow-up answers (2026-11-29): opens on the spot with the most for the picked number (a spot with a sensor first),
+default Next 7d, CSR light look; added a **New 24h** tile (5 tiles), a **ride call** per spot (`rideCall`, Good / Watch / Tough —
+Tough: < 8″ on ground, avalanche 4+, gusts 45+, feels ≤ −20°, Blizzard/Avalanche/Winter Storm Warning; Watch: < 18″, avalanche 3, gusts 30+,
+feels ≤ 0°, any other alert; first-guess thresholds in `RIDE_CALL_RULES`, tune with the crew) shown in the card + as a dot in the table,
+and a **snow line in the morning text** (`snowBriefingLine` → `knowledge_base.snow_conditions.data.line` → `buildConditionsLine`, e.g.
+"❄️ Buff Pass 22″ (+3) · Calif. Park 9″ · Stbt Lake 8″ · Avy 3 Considerable · next 7d: 2″ Ski area · Tough: Lynx Pass, Rabbit Ears"; also
+the reply to "snow"/"conditions"). Server cache: SNOTEL/alerts 15 min, forecast/avalanche 30 min; Refresh forces a re-read at most once a minute.
+**Bugs fixed with it:** the bot's `snotelStations` pointed "Rabbit Ears" at 713 (= Red Mountain Pass, San Juan Co.) and "Columbine" at 369
+(= Brumley, Lake Co.), and the old CSV report-generator URL + CAIC `api-proxy` URL both 400/404'd — `knowledge_base.snow_conditions` had been
+empty (`{stations:{}, avalanche_danger:null}`). `refreshSnowConditions` now uses snowReport.js (keeps the old data shape + adds
+`new_snow_24h_in`). `campaignTriggers` `snow_fresh` now compares NEW snow in 24 h, not total depth (no `snow_fresh` campaigns exist).
+CAIC JSON: `https://avalanche.state.co.us/avid/products/all?datetime=…&includeExpired=true` + `/avid/products/all/area?productType=avalancheforecast…`
+(GeoJSON). Not live yet: CDOT road status / cams (COtrip API needs a free key) — links only.
+
 ### Knowledge Base Refresh
 All recurring refresh jobs run in the **cron worker** (`cron-worker.js`), NOT the web
 process (P0-3). The worker ticks every 5 min; `knowledgeBase.dueKnowledgeJobs(now)`
@@ -867,7 +892,7 @@ fallback poll likewise moved to the worker (`pollNewBookings` + `isFareHarborPol
 | FH items (catalog, pricing) | Daily 2am | JS from FH API |
 | FH availability | Every 3hr | JS from FH minimal endpoint |
 | Weather | Every 1hr | OpenWeather (Steamboat + Rabbit Ears Pass + Storm Peak) |
-| Snow conditions | Every 3hr (:30) | SNOTEL 4 stations + CAIC avalanche danger |
+| Snow conditions | Every 3hr (:30) | snowReport.js: 6 SNOTEL stations + NWS forecast + CAIC avalanche (+ morning-text snow line) |
 | Website | Monday 3am | Single Haiku call, hash-gated |
 | Whole-site crawl | Monday 4am | crawler.js BFS + per-page Haiku |
 | Optimization analysis | Daily 5am | optimizationEngine per client |

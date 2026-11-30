@@ -17,11 +17,10 @@ import { getDefaultClient, getAllClients } from "./clients.js";
 import { runCrawlerForClient, buildCrawlerContext } from "./crawler.js";
 import { runOptimizationAnalysis } from "./optimizationEngine.js";
 import { getActivePartnerActivities, buildPartnerActivitiesContext } from "./partnerActivities.js";
+import { getSnowReport, snowReportSummary, snowBriefingLine } from "./snowReport.js";
 
 const FAREHARBOR_BASE     = "https://fareharbor.com/api/external/v1";
 const OPENWEATHER_BASE    = "https://api.openweathermap.org/data/2.5";
-const SNOTEL_BASE         = "https://wcc.sc.egov.usda.gov/reportGenerator/view_csv/customSingleStationReport/daily";
-const CAIC_BASE           = "https://avalanche.state.co.us/api-proxy/avid";
 const THREE_HOURS_MS      = 3 * 60 * 60 * 1000;
 const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 const ONE_HOUR_MS         = 60 * 60 * 1000;
@@ -404,113 +403,35 @@ async function refreshCustomWeatherLocations(supabase) {
 // CAIC:   Colorado Avalanche Information Center, free public API.
 // ─────────────────────────────────────────────────────────────────────────────
 
-async function fetchSnotelStation(stationId) {
-  // NRCS report generator: returns CSV with today's snow depth, SWE, temp
-  // Date offset -0,0 = today only (start of day values)
-  const stationPart = encodeURIComponent(`${stationId}|id=""|name`);
-  const url = `${SNOTEL_BASE}/${stationPart}/-0,0/SNWD::value,WTEQ::value,TOBS::value`;
-  const res = await fetch(url, { headers: { "User-Agent": "Highmark-Bot/1.0" } });
-  if (!res.ok) throw new Error(`SNOTEL ${stationId}: HTTP ${res.status}`);
-  const text = await res.text();
-
-  // Skip comment lines (start with #), find first data row
-  const dataLine = text.split("\n").find(
-    (l) => l.trim() && !l.startsWith("#") && /^\d{4}-\d{2}-\d{2}/.test(l.trim())
-  );
-  if (!dataLine) return null;
-
-  const [date, snwd, wteq, tobs] = dataLine.split(",").map((v) => v.trim());
-  return {
-    date:          date,
-    snow_depth_in: snwd && snwd !== "" ? parseFloat(snwd) : null,
-    swe_in:        wteq && wteq !== "" ? parseFloat(wteq) : null,
-    temp_f:        tobs && tobs !== "" ? parseFloat(tobs) : null,
-  };
-}
-
-async function fetchCaicDanger() {
-  // Steamboat & Flat Tops zone — CAIC AVID API
-  // The AVID API requires datetime in ISO format with ms + includeExpired=true
-  // Steamboat zone uses AVID areaId: e828f0f1db0a4fc927c33ea4078cb2f4466a9fd8dcde6db4f28ddea15d07b742
-  // (publicName "21-24-38-39-9" — zone 38 = Steamboat in AVID polygon numbering)
-  const STEAMBOAT_AREA_ID = "e828f0f1db0a4fc927c33ea4078cb2f4466a9fd8dcde6db4f28ddea15d07b742";
-  try {
-    const datetime = new Date().toISOString().replace(/\.\d{3}Z$/, ".000Z");
-    const innerRaw = `/products/all?datetime=${datetime}&includeExpired=true`;
-    const url = `${CAIC_BASE}?_api_proxy_uri=${encodeURIComponent(innerRaw)}`;
-    const res = await fetch(url, { headers: { "User-Agent": "Highmark-Bot/1.0" } });
-    if (!res.ok) return null;
-
-    const products = await res.json();
-    if (!Array.isArray(products)) return null;
-
-    // Match by hardcoded areaId for Steamboat & Flat Tops
-    const steamboat = products.find(
-      (p) => p?.areaId === STEAMBOAT_AREA_ID
-    );
-    if (!steamboat) return null;
-
-    // dangerRatings.days[0] = today's forecast: { alp, tln, btl, date }
-    const days = steamboat.dangerRatings?.days ?? [];
-    if (!days.length) return null;
-    const today = days[0];
-    const alp = today.alp;  // e.g. "low", "moderate", "considerable", "high", "veryHigh", "noRating"
-
-    if (!alp || alp === "noRating" || alp === "noForecast") return null;
-
-    const capitalize = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-    const alpLabel = alp === "veryHigh" ? "Very High" : capitalize(alp);
-    const tlnLabel = today.tln === "veryHigh" ? "Very High" : capitalize(today.tln ?? "");
-    const btlLabel = today.btl === "veryHigh" ? "Very High" : capitalize(today.btl ?? "");
-    return `Alpine: ${alpLabel} | Treeline: ${tlnLabel} | Below: ${btlLabel} — avalanche.state.co.us`;
-  } catch {
-    return null;
-  }
-}
-
 async function refreshSnowConditions(supabase, client) {
   const stations = client?.snotelStations ?? [];
   if (!stations.length) return; // skip if client has no SNOTEL stations configured
 
   try {
-    const stationResults = {};
-    await Promise.all(
-      stations.map(async (station) => {
-        // Support both object {id, name, elevation} and plain ID string formats
-        const id   = typeof station === 'string' ? station : station.id;
-        const name = typeof station === 'string' ? station : (station.name ?? station.id);
-        const elevation = typeof station === 'string' ? '' : (station.elevation ?? '');
-        try {
-          const reading = await fetchSnotelStation(id);
-          if (reading) stationResults[name] = { id, name, elevation, ...reading };
-        } catch (err) {
-          console.warn(`[KB] SNOTEL ${name} failed (non-fatal):`, err.message);
-        }
-      })
-    );
-
-    const avalancheDanger = await fetchCaicDanger();
-
-    // Build human-readable summary
-    const stationLines = Object.values(stationResults).map((s) => {
-      const depth = s.snow_depth_in !== null ? `${s.snow_depth_in}"` : "N/A";
-      const swe   = s.swe_in       !== null ? ` SWE: ${s.swe_in}"` : "";
-      const temp  = s.temp_f       !== null ? ` ${s.temp_f}°F` : "";
-      return `${s.name} (${s.elevation}): ${depth} snow depth${swe}${temp}`;
-    });
-
-    const avalancheLine = avalancheDanger
-      ? `Avalanche danger (Steamboat zone): ${avalancheDanger}`
-      : "";
-
-    const allLines = [...stationLines, avalancheLine].filter(Boolean);
-    const summary  = allLines.join(" | ").slice(0, 500);
+    // snowReport.js: verified NRCS stations (hourly), NWS forecast, CAIC avalanche danger matched by location.
+    const report = await getSnowReport({ fresh: true });
+    const stationResults = {}, seen = new Set();
+    for (const p of report.places) for (const st of p.stations) {
+      if (!st.ok || seen.has(st.id)) continue;
+      seen.add(st.id);
+      stationResults[`${p.name} (${st.name})`] = { id: st.id, name: `${p.name} — ${st.name} station`, elevation: `${st.ft.toLocaleString("en-US")} ft`,
+        snow_depth_in: st.depth_in, new_snow_24h_in: st.new_24h_in, new_snow_7d_in: st.new_7d_in, swe_in: st.swe_in, temp_f: st.temp_f, date: st.reading_at };
+    }
+    const rabbit = report.places.find(p => p.key === "rabbit_ears")?.avalanche?.days?.[0];
+    const avalancheDanger = rabbit?.top
+      ? `Alpine: ${rabbit.alp?.word ?? "—"} | Treeline: ${rabbit.tln?.word ?? "—"} | Below: ${rabbit.btl?.word ?? "—"} — avalanche.state.co.us`
+      : null;
+    if (!Object.keys(stationResults).length && !avalancheDanger) {
+      console.warn("[KB] Snow conditions: no data this time (kept the previous row)", report.errors);
+      return;
+    }
+    const summary = snowReportSummary(report).slice(0, 700);
 
     await supabase.from("knowledge_base").upsert({
       client_id:       "csr_rea",
       type:            "snow_conditions",
       key:             "snow_conditions",
-      data:            { stations: stationResults, avalanche_danger: avalancheDanger },
+      data:            { stations: stationResults, avalanche_danger: avalancheDanger, storm: report.storm ?? null, line: snowBriefingLine(report) },
       summary,
       fetched_at:      new Date().toISOString(),
       next_refresh_at: new Date(Date.now() + THREE_HOURS_MS).toISOString(),

@@ -79,11 +79,15 @@ export const CLIENTS = {
     ],
 
     // SNOTEL stations for live snow depth data
+    // Verified against the NRCS AWDB stations API 2026-11-29 (713 was Red Mountain Pass in the San Juans; 369 was Brumley
+    // near Leadville). The live report (places, forecast, avalanche) is snowReport.js; this list just turns it on.
     snotelStations: [
-      { id: "713:CO:SNTL", name: "Rabbit Ears Pass",           elevation: "9,426 ft",  relevance: "REA tours" },
-      { id: "825:CO:SNTL", name: "Buffalo Pass (Tower)",        elevation: "10,610 ft", relevance: "CSR backcountry / North Routt / Buff Pass" },
-      { id: "369:CO:SNTL", name: "Columbine",                   elevation: "8,540 ft",  relevance: "CSR Columbine trailhead" },
-      { id: "457:CO:SNTL", name: "Steamboat Ski Resort (base)", elevation: "8,240 ft",  relevance: "Steamboat ski area base (3mi from Storm Peak summit)" },
+      { id: "709:CO:SNTL",  name: "Rabbit Ears",    elevation: "9,390 ft",  relevance: "REA tours / Rabbit Ears Pass" },
+      { id: "825:CO:SNTL",  name: "Tower",          elevation: "10,610 ft", relevance: "Buffalo Pass summit" },
+      { id: "457:CO:SNTL",  name: "Dry Lake",       elevation: "8,240 ft",  relevance: "Buffalo Pass road" },
+      { id: "467:CO:SNTL",  name: "Elk River",      elevation: "8,710 ft",  relevance: "Steamboat Lake / Hahns Peak / North Routt" },
+      { id: "1252:CO:SNTL", name: "Elkhead Divide", elevation: "8,780 ft",  relevance: "California Park" },
+      { id: "607:CO:SNTL",  name: "Lynx Pass",      elevation: "8,910 ft",  relevance: "Gore / Lynx Pass (Kremmling side)" },
     ],
 
     // Booking URLs keyed by offering type
