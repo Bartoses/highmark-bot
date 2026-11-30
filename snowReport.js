@@ -87,8 +87,10 @@ export function summarizeSnotel(series) {
   const around = h => median(pts.filter(p => Math.abs(p.t - (last.t - h * 3600e3)) <= 3600e3).map(p => p.v));
   const rise = h => { const then = around(h); return then == null || now == null ? null : Math.max(0, Math.round(now - then)); };
   const lastOf = el => { const a = (series?.[el] ?? []).filter(v => Number.isFinite(v?.value)); return a.length ? a[a.length - 1].value : null; };
+  // warmest station reading in the last 24 h — above freezing then cold again = melt-freeze crust
+  const t24 = (series?.TOBS ?? []).filter(v => Number.isFinite(v?.value) && Date.parse(awdbTimeToIso(v.date)) >= last.t - 24 * 3600e3).map(v => v.value);
   return { depth_in: now == null ? null : Math.round(now), new_24h_in: rise(24), new_7d_in: rise(168),
-    swe_in: lastOf("WTEQ"), temp_f: lastOf("TOBS"), reading_at: new Date(last.t).toISOString() };
+    swe_in: lastOf("WTEQ"), temp_f: lastOf("TOBS"), temp_max_24h: t24.length ? Math.max(...t24) : null, reading_at: new Date(last.t).toISOString() };
 }
 
 export async function fetchSnotel(ids, { fetchImpl = fetch, now = Date.now() } = {}) {
@@ -297,22 +299,29 @@ export async function fetchAlerts(p, { fetchImpl = fetch } = {}) {
     .map(x => ({ event: x.event, headline: x.headline ?? null, ends: x.ends ?? x.expires ?? null, severity: x.severity ?? null }));
 }
 
-// ── ride-day call: Good / Watch / Tough per spot, from snow depth, avalanche level, wind, cold and NWS alerts ──
-// Starting rules (Sean asked for a plain call; thresholds are a first guess to tune with the crew):
-//   Tough: under 8″ on the ground · avalanche 4+ (High/Extreme) · gusts 45+ mph · feels −20° or colder · Blizzard / Avalanche / Winter Storm Warning
-//   Watch: under 18″ on the ground · avalanche 3 (Considerable) · gusts 30+ mph · feels 0° or colder · any other NWS alert
-export const RIDE_CALL_RULES = { toughDepth: 8, watchDepth: 18, toughGust: 45, watchGust: 30, toughFeels: -20, watchFeels: 0 };
-export function rideCall(p, R = RIDE_CALL_RULES) {
-  const tough = [], watch = [];
-  const d = p?.depth_in, av = p?.avalanche?.days?.[0]?.top, g = p?.now?.gust_mph, f = p?.now?.feels_f;
-  if (d != null) { if (d < R.toughDepth) tough.push(`thin snow (${d}″)`); else if (d < R.watchDepth) watch.push(`thin base (${d}″)`); }
-  if (av) { if (av.level >= 4) tough.push(`avalanche ${av.word}`); else if (av.level === 3) watch.push(`avalanche ${av.word}`); }
-  if (g != null) { if (g >= R.toughGust) tough.push(`gusts ${g} mph`); else if (g >= R.watchGust) watch.push(`gusts ${g} mph`); }
-  if (f != null) { if (f <= R.toughFeels) tough.push(`feels ${f}°`); else if (f <= R.watchFeels) watch.push(`feels ${f}°`); }
-  for (const a of p?.alerts ?? []) (/blizzard|avalanche warning|winter storm warning/i.test(a.event) ? tough : watch).push(a.event);
-  if (tough.length) return { level: "tough", word: "Tough", reasons: [...tough, ...watch] };
-  if (watch.length) return { level: "watch", word: "Watch", reasons: watch };
-  return { level: "good", word: "Good", reasons: [] };
+// ── conditions: what it's like out there (Sean, 2026-11-30: "not really a ride call, just how the conditions are — powder or
+// icy or tough to see, pending weather and temperatures"). Plain tags from the snow sensors + the Weather Service, most important first.
+// Avalanche danger is shown on its own, not here. Thresholds are first guesses to tune with the crew.
+export const CONDITION_RULES = { powder: 4, fresh24: 1, fresh7: 6, thaw: 34, freeze: 30, wet: 34, wind: 30, cold: -10, thin: 12 };
+export function snowConditions(p, R = CONDITION_RULES) {
+  const tags = [];
+  const add = (key, icon, label, why) => tags.push({ key, icon, label, why });
+  const st = (p?.stations ?? []).find(s => s.ok) ?? {};
+  const n24 = p?.new_24h_in ?? 0, n7 = p?.new_7d_in ?? 0, d = p?.depth_in;
+  const now = p?.now ?? {}, temp = now.temp_f ?? st.temp_f ?? null, today = (p?.days ?? [])[0] ?? {};
+  const sky = String((p?.periods ?? [])[0]?.short ?? "");
+  const warmest = Math.max(st.temp_max_24h ?? -99, today.hi_f ?? -99);
+  if (n24 >= R.powder) add("powder", "❄️", "Powder", `+${n24}″ in the last 24 h`);
+  else if (n24 >= R.fresh24 || n7 >= R.fresh7) add("fresh", "🌨️", "Fresh snow", n24 >= R.fresh24 ? `+${n24}″ in 24 h` : `+${n7}″ this week`);
+  if (/fog|blowing snow|blizzard|heavy snow|snow\b|snow showers/i.test(sky) && !/slight chance|chance/i.test(sky) || (now.code != null && now.code >= 71 && now.code <= 86) || now.code === 45 || now.code === 48)
+    add("visibility", "🌫️", "Hard to see", sky || "snowing now");
+  if (temp != null && temp >= R.wet) add("wet", "💧", "Wet / heavy snow", `${Math.round(temp)}° now`);
+  else if (warmest >= R.thaw && temp != null && temp <= R.freeze && n24 < 2) add("icy", "🧊", "Icy / crusty", `${Math.round(warmest)}° earlier, ${Math.round(temp)}° now`);
+  if (now.gust_mph != null && now.gust_mph >= R.wind) add("wind", "💨", n7 >= R.fresh7 || n24 >= R.fresh24 ? "Wind drifting" : "Wind-packed", `gusts ${now.gust_mph} mph`);
+  if (d != null && d < R.thin) add("thin", "🪨", "Thin cover", `${d}″ on the ground — watch for rocks`);
+  if (now.feels_f != null && now.feels_f <= R.cold) add("cold", "🥶", "Very cold", `feels ${now.feels_f}°`);
+  if (!tags.some(t => ["powder", "fresh", "icy", "wet", "thin"].includes(t.key)) && d != null) add("packed", "✅", "Packed / settled", n7 ? `+${n7}″ this week` : "no new snow this week");
+  return tags;
 }
 
 // One line for the morning text: the deepest spots (with new snow), the worst avalanche level, and a storm if one's coming.
@@ -325,8 +334,10 @@ export function snowBriefingLine(r) {
   if (worst) parts.push(`Avy ${worst.level} ${worst.word}`);
   if (r.storm) parts.push(`Storm: ~${r.storm.inches}″ ${r.storm.place} in 3 days`);
   else { const nx = places.filter(p => p.next_7d_in != null).sort((a, b) => b.next_7d_in - a.next_7d_in)[0]; if (nx && nx.next_7d_in >= 1) parts.push(`next 7d: ${nx.next_7d_in}″ ${nx.short}`); }
-  const tough = places.filter(p => p.call?.level === "tough").map(p => p.short);
-  if (tough.length) parts.push(`Tough: ${tough.join(", ")}`);
+  for (const key of ["powder", "icy", "visibility"]) {                        // only the conditions worth a heads-up in a text
+    const at = places.filter(p => (p.conditions ?? []).some(t => t.key === key));
+    if (at.length) parts.push(`${at[0].conditions.find(t => t.key === key).label}: ${at.map(p => p.short).join(", ")}`);
+  }
   return `❄️ ${parts.join(" · ")}`;
 }
 
@@ -352,7 +363,7 @@ export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], a
       storm: !!(fc && fc.next_72h_in >= STORM_INCHES), links: pl.links,
     };
   });
-  for (const pl of places) pl.call = rideCall(pl);
+  for (const pl of places) pl.conditions = snowConditions(pl);
   // the next storm: the biggest 3-day forecast anywhere (≥ STORM_INCHES), and when it peaks
   const top = places.filter(p => p.storm).sort((a, b) => b.next_72h_in - a.next_72h_in)[0];
   let storm = null;

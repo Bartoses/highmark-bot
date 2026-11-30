@@ -54,8 +54,9 @@ address), return minutes after the ride, seats per van. Table `shuttle_settings`
 - Redone from Sean's example screenshot: peak height = the picked number; place card with 4 tappable numbers, now / high / low,
   avalanche level (tap for details), Cam, the Weather Service forecast in words with chances, a 7-day snow bar chart, weather.gov link;
   a table of every spot (ground, last 7 days, next 7 days, avalanche 1–5).
-- Then (Sean's answers): opens on the most-snow spot, Next 7d by default, CSR light look; New 24h tile; a Good / Watch / Tough
-  ride call per spot (thin snow, avalanche level, wind, cold, NWS alerts — first-guess thresholds); a snow line in the morning text.
+- Then (Sean's answers): opens on the most-snow spot, Next 7d by default, CSR light look; New 24h tile; a snow line in the morning text.
+- Conditions, not a ride call (Sean, 2026-11-30): each spot says what it's like — ❄️ Powder, 🌨️ Fresh snow, 🌫️ Hard to see, 🧊 Icy / crusty,
+  💧 Wet / heavy, 💨 Windy, 🪨 Thin cover, 🥶 Very cold, ✅ Packed — with the reason (e.g. "34° earlier, 26° now"). CDOT key: later.
 - Sean's answers: Snow tab (not the text), Buff Pass both stations, add Lynx Pass + the ski area, extras = wind/feels-like, road status,
   webcams, storm alert.
 
