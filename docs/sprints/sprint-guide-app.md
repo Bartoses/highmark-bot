@@ -55,6 +55,8 @@ address), return minutes after the ride, seats per van. Table `shuttle_settings`
   avalanche level (tap for details), Cam, the Weather Service forecast in words with chances, a 7-day snow bar chart, weather.gov link;
   a table of every spot (ground, last 7 days, next 7 days, avalanche 1–5).
 - Then (Sean's answers): opens on the most-snow spot, Next 7d by default, CSR light look; New 24h tile; a snow line in the morning text.
+- Ski area gets full data (Sean, 2026-11-30): snow from the nearest sensors (Tower at summit height, Dry Lake lower), live Storm Peak
+  Observatory weather from the top of the mountain, snow stake cam + snow cams; Buff Pass parking lot cam; Rabbit Ears east summit (Columbine).
 - Conditions, not a ride call (Sean, 2026-11-30): each spot says what it's like — ❄️ Powder, 🌨️ Fresh snow, 🌫️ Hard to see, 🧊 Icy / crusty,
   💧 Wet / heavy, 💨 Windy, 🪨 Thin cover, 🥶 Very cold, ✅ Packed — with the reason (e.g. "34° earlier, 26° now"). CDOT key: later.
 - Sean's answers: Snow tab (not the text), Buff Pass both stations, add Lynx Pass + the ski area, extras = wind/feels-like, road status,

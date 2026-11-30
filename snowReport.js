@@ -22,11 +22,19 @@ export const SNOTEL_STATIONS = {
   tower:          { id: "825:CO:SNTL",  name: "Tower",          ft: 10610, lat: 40.5374,  lon: -106.67655 },
   dry_lake:       { id: "457:CO:SNTL",  name: "Dry Lake",       ft: 8240,  lat: 40.5337,  lon: -106.7814 },
   elk_river:      { id: "467:CO:SNTL",  name: "Elk River",      ft: 8710,  lat: 40.84758, lon: -106.96861 },
+  columbine:      { id: "408:CO:SNTL",  name: "Columbine",      ft: 9170,  lat: 40.39591, lon: -106.60437 },
   elkhead_divide: { id: "1252:CO:SNTL", name: "Elkhead Divide", ft: 8780,  lat: 40.79637, lon: -107.10113 },
   lynx_pass:      { id: "607:CO:SNTL",  name: "Lynx Pass",      ft: 8910,  lat: 40.07832, lon: -106.67095 },
 };
 
 const COTRIP = "https://maps.cotrip.org/";
+// Cams (Sean, 2026-11-30): snow stake + Buff Pass parking lot; plus the public Rabbit Ears / Steamboat cam pages. `cam:true` = a Cam button.
+const CAMS = {
+  steamboat_stake: { label: "Snow stake cam (live)", url: "https://www.youtube.com/live/Vz_BJ5NJOM0", cam: true },
+  steamboat_cams: { label: "Mid-mtn + summit snow cams", url: "https://www.steamboatpilot.com/webcams", cam: true },
+  buff_lot: { label: "Buff Pass parking lot cam", url: "https://share3.earthcam.net/tJ90CoLmq7TzrY396Yd88PN-LGPG_7LcFwWSD6ItD3c!/dashboard", cam: true },
+  rabbit_ears: { label: "Rabbit Ears Pass cams", url: "https://opensnow.com/location/rabbitearspass/cams", cam: true },
+};
 // The places, south → north. `at` = where the forecast/avalanche/alerts are taken (ft for the model's elevation).
 // `stations` = the snow stations shown for the place, each with a plain note of what it measures.
 export const SNOW_PLACES = [
@@ -34,14 +42,18 @@ export const SNOW_PLACES = [
     stations: [{ s: "lynx_pass", note: "Lynx Pass station, 8,910 ft" }],
     links: [{ label: "CO-134 Gore Pass road + cams (COtrip)", url: COTRIP }] },
   { key: "rabbit_ears", name: "Rabbit Ears Pass", short: "Rabbit Ears", at: { lat: 40.3674, lon: -106.7412, ft: 9390 },
-    stations: [{ s: "rabbit_ears", note: "West summit station, 9,390 ft" }],
-    links: [{ label: "US-40 road + cams (COtrip)", url: COTRIP }] },
+    stations: [{ s: "rabbit_ears", note: "West summit (Rabbit Ears station), 9,390 ft" }, { s: "columbine", note: "East summit (Columbine station), 9,170 ft" }],
+    links: [CAMS.rabbit_ears, { label: "US-40 road + cams (COtrip)", url: COTRIP }] },
   { key: "ski_area", name: "Steamboat ski area", short: "Ski area", at: { lat: 40.4535, lon: -106.7395, ft: 10500 },
-    stations: [],
-    links: [{ label: "Mountain report + webcams", url: "https://www.steamboat.com/the-mountain/mountain-report" }] },
+    // No snow sensor on the mountain: snow from the 2 nearest (Tower = summit height, 6.7 mi NE; Dry Lake = lower, 6 mi N);
+    // weather from Storm Peak Observatory at the top of the mountain (CAIC station table, DRI station "STORM").
+    stations: [{ s: "tower", note: "Summit height: Tower station, 10,610 ft, 6.7 mi NE (nearest snow sensor)" },
+               { s: "dry_lake", note: "Lower down: Dry Lake station, 8,240 ft, 6 mi N" }],
+    sensor: "Nearest snow sensors (Tower · Dry Lake) · Storm Peak weather", obs: "Storm Peak Observat",
+    links: [CAMS.steamboat_stake, CAMS.steamboat_cams, { label: "Mountain report", url: "https://www.steamboat.com/the-mountain/mountain-report" }] },
   { key: "buff_pass", name: "Buffalo Pass", short: "Buff Pass", at: { lat: 40.5374, lon: -106.6766, ft: 10300 },
     stations: [{ s: "tower", note: "Summit (Tower), 10,610 ft" }, { s: "dry_lake", note: "Road / Dry Lake, 8,240 ft" }],
-    links: [] },
+    links: [CAMS.buff_lot] },
   { key: "california_park", name: "California Park", short: "Calif. Park", at: { lat: 40.785, lon: -107.06, ft: 8600 },
     stations: [{ s: "elkhead_divide", note: "Elkhead Divide station, 8,780 ft (west edge of the park)" }],
     links: [] },
@@ -72,6 +84,8 @@ async function getJson(url, fetchImpl, ms = 12000) {
 
 // ── SNOTEL ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 // AWDB hourly dates are station-local STANDARD time (MST, UTC−7, no daylight saving) → "YYYY-MM-DD HH:MM".
+// Hourly stamps are Mountain STANDARD time (UTC−7) all year. Checked against the clock 2026-11-30 (latest "20:00" seen at 03:41 UTC),
+// even though the stations API lists dataTimeZone −8 — don't "fix" this to −8, that puts readings in the future.
 export function awdbTimeToIso(s) { return s ? String(s).replace(" ", "T") + ":00-07:00" : null; }
 function mstStamp(ms) { return new Date(ms - 7 * 3600e3).toISOString().slice(0, 16).replace("T", " "); }
 const median = a => { const b = a.filter(Number.isFinite).sort((x, y) => x - y); return b.length ? b[Math.floor((b.length - 1) / 2)] : null; };
@@ -327,7 +341,7 @@ export function snowConditions(p, R = CONDITION_RULES) {
 // One line for the morning text: the deepest spots (with new snow), the worst avalanche level, and a storm if one's coming.
 export function snowBriefingLine(r) {
   const places = r?.places ?? [];
-  const withDepth = places.filter(p => p.depth_in != null).sort((a, b) => b.depth_in - a.depth_in);
+  const withDepth = places.filter(p => p.depth_in != null && !p.borrowed_snow).sort((a, b) => b.depth_in - a.depth_in);
   if (!withDepth.length) return null;
   const parts = [withDepth.slice(0, 3).map(p => `${p.short} ${p.depth_in}″` + (p.new_24h_in ? ` (+${p.new_24h_in})` : "")).join(" · ")];
   const worst = places.map(p => p.avalanche?.days?.[0]?.top).filter(Boolean).sort((a, b) => b.level - a.level)[0];
@@ -341,10 +355,32 @@ export function snowBriefingLine(r) {
   return `❄️ ${parts.join(" · ")}`;
 }
 
+// ── CAIC weather-station table (live observations, e.g. Storm Peak Observatory on top of the ski area) ──
+// https://stations.avalanche.state.co.us/zones.php — one HTML table per zone: Station, Elev, Temp, MxTp, MnTp, DewP, RH, Spd, Dir, Gst, …
+const CAIC_STATIONS = "https://stations.avalanche.state.co.us/zones.php";
+const numOrNull = v => { const n = Number(String(v ?? "").trim()); return String(v ?? "").trim() && Number.isFinite(n) ? n : null; };
+export function parseCaicStationTable(html) {
+  const out = {};
+  for (const m of String(html ?? "").matchAll(/<tr[^>]*>([\s\S]*?)<\/tr>/g)) {
+    const cells = [...m[1].matchAll(/<td([^>]*)>([\s\S]*?)<\/td>/g)].map(c => ({ attrs: c[1], text: c[2].replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim() }));
+    if (cells.length < 10 || !/[a-z]/i.test(cells[0].text)) continue;
+    const t = /title=(\d{4}-\d{2}-\d{2})_(\d{2}:\d{2})/.exec(cells[0].attrs);
+    out[cells[0].text] = { name: cells[0].text, ft: numOrNull(cells[1].text), temp_f: numOrNull(cells[2].text), max_f: numOrNull(cells[3].text),
+      min_f: numOrNull(cells[4].text), rh: numOrNull(cells[6].text), wind_mph: numOrNull(cells[7].text), dir: numOrNull(cells[8].text),
+      gust_mph: numOrNull(cells[9].text), at: t ? `${t[1]}T${t[2]}` : null };
+  }
+  return out;
+}
+export async function fetchCaicStations({ fetchImpl = fetch } = {}) {
+  const res = await fetchImpl(CAIC_STATIONS, { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(20000) });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return parseCaicStationTable(await res.text());
+}
+
 // ── the whole report ────────────────────────────────────────────────────────────────────────────────────────────────
 export const STORM_INCHES = 6;   // highlight a place when this much is forecast in the next 3 days
 
-export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], alerts = [], errors = {}, now = new Date() }) {
+export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], alerts = [], obs = {}, errors = {}, now = new Date() }) {
   const places = SNOW_PLACES.map((pl, i) => {
     const fc = forecasts[i] ?? null;
     const stations = pl.stations.map(({ s, note }) => {
@@ -353,12 +389,23 @@ export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], a
         url: `https://wcc.sc.egov.usda.gov/nwcc/site?sitenum=${st.id.split(":")[0]}` };
     });
     const main = stations.find(s => s.ok) ?? null;
+    // a live weather station for the place (Storm Peak on the ski area) beats the forecast model for "now"
+    const o = pl.obs ? obs[pl.obs] ?? null : null;
+    const nowWx = fc?.now ? { ...fc.now } : null;
+    if (o && nowWx) {
+      if (o.temp_f != null) nowWx.temp_f = o.temp_f;
+      if (o.wind_mph != null) nowWx.wind_mph = o.wind_mph;
+      if (o.gust_mph != null) nowWx.gust_mph = o.gust_mph;
+      nowWx.source = "Storm Peak Observatory";
+    }
     return {
       key: pl.key, name: pl.name, short: pl.short, lat: pl.at.lat, lon: pl.at.lon, ft: pl.at.ft,
       depth_in: main?.depth_in ?? null, new_24h_in: main?.new_24h_in ?? null, new_7d_in: main?.new_7d_in ?? null,
-      stations, now: fc?.now ?? null, sky: skyFor(fc?.now?.code), next_24h_in: fc?.next_24h_in ?? null, next_72h_in: fc?.next_72h_in ?? null,
+      stations, now: nowWx, obs: o ? { name: "Storm Peak Observatory", ft: o.ft, temp_f: o.temp_f, max_f: o.max_f, min_f: o.min_f, wind_mph: o.wind_mph, gust_mph: o.gust_mph, rh: o.rh, at: o.at } : null,
+      sky: skyFor(fc?.now?.code), next_24h_in: fc?.next_24h_in ?? null, next_72h_in: fc?.next_72h_in ?? null,
       next_7d_in: next7(fc), days: fc?.days ?? [], periods: fc?.periods ?? [], avalanche: avalanche[i] ?? null, alerts: alerts[i] ?? [],
-      sensor: main ? `${main.name} sensor · ${main.ft.toLocaleString("en-US")} ft` : `Forecast at ${pl.at.ft.toLocaleString("en-US")} ft · no snow sensor`,
+      borrowed_snow: !!pl.sensor,                                   // snow numbers come from a nearby spot's sensor (ski area)
+      sensor: pl.sensor ? pl.sensor : main ? `${main.name} sensor · ${main.ft.toLocaleString("en-US")} ft` : `Forecast at ${pl.at.ft.toLocaleString("en-US")} ft · no snow sensor`,
       wx_url: `https://forecast.weather.gov/MapClick.php?lat=${pl.at.lat}&lon=${pl.at.lon}`,
       storm: !!(fc && fc.next_72h_in >= STORM_INCHES), links: pl.links,
     };
@@ -390,19 +437,20 @@ async function forecastsFor(pts, { fetchImpl, now }) {
   if (!out.some(Boolean)) throw new Error("no forecast");
   return out;
 }
-const TTL = { snotel: 15 * 60e3, forecast: 30 * 60e3, avalanche: 30 * 60e3, alerts: 15 * 60e3 };
+const TTL = { snotel: 15 * 60e3, forecast: 30 * 60e3, avalanche: 30 * 60e3, alerts: 15 * 60e3, obs: 15 * 60e3 };
 export async function getSnowReport({ fetchImpl = fetch, fresh = false, now = new Date() } = {}) {
   const ids = [...new Set(Object.values(SNOTEL_STATIONS).map(s => s.id))];
   const pts = SNOW_PLACES.map(p => p.at);
   const errors = {};
   const safe = (name, p) => p.catch(e => { errors[name] = String(e?.message ?? e).slice(0, 120); return null; });
-  const [snotel, forecasts, avalanche, alerts] = await Promise.all([
+  const [snotel, forecasts, avalanche, alerts, obs] = await Promise.all([
     safe("snotel", cached("snotel", TTL.snotel, () => fetchSnotel(ids, { fetchImpl, now: +now }), { fresh })),
     safe("forecast", cached("forecast", TTL.forecast, () => forecastsFor(pts, { fetchImpl, now: +now }), { fresh })),
     safe("avalanche", cached("avalanche", TTL.avalanche, () => fetchAvalanche(pts, { fetchImpl, now }), { fresh })),
     safe("alerts", cached("alerts", TTL.alerts, () => Promise.all(pts.map(p => fetchAlerts(p, { fetchImpl }).catch(() => []))), { fresh })),
+    safe("stations", cached("obs", TTL.obs, () => fetchCaicStations({ fetchImpl }), { fresh })),
   ]);
-  return buildSnowReport({ snotel: snotel ?? {}, forecasts: forecasts ?? [], avalanche: avalanche ?? [], alerts: alerts ?? [], errors, now });
+  return buildSnowReport({ snotel: snotel ?? {}, forecasts: forecasts ?? [], avalanche: avalanche ?? [], alerts: alerts ?? [], obs: obs ?? {}, errors, now });
 }
 
 // One short paragraph for the SMS bot's knowledge (knowledge_base snow_conditions.summary).

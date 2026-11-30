@@ -163,7 +163,8 @@
   .nowrow { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; margin-top:12px; font-size:16px; }
   .linkb { border:0; background:none; font-family:inherit; color:var(--acc); font-weight:700; font-size:15px; padding:6px 0; }
   .linkb.strong { color:var(--ink); font-size:16px; }
-  .camb { border:1px solid var(--line); border-radius:999px; padding:7px 14px; font-weight:700; color:var(--ink); text-decoration:none; font-size:15px; }
+  .camb { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:8px 14px; font-weight:700; color:var(--ink); text-decoration:none; font-size:15px; margin:0 6px 6px 0; background:#fff; }
+  .camrow { margin-top:10px; } .obs { margin-top:8px; font-size:14px; background:#F4F6F8; border-radius:10px; padding:8px 10px; }
   .avybox { background:#F7F9FB; border-radius:12px; padding:10px; margin-top:8px; }
   .fbox { background:#F4F6F8; border-radius:12px; padding:10px 12px; margin-top:12px; font-size:15px; line-height:1.5; }
   .fchip { display:inline-block; background:var(--ink); color:#fff; font-size:12px; font-weight:800; border-radius:6px; padding:1px 7px; margin-right:4px; }
@@ -730,7 +731,7 @@
     // the range + the chosen place
     h += "<div class='card range'><div class='rh'><b>Peak height = " + esc(mLabel) + "</b><span>South → North</span></div>" + rangeSvg(places, m);
     var top = avyTop(p), today = (p.days || [])[0] || {};
-    var cam = (p.links || []).filter(function (l) { return /cam/i.test(l.label); })[0];
+    var cams = (p.links || []).filter(function (l) { return l.cam; });
     h += "<div class='pcard'><div class='snowhead'><div><h3>" + esc(p.name || "") + "</h3><div class='meta'>" + esc(p.sensor || "") + "</div></div>" +
       "<div class='bigsnow'>" + inch(snowVal(p, m)) + "<small>" + esc(mLabel.toLowerCase()) + "</small></div></div>";
     h += "<div class='tiles'>" + SNOW_METRICS.map(function (x) {
@@ -740,17 +741,21 @@
       : "<span class='meta'>No snow sensor here — see the forecast below.</span>") + "</div>";
     h += "<div class='nowrow'><span>🌡 <b>" + deg(p.now && p.now.temp_f) + "</b> · " + deg(today.hi_f) + "/" + deg(today.lo_f) + "</span>" +
       "<button class='linkb strong' id='avyB' type='button'>" + (top ? "Avy <span class='dpill d" + top.level + "'>" + top.level + "</span> " + esc(top.word) : "Avy not rated") + " ›</button>" +
-      (cam ? "<a class='camb' href='" + esc(cam.url) + "' target='_blank' rel='noopener'>📷 Cam</a>" : "") + "</div>";
+      "</div>";
+    if (cams.length) h += "<div class='camrow'>" + cams.map(function (l) { return "<a class='camb' href='" + esc(l.url) + "' target='_blank' rel='noopener'>📷 " + esc(l.label) + "</a>"; }).join("") + "</div>";
     if (p.now && (p.now.wind_mph != null || p.now.feels_f != null)) h += "<div class='meta' style='margin-top:4px'>Feels " + deg(p.now.feels_f) + " · wind " + (p.now.wind_mph == null ? "—" : p.now.wind_mph + " mph") + (p.now.gust_mph ? ", gusts " + p.now.gust_mph : "") +
 "</div>";
+    if (p.obs) h += "<div class='obs'>🏔️ <b>" + esc(p.obs.name) + "</b> (top of the mountain, " + (p.obs.ft || "").toLocaleString() + " ft): <b>" + deg(p.obs.temp_f) + "</b>" +
+      (p.obs.max_f != null ? " · 24 h " + deg(p.obs.max_f) + "/" + deg(p.obs.min_f) : "") + (p.obs.wind_mph != null ? " · wind " + p.obs.wind_mph + " mph" + (p.obs.gust_mph ? ", gusts " + p.obs.gust_mph : "") : "") +
+      (p.obs.at ? " <span class='meta'>· " + esc(clock(new Date(p.obs.at + ":00-07:00").getTime())) + "</span>" : "") + "</div>";
     if (S.snowAvy) h += "<div class='avybox'>" + avyHtml(p.avalanche) + "</div>";
     h += forecastWords(p) + barsHtml(p.days);
     h += "<a class='fulllink' href='" + esc(p.wx_url || "https://www.weather.gov/") + "' target='_blank' rel='noopener'>Full 7-day forecast (weather.gov) ›</a>";
-    if ((p.stations || []).length > 1 || (p.links || []).some(function (l) { return l !== cam; })) {
+    if ((p.stations || []).length > 1 || (p.links || []).some(function (l) { return !l.cam; })) {
       h += "<details class='more'><summary>Stations + links</summary>" + (p.stations || []).map(function (s) {
         return "<div class='stline'><b>" + esc(s.note) + "</b><br>" + (s.ok ? inch(s.depth_in) + " on ground · " + plus(s.new_24h_in) + " 24h · " + plus(s.new_7d_in) + " 7d" + (s.temp_f != null ? " · " + Math.round(s.temp_f) + "°" : "") +
           " <span class='meta'>· reading " + esc(clock(new Date(s.reading_at).getTime())) + "</span>" : "<span class='meta'>No reading right now</span>") + "</div>"; }).join("") +
-        (p.links || []).map(function (l) { return "<a class='btn small ghost lnk' href='" + esc(l.url) + "' target='_blank' rel='noopener'>" + esc(l.label) + " ↗</a>"; }).join("") + "</details>";
+        (p.links || []).filter(function (l) { return !l.cam; }).map(function (l) { return "<a class='btn small ghost lnk' href='" + esc(l.url) + "' target='_blank' rel='noopener'>" + esc(l.label) + " ↗</a>"; }).join("") + "</details>";
     }
     h += "</div></div>";
     // every spot
