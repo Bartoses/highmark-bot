@@ -19246,7 +19246,7 @@ async function testSnowReport() {
   const buff = rep.places.find(p => p.key === "buff_pass");
   chk("snow: Buff Pass shows the summit station's numbers, both stations listed; places with no reading show none (not 0)",
     buff.depth_in === 22 && buff.new_7d_in === 14 && buff.stations.length === 2 && buff.sensor === "Tower sensor · 10,610 ft" && /forecast\.weather\.gov\/MapClick\.php\?lat=40\.5374/.test(buff.wx_url)
-    && /no snow sensor/.test(rep.places.find(p => p.key === "ski_area").sensor) && buff.stations[1].depth_in === 11 && rep.places.find(p => p.key === "rabbit_ears").depth_in === null);
+    && /Tower · Dry Lake/.test(rep.places.find(p => p.key === "ski_area").sensor) && rep.places.find(p => p.key === "ski_area").depth_in === 22 && buff.stations[1].depth_in === 11 && rep.places.find(p => p.key === "rabbit_ears").depth_in === null);
   chk("snow: storm alert = the biggest 3-day forecast ≥ 6″ (Buff Pass 9″, Hahns Peak 7″ also listed); a dead source is reported, not fatal",
     rep.storm?.key === "buff_pass" && rep.storm.inches === 9 && rep.storm.places.length === 2 && rep.storm.peak_date === "2026-12-03" && rep.errors.avalanche === "HTTP 500");
   chk("snow: bot summary names places, depth, new snow, forecast", /Buffalo Pass: 22" on ground \(\+3" 24h\), 9" forecast next 7 days/.test(S.snowReportSummary(rep)), S.snowReportSummary(rep));
@@ -19274,6 +19274,23 @@ async function testSnowReport() {
     chk("snow: the morning text's conditions use the snow line when there is one (old rows still work)",
       line === "21°F clear\n❄️ Buff Pass 22″ · Avy 3 Considerable" && old === '40" base, Avalanche: Low', line + " | " + old);
   }
+
+  // ski area: Storm Peak Observatory (CAIC station table) for live weather; cams; Rabbit Ears east summit
+  const tbl = `<table><tr><th>Station</th><th>Elev</th></tr><tr><td title=2026-11-29_20:00 onClick="x">Storm Peak Observat</td><td>10532</td><td class="blacktext">16</td><td>20</td><td>8</td><td>16</td><td>100</td><td class="y">18</td><td>209</a></td><td class="o">22</td><td>-</td></tr>
+    <tr><td title=2026-11-29_20:00>Columbine</td><td>9160</td><td>18</td><td>26</td><td>8</td><td>-</td><td>-</td><td>-</td><td>-</td><td>-</td><td>0.00</td></tr></table>`;
+  const obsT = S.parseCaicStationTable(tbl), sp = obsT["Storm Peak Observat"];
+  chk("snow: CAIC station table → Storm Peak 16° (24 h 20°/8°), wind 18 gusts 22 at 8 pm; '-' cells read as no data",
+    sp?.temp_f === 16 && sp.max_f === 20 && sp.min_f === 8 && sp.wind_mph === 18 && sp.gust_mph === 22 && sp.at === "2026-11-29T20:00" && obsT.Columbine.wind_mph === null, JSON.stringify(sp));
+  const rep2 = S.buildSnowReport({ snotel: { "825:CO:SNTL": { depth_in: 22 } }, forecasts: S.SNOW_PLACES.map(() => ({ now: { temp_f: 10, wind_mph: 5, gust_mph: 8, feels_f: 0 }, days: [], next_72h_in: 0 })), obs: obsT });
+  const ski = rep2.places.find(p => p.key === "ski_area"), buff2 = rep2.places.find(p => p.key === "buff_pass");
+  chk("snow: ski area 'now' = the real Storm Peak reading (temp, wind, gusts), other spots keep the forecast; snow from the nearest sensor",
+    ski.now.temp_f === 16 && ski.now.wind_mph === 18 && ski.now.gust_mph === 22 && ski.now.feels_f === 0 && ski.obs.name === "Storm Peak Observatory"
+    && buff2.now.temp_f === 10 && buff2.obs === null && ski.depth_in === 22);
+  chk("snow: cams — ski area snow stake (live) + Buff Pass parking lot + Rabbit Ears Pass cams",
+    ski.links.some(l => l.cam && /youtube\.com\/live\/Vz_BJ5NJOM0/.test(l.url)) && buff2.links.some(l => l.cam && /earthcam/.test(l.url))
+    && rep2.places.find(p => p.key === "rabbit_ears").links.some(l => l.cam));
+  chk("snow: Rabbit Ears shows both summits (Rabbit Ears west 709 + Columbine east 408)",
+    S.SNOW_PLACES.find(p => p.key === "rabbit_ears").stations.map(s => S.SNOTEL_STATIONS[s.s].id).join() === "709:CO:SNTL,408:CO:SNTL");
 
   // getSnowReport with every source failing → still a report, each failure named
   S.clearSnowCache();

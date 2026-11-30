@@ -878,6 +878,14 @@ empty (`{stations:{}, avalanche_danger:null}`). `refreshSnowConditions` now uses
 `new_snow_24h_in`). `campaignTriggers` `snow_fresh` now compares NEW snow in 24 h, not total depth (no `snow_fresh` campaigns exist).
 CAIC JSON: `https://avalanche.state.co.us/avid/products/all?datetime=…&includeExpired=true` + `/avid/products/all/area?productType=avalancheforecast…`
 (GeoJSON). Not live yet: CDOT road status / cams (COtrip API needs a free key) — links only.
+**Ski area + cams (Sean, 2026-11-30: "Ski area should have all the data"):** there is no SNOTEL on Mt. Werner and steamboat.com's
+report sits behind an Incapsula bot wall, so the ski area takes snow from the 2 nearest sensors (Tower 825 = summit height, 6.7 mi NE;
+Dry Lake 457, 6 mi N — labeled as such; `borrowed_snow` keeps it out of the morning line so Buff Pass isn't counted twice) and LIVE weather
+(temp, 24 h hi/lo, wind, gusts) from **Storm Peak Observatory** (DRI, 10,532 ft) via the CAIC station table
+`https://stations.avalanche.state.co.us/zones.php` (`parseCaicStationTable`, 15-min cache). Rabbit Ears adds the **Columbine** station
+(408, 9,170 ft, east summit). Cams (`CAMS`, shown as 📷 buttons): Steamboat snow stake (YouTube live), Steamboat Pilot mid-mtn/summit snow cams,
+Buff Pass parking lot (EarthCam), Rabbit Ears Pass (OpenSnow). AWDB hourly stamps are MST (UTC−7) even though the stations API says
+dataTimeZone −8 — checked against the clock.
 
 ### Knowledge Base Refresh
 All recurring refresh jobs run in the **cron worker** (`cron-worker.js`), NOT the web

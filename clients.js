@@ -83,6 +83,7 @@ export const CLIENTS = {
     // near Leadville). The live report (places, forecast, avalanche) is snowReport.js; this list just turns it on.
     snotelStations: [
       { id: "709:CO:SNTL",  name: "Rabbit Ears",    elevation: "9,390 ft",  relevance: "REA tours / Rabbit Ears Pass" },
+      { id: "408:CO:SNTL",  name: "Columbine",      elevation: "9,170 ft",  relevance: "Rabbit Ears Pass east summit" },
       { id: "825:CO:SNTL",  name: "Tower",          elevation: "10,610 ft", relevance: "Buffalo Pass summit" },
       { id: "457:CO:SNTL",  name: "Dry Lake",       elevation: "8,240 ft",  relevance: "Buffalo Pass road" },
       { id: "467:CO:SNTL",  name: "Elk River",      elevation: "8,710 ft",  relevance: "Steamboat Lake / Hahns Peak / North Routt" },
