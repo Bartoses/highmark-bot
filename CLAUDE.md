@@ -699,6 +699,7 @@ clasp push`); verified live via the Drive connector: only those 2 files changed.
 Note: the script is standalone, so `onOpen` menus only appear if an installable on-open trigger exists; run functions from the editor.
 
 ### Ride Recap emails (rideRecap.js + db2_ride_recap.sql, 2026-11-22 — migration APPLIED 2026-11-22)
+**LIVE (Sean, 2026-12-12):** `recap_settings.dry_run=false` for csr_rea. First real sends: the 2026-12-11 rides, sent 2026-12-12 09:12 MT via a one-off `node rideRecap.js --apply` (the 12-11 6 pm run had been dry; its test `recap_log` rows were removed and the test `email_sends` idempotency keys suffixed `-test`). Agency addresses (e.g. guestservices@movingmountains.com) get recaps too — Sean's call. A one-letter FareHarbor first name ("J Johnson") gets the no-name headline by design (`cleanFirstName`).
 Cron (`runDueRideRecaps`, own try/catch) → at `recap_settings.send_hour` local, once per local day (day claimed via conditional
 update of `last_run_on`) → `planRecaps` over DB2 `bookings` (FH rows only, `status='booked'`, end_at in [midnight of today −
 `lookback_days`, now], item matched by `recap_tours`) → one recap per guest per ride day (dupe rows / multi-sled orders fold; pax
@@ -716,7 +717,7 @@ Safety: `dry_run` default true (→ `test_to`, "[TEST]"), TEST_MODE writes nothi
 `ref=friend-<id>` booking button), `/r/og/{rea,csr}.png` (from `docs/og/render.cjs`). Tests: `testRideRecap`
 + `snapshots/ride-recap/*.html`. README "Ride Recap emails" has the operator how-to.
 
-**Simple template (recapSimple.js, PR #39, merged 2026-11-23; csr_rea switched to `template='simple'` 2026-11-23, still dry_run).** Behind `recap_settings.template` ('v1' default =
+**Simple template (recapSimple.js, PR #39, merged 2026-11-23; csr_rea switched to `template='simple'` 2026-11-23; **LIVE since 2026-12-12** — `dry_run=false`, real recaps to guests at 6 pm).** Behind `recap_settings.template` ('v1' default =
 unchanged). Stored HTML carries `<!--RR_PHOTO-->`/`<!--RR_NOPHOTO-->` blocks; `rideMedia.applyHostedPhotos` (run in
 `emailSender.renderRecapRow`) keeps one: the hosted photo if the Apps Script uploaded one (`photo_hint.hosted_photo`), else the REA
 route map / nothing. Code.gs `hmHostPhoto_` uploads to `/api/v1/recaps/photo` (`handleRecapPhotoUpload`: strict match →

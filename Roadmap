@@ -996,9 +996,8 @@ guest after a tour or rental: review, referral (FRIEND10), next ride, prints/mer
 the Apps Script `drainQueue` (every 10 min, as info@). The photo comes from Drive via `photo_hint` until the Guide app exists.
 
 **Ride Recap v2 — simple template** (sprint `sprint-ride-recap-v2-simple.md`, MERGED 2026-11-23 (PR #39); migrations applied and csr_rea
-switched to `template='simple'` 2026-11-23, still dry_run). `recap_settings.template` = v1 (default, unchanged) | simple. Hosted photos via Supabase Storage,
-strict photo matching for both templates, REA route-map hero (Grand Tour map uploaded), live "Next storm" line. Remaining: Sean pushes Code.gs change set 4 (hosted photos);
-flip dry_run off only after Sean confirms in chat.
+switched to `template='simple'` 2026-11-23; LIVE (dry_run off) since 2026-12-12). `recap_settings.template` = v1 (default, unchanged) | simple. Hosted photos via Supabase Storage,
+strict photo matching for both templates, REA route-map hero (Grand Tour map uploaded), live "Next storm" line. Code.gs change sets 1–4 are live (verified 2026-12-12). dry_run turned off 2026-12-12 with Sean's OK.
 Open: real stop names + elevations per loop, maps for First Tracks / Tree Line / Sunset, snow data source, CSR vs REA review links.
 
 **Snow tab BUILT 2026-11-29** (snowReport.js: SNOTEL + NWS + CAIC + NWS alerts for Lynx Pass, Rabbit Ears, ski area, Buff Pass, California Park, Steamboat Lake, Hahns Peak; also fixed the bot's empty snow knowledge). Next for it: CDOT road status + cams once Sean gets a COtrip API key; snow line in the morning text if wanted.
