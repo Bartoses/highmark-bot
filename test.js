@@ -19784,6 +19784,29 @@ async function testGuideApp() {
     chk("recap side: a split log only reaches its own riders",
       G.pickRideLogForBooking([{ availability_pk: "9", booking_pks: ["#7"], highlight: "A" }, { availability_pk: "9", booking_pks: [], highlight: "B" }], { pk: "#8", availabilityPk: "9" })?.highlight === "B"
       && G.pickRideLogForBooking([{ availability_pk: "9", booking_pks: ["#7"], highlight: "A" }], { pk: "#8", availabilityPk: "9" }) === null);
+    // ── Shared ride details (Sean, 2026-12-12): two people filled in the same Tree Line ride and each only saw their own half ──
+    {
+      const god = { availability_pk: "-79693733", guide_phone: "+19704201512", guide_name: "God", booking_pks: [], miles: 10, high_point_ft: 8975,
+        stops: ["Moose junction", "ice hill"], conditions: ["bluebird"], highlight: null, status: "open", updated_at: "2026-12-12T23:34:20Z" };
+      const sean = { availability_pk: "-79693733", guide_phone: "+17202892483", guide_name: "Sean", booking_pks: [], miles: 10, high_point_ft: null,
+        stops: [], conditions: [], highlight: null, status: "done", updated_at: "2026-12-12T23:35:26Z" };
+      const m = G.mergeRideLogs([god, sean]);
+      chk("shared log: the newest save wins, and blanks are filled from the other person's save",
+        m.miles === 10 && m.high_point_ft === 8975 && m.stops.join() === "Moose junction,ice hill" && m.conditions.join() === "bluebird" && m.status === "done"
+        && m.edited_by.join() === "Sean,God");
+      chk("shared log: a newer value replaces an older one", G.mergeRideLogs([god, { ...sean, high_point_ft: 9100 }]).high_point_ft === 9100);
+      chk("shared log: none → null", G.mergeRideLogs([]) === null && G.mergeRideLogs(null) === null);
+      const dep = { availability_pk: "-79693733", label: "Tree Line", type: "rea", bookings: [], assignees: [], logs: [god, sean], media: [] };
+      const asSean = G.publicDeparture(dep, { phone: "+17202892483", access: "manager" }, "manager");
+      const asGuide = G.publicDeparture(dep, { phone: "+19705550000", access: "guide" }, "guide");
+      chk("shared log: everyone on the ride sees the same details (not only their own save)",
+        asSean.log.high_point_ft === 8975 && asSean.log.stops.length === 2 && asGuide.log.high_point_ft === 8975 && asSean.log.edited_by.includes("God"));
+      const split = { ...dep, logs: [god, { ...sean, booking_pks: ["#1"], highlight: "Mine only", high_point_ft: null }] };
+      chk("shared log: a guide with only some riders keeps their own log",
+        G.publicDeparture(split, { phone: "+17202892483", access: "guide" }, "guide").log.highlight === "Mine only");
+      chk("shared log: the recap gets the merged details for the whole ride",
+        G.pickRideLogForBooking([god, sean], { pk: "#391775069", availabilityPk: "-79693733" })?.high_point_ft === 8975);
+    }
     // ── Snow tab: any signed-in staff member; Refresh re-reads the sources at most once a minute ──
     {
       const calls = [];

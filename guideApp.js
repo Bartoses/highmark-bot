@@ -336,7 +336,9 @@ export async function loadDay(crm, db1, { date, clientId = "csr_rea", tz = GUIDE
 
 // What the page gets for one departure (never emails/phones of guests; staff phones only as "is it me").
 export function publicDeparture(d, me, view = me.access) {
-  const myLog = d.logs?.find(l => l.guide_phone === me.phone) ?? null;
+  // my own log when I only have some riders (a split ride), else the whole ride's shared log (everyone's saves merged)
+  const own = d.logs?.find(l => l.guide_phone === me.phone) ?? null;
+  const myLog = own?.booking_pks?.length ? own : mergeRideLogs((d.logs ?? []).filter(l => !(l.booking_pks ?? []).length || l.guide_phone === me.phone));
   const mine = (d.assignees ?? []).some(a => a.phone === me.phone);
   // the full manifest (names, phones, notes, waiver, balance) only for rides you're on, rentals at the shop, or managers
   const details = me.access === "manager" || mine || (view === "shop" && d.type === "rental");
@@ -359,7 +361,8 @@ export function publicDeparture(d, me, view = me.access) {
     assignees: (d.assignees ?? []).map(a => ({ name: a.name, source: a.source, me: a.phone === me.phone, riders: a.booking_pks?.length ? a.booking_pks : null })),
     mine,
     log: myLog ? { miles: myLog.miles, high_point_ft: myLog.high_point_ft, stops: myLog.stops ?? [], highlight: myLog.highlight, group_note: myLog.group_note,
-      conditions: myLog.conditions ?? [], booking_pks: myLog.booking_pks ?? [], status: myLog.status } : null,
+      conditions: myLog.conditions ?? [], booking_pks: myLog.booking_pks ?? [], status: myLog.status,
+      edited_by: (myLog.edited_by ?? [myLog.guide_name]).filter(Boolean), saved_at: myLog.updated_at ?? null } : null,
     photos: (d.media ?? []).filter(m => m.kind !== "video" && m.thumb_urls?.length).map(m => ({ id: m.id, thumb: m.thumb_urls[0], full: m.public_url, cover: !!m.cover, mine: m.uploaded_by === me.phone })),
     status: d.media?.length || myLog ? (myLog?.status === "done" ? "done" : "started") : "new",
   };
@@ -1121,7 +1124,24 @@ export async function handleGuideAdminSettings(deps, body) {
 export function pickRideLogForBooking(logs, booking) {
   const pk = String(booking?.pk ?? ""), avail = booking?.availabilityPk != null ? String(booking.availabilityPk) : null;
   const rows = (logs ?? []).filter(l => String(l.availability_pk ?? "") === avail);
-  return rows.find(l => (l.booking_pks ?? []).includes(pk)) ?? rows.find(l => !(l.booking_pks ?? []).length) ?? null;
+  return mergeRideLogs(rows.filter(l => (l.booking_pks ?? []).includes(pk))) ?? mergeRideLogs(rows.filter(l => !(l.booking_pks ?? []).length));
+}
+
+// Several people can fill in the same ride (Sean, 2026-12-12: two people on one Tree Line ride each saved half of it, and each
+// only saw their own). One shared answer: the newest save wins, and any field it left blank comes from an older save.
+export function mergeRideLogs(rows) {
+  const list = [...(rows ?? [])].filter(Boolean).sort((a, b) => String(b.updated_at ?? b.created_at ?? "").localeCompare(String(a.updated_at ?? a.created_at ?? "")));
+  if (!list.length) return null;
+  const out = { ...list[0] };
+  const blank = (v) => v == null || v === "" || (Array.isArray(v) && !v.length);
+  for (const k of ["miles", "high_point_ft", "highlight", "group_note", "stops", "conditions"]) {
+    if (!blank(out[k])) continue;
+    const from = list.find(l => !blank(l[k]));
+    if (from) out[k] = from[k];
+  }
+  if (list.some(l => l.status === "done")) out.status = "done";
+  out.edited_by = [...new Set(list.map(l => l.guide_name).filter(Boolean))];
+  return out;
 }
 export const rideLogToTrip = (log) => log ? {
   guide: log.guide_name || null, miles: log.miles ?? null, high_point_ft: log.high_point_ft ?? null,

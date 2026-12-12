@@ -855,6 +855,16 @@ The briefing is an **action center, not a report** — each employee gets *their
 
 The **🔧 FLEET / WORK ORDERS** section surfaces open MPWR maintenance scoped to the recipient's fleet(s) (`locationsToFleets`: Kremmling→`kremmling`, everything else→`steamboat`). `mpwrWorkOrders.runWorkOrderSync` (cron worker, same :00/:30 window as the booking sync) pulls `/work-orders.data` per outfitter, fetches `/work-orders/{id}.data` for each **open** WO to enrich model + rentability, and upserts into DB2 `work_orders`. **Out-of-service is derived from the vehicle, not the WO** — `rentabilityStatus` "Not Rentable" on an active unit = down; dispositioned/inactive vehicles are flagged `retired` and **excluded** from the briefing (never-closed cruft). `getOpenWorkOrders` returns open, non-retired WOs sorted by `workOrderUrgencyCmp` (out-of-service → safety issue → soonest est. completion). The MPWR deep link is always included. Pure helpers (`fleetForLocation`, `normalizeLocations`, `locationsToFleets`, `filterManifestByLocations`, `wantsSection`, `workOrderUrgencyCmp`, `buildWorkOrdersLines`, `humanizeWorkType`, `deriveOutOfService`, `isVehicleRetired`, `normalizeWorkOrderRow`) are unit-tested in `testLocationFleetBriefing`. Portal **Settings → Operator Intelligence** card adds a per-phone Locations checkbox row + a `fleet` section toggle. Reuses `MPWR_TOKEN` + `MPWR_OUTFITTER_*` (must be set on the **highmark-cron** service). Degrades gracefully if `db2_work_orders.sql` / the `locations` column are absent.
 
+### Guide app — shared ride details + autosave (2026-12-12)
+Sean: "make sure content added is saved properly — I get an error and refresh doesn't save it". Two causes: (1) `ride_logs` is one row
+per (departure, person) and the page only showed YOUR row, so when two people filled in the same ride (Tree Line 12-11: "God" + Sean)
+each saw only their own half and a refresh looked like a lost save; (2) Save only happened on the button, so typing + a refresh or no
+signal lost it. Fix: `mergeRideLogs` (guideApp.js) = newest save wins, blank fields filled from older saves, `edited_by` names; the
+page shows the merged log for the whole ride (a split-ride guide still gets their own) and the recap (`pickRideLogForBooking`) uses the
+same merge. guide.html autosaves 1.5 s after typing (status line "✓ Saved · filled in by …" / "Not saved yet…" / "⚠️ Not saved. No signal…
+trying again" with backoff), keeps unsent typing on the phone (`localStorage.guideDrafts`, 3 days) and re-sends it after a refresh;
+autosave never changes Done. Tests in `testGuideApp` ("shared log: …").
+
 ### Snow report (snowReport.js, 2026-11-29)
 Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
 Guide app **Snow** tab (everyone; bottom tab bar), laid out from Sean's example screenshot (2026-11-29): "the range" (peak height = the
