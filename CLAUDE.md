@@ -863,7 +863,12 @@ signal lost it. Fix: `mergeRideLogs` (guideApp.js) = newest save wins, blank fie
 page shows the merged log for the whole ride (a split-ride guide still gets their own) and the recap (`pickRideLogForBooking`) uses the
 same merge. guide.html autosaves 1.5 s after typing (status line "✓ Saved · filled in by …" / "Not saved yet…" / "⚠️ Not saved. No signal…
 trying again" with backoff), keeps unsent typing on the phone (`localStorage.guideDrafts`, 3 days) and re-sends it after a refresh;
-autosave never changes Done. Tests in `testGuideApp` ("shared log: …").
+autosave never changes Done; only a form someone typed in is saved (`S.dirtyPk`), never an untouched one. **The "miles" error:** the old
+Save renamed `#miles` to `miles_saved` until the reload finished, so Save + done in a row (or a slow reload on LTE) threw "null is not an
+object (evaluating '$("miles").value')" — removed, and saves now bail if the form isn't on screen. **Photo viewer (Sean, 2026-12-12):** tap a
+photo → full-screen viewer (swipe / ‹ ›, "N of M"), big "★ Use as the email photo" + Remove; the cover carries an "EMAIL PHOTO" band in the
+grid. The recap email shows the cover photo; every (non-hidden) photo of the ride is on the guest's `/r/photos` page.
+Tests in `testGuideApp` ("shared log: …").
 
 ### Snow report (snowReport.js, 2026-11-29)
 Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
