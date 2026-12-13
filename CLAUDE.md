@@ -855,6 +855,25 @@ The briefing is an **action center, not a report** — each employee gets *their
 
 The **🔧 FLEET / WORK ORDERS** section surfaces open MPWR maintenance scoped to the recipient's fleet(s) (`locationsToFleets`: Kremmling→`kremmling`, everything else→`steamboat`). `mpwrWorkOrders.runWorkOrderSync` (cron worker, same :00/:30 window as the booking sync) pulls `/work-orders.data` per outfitter, fetches `/work-orders/{id}.data` for each **open** WO to enrich model + rentability, and upserts into DB2 `work_orders`. **Out-of-service is derived from the vehicle, not the WO** — `rentabilityStatus` "Not Rentable" on an active unit = down; dispositioned/inactive vehicles are flagged `retired` and **excluded** from the briefing (never-closed cruft). `getOpenWorkOrders` returns open, non-retired WOs sorted by `workOrderUrgencyCmp` (out-of-service → safety issue → soonest est. completion). The MPWR deep link is always included. Pure helpers (`fleetForLocation`, `normalizeLocations`, `locationsToFleets`, `filterManifestByLocations`, `wantsSection`, `workOrderUrgencyCmp`, `buildWorkOrdersLines`, `humanizeWorkType`, `deriveOutOfService`, `isVehicleRetired`, `normalizeWorkOrderRow`) are unit-tested in `testLocationFleetBriefing`. Portal **Settings → Operator Intelligence** card adds a per-phone Locations checkbox row + a `fleet` section toggle. Reuses `MPWR_TOKEN` + `MPWR_OUTFITTER_*` (must be set on the **highmark-cron** service). Degrades gracefully if `db2_work_orders.sql` / the `locations` column are absent.
 
+### Guide app — shared ride details + autosave (2026-12-12)
+Sean: "make sure content added is saved properly — I get an error and refresh doesn't save it". Two causes: (1) `ride_logs` is one row
+per (departure, person) and the page only showed YOUR row, so when two people filled in the same ride (Tree Line 12-11: "God" + Sean)
+each saw only their own half and a refresh looked like a lost save; (2) Save only happened on the button, so typing + a refresh or no
+signal lost it. Fix: `mergeRideLogs` (guideApp.js) = newest save wins, blank fields filled from older saves, `edited_by` names; the
+page shows the merged log for the whole ride (a split-ride guide still gets their own) and the recap (`pickRideLogForBooking`) uses the
+same merge. guide.html autosaves 1.5 s after typing (status line "✓ Saved · filled in by …" / "Not saved yet…" / "⚠️ Not saved. No signal…
+trying again" with backoff), keeps unsent typing on the phone (`localStorage.guideDrafts`, 3 days) and re-sends it after a refresh;
+autosave never changes Done; only a form someone typed in is saved (`S.dirtyPk`), never an untouched one. **The "miles" error:** the old
+Save renamed `#miles` to `miles_saved` until the reload finished, so Save + done in a row (or a slow reload on LTE) threw "null is not an
+object (evaluating '$("miles").value')" — removed, and saves now bail if the form isn't on screen. **Photo viewer (Sean, 2026-12-12):** tap a
+photo → full-screen viewer (swipe / ‹ ›, "N of M"), big "★ Use as the email photo" + Remove; the cover carries an "EMAIL PHOTO" band in the
+grid. The recap email shows the cover photo; every (non-hidden) photo of the ride is on the guest's `/r/photos` page.
+**One button (Sean, 2026-12-12: "what's the difference between the two buttons?"):** Save / Save + done replaced by a bottom bar with the
+save status ("✓ Saved by …" / "Saving…" / "⚠️ No signal…") + one **Finish ride** button (marks the ride DONE in the list and goes back;
+"✓ Ride finished" once done). Form order = what the guest sees first: Best moment (highlight) → Conditions → Miles | High point side by side
+with mi/ft suffixes and the tour's usual values as placeholders → Stops → Note for the team (never sent). Enter moves to the next field.
+Tests in `testGuideApp` ("shared log: …").
+
 ### Snow report (snowReport.js, 2026-11-29)
 Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
 Guide app **Snow** tab (everyone; bottom tab bar), laid out from Sean's example screenshot (2026-11-29): "the range" (peak height = the

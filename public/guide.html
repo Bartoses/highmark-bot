@@ -67,6 +67,20 @@
   .ph .star { left:4px; } .ph .del { right:4px; font-size:15px; }
   .ph .star[aria-pressed="true"] { background:var(--acc); color:var(--ink); }
   .ph.up { display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px; }
+  .ph img { cursor:zoom-in; }
+  .ph .cv { position:absolute; left:0; right:0; bottom:0; background:var(--acc); color:var(--ink); font-size:11px; font-weight:700; text-align:center; padding:3px 0; letter-spacing:.04em; }
+  .lb { position:fixed; inset:0; z-index:60; background:#0B0F15; display:flex; flex-direction:column; color:#fff; }
+  .lb[hidden] { display:none; }
+  .lb .top { display:flex; align-items:center; justify-content:space-between; padding:calc(10px + env(safe-area-inset-top)) 12px 8px; }
+  .lb .top button { background:rgba(255,255,255,.14); color:#fff; border:0; border-radius:22px; min-width:44px; height:44px; font-size:20px; }
+  .lb .pic { flex:1; display:flex; align-items:center; justify-content:center; min-height:0; position:relative; touch-action:pan-y; }
+  .lb .pic img { max-width:100%; max-height:100%; object-fit:contain; }
+  .lb .nav { position:absolute; top:50%; transform:translateY(-50%); background:rgba(255,255,255,.16); color:#fff; border:0; width:44px; height:64px; font-size:28px; }
+  .lb .nav.l { left:0; border-radius:0 12px 12px 0; } .lb .nav.r { right:0; border-radius:12px 0 0 12px; }
+  .lb .acts { display:flex; gap:8px; padding:10px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .lb .acts button { flex:1; height:52px; border-radius:12px; border:0; font-size:16px; font-weight:700; }
+  .lb .cover { background:var(--acc); color:var(--ink); } .lb .cover.on { background:#1F7A4D; color:#fff; }
+  .lb .rm { flex:0 0 auto !important; padding:0 18px; background:rgba(255,255,255,.14); color:#fff; }
   .rider { border-top:1px solid var(--line); padding:12px 0; }
   .rider:first-child { border-top:0; padding-top:0; }
   .rider .nm { font-weight:700; }
@@ -77,6 +91,12 @@
   .back { background:none; border:0; color:#fff; font-family:inherit; font-weight:700; font-size:15px; padding:6px 0; margin-bottom:4px; }
   .bar { position:fixed; left:0; right:0; bottom:0; background:rgba(244,246,248,.96); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); }
   .bar .in { max-width:640px; margin:0 auto; display:flex; gap:8px; } .bar .btn { flex:1; }
+  .bar .sv { flex:1 1 0; align-self:center; font-size:13px; line-height:1.3; color:var(--muted); min-width:0; }
+  .bar .sv.warn { color:#9A3412; } .bar .btn.fin { flex:0 0 auto; width:auto; min-width:150px; padding:14px 18px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .sfx { position:relative; } .sfx input { padding-right:38px; }
+  .sfx span { position:absolute; right:12px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:15px; pointer-events:none; }
+  .sect { font-size:13px; color:var(--muted); margin:-4px 0 8px; }
   .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:90px; background:var(--ink); color:#fff; padding:10px 16px; border-radius:10px; font-weight:600; display:none; z-index:20; max-width:90vw; }
   .empty { text-align:center; color:var(--muted); padding:40px 10px; }
   .err { background:var(--warnbg); color:var(--warn); border-color:#F5C6C0; }
@@ -191,6 +211,7 @@
 <div class="bar" id="bar" hidden><div class="in" id="barIn"></div></div>
 <nav id="nav" hidden aria-label="Sections"></nav>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="lb" id="lb" hidden role="dialog" aria-modal="true" aria-label="Photo"></div>
 <input type="file" id="file" accept="image/*" multiple class="sr" aria-label="Add photos">
 <input type="file" id="mapfile" accept="image/png,image/jpeg" class="sr" aria-label="Upload route map">
 <script>
@@ -210,6 +231,45 @@
   function time(iso) { try { return new Date(iso).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit", timeZone: "America/Denver" }).replace(":00", ""); } catch (e) { return ""; } }
   function dayName(d) { try { return new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" }); } catch (e) { return d; } }
   function addD(d, n) { var x = new Date(d + "T12:00:00Z"); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); }
+  // ── photo viewer: see a photo big, swipe through, pick the email photo ──
+  function openViewer(d, id) {
+    var list = d.photos || [], i = Math.max(0, list.map(function (p) { return p.id; }).indexOf(id)), lb = $("lb");
+    var canEdit = canLog(), x0 = null;
+    var close = function () { lb.hidden = true; lb.innerHTML = ""; document.removeEventListener("keydown", key); };
+    var show = function () {
+      var p = list[i]; if (!p) return close();
+      lb.innerHTML = "<div class='top'><span>" + (i + 1) + " of " + list.length + (p.cover ? " · <b>Email photo</b>" : "") + "</span><button id='lbX' aria-label='Close'>✕</button></div>" +
+        "<div class='pic' id='lbPic'><img src='" + esc(p.full || p.thumb) + "' alt='Ride photo " + (i + 1) + "'>" +
+        (list.length > 1 ? "<button class='nav l' id='lbL' aria-label='Previous photo'>‹</button><button class='nav r' id='lbR' aria-label='Next photo'>›</button>" : "") + "</div>" +
+        (canEdit ? "<div class='acts'><button class='cover" + (p.cover ? " on" : "") + "' id='lbC'>" + (p.cover ? "✓ This is the email photo" : "★ Use as the email photo") + "</button>" +
+          (p.mine || S.view === "manager" ? "<button class='rm' id='lbD'>Remove</button>" : "") + "</div>" : "");
+      $("lbX").onclick = close;
+      if ($("lbL")) { $("lbL").onclick = function () { i = (i - 1 + list.length) % list.length; show(); }; $("lbR").onclick = function () { i = (i + 1) % list.length; show(); }; }
+      if ($("lbC")) $("lbC").onclick = function () {
+        if (p.cover) return;
+        api("POST", "/guide/api/media", { id: p.id, action: "cover" }).then(function () {
+          list.forEach(function (q) { q.cover = q.id === p.id; }); toast("Email photo set"); show(); render(); load(S.date);
+        }).catch(function (e) { toast(e.message); });
+      };
+      if ($("lbD")) $("lbD").onclick = function () { if (!confirm("Remove this photo?")) return;
+        api("POST", "/guide/api/media", { id: p.id, action: "remove" }).then(function () {
+          list.splice(i, 1); if (i >= list.length) i = list.length - 1; render(); load(S.date); if (list.length) show(); else close();
+        }).catch(function (e) { toast(e.message); }); };
+      var pic = $("lbPic");
+      pic.addEventListener("touchstart", function (e) { x0 = e.touches[0].clientX; }, { passive: true });
+      pic.addEventListener("touchend", function (e) { if (x0 == null || list.length < 2) return; var dx = e.changedTouches[0].clientX - x0; x0 = null;
+        if (Math.abs(dx) > 50) { i = (i + (dx < 0 ? 1 : -1) + list.length) % list.length; show(); } });
+    };
+    var key = function (e) { if (e.key === "Escape") close(); else if (e.key === "ArrowRight" && $("lbR")) $("lbR").click(); else if (e.key === "ArrowLeft" && $("lbL")) $("lbL").click(); };
+    document.addEventListener("keydown", key);
+    lb.hidden = false; show();
+  }
+  function saveStateText(d, unsaved) {
+    if (unsaved) return "Not saved yet…";
+    var by = (d.log && d.log.edited_by) || [];
+    return d.log ? "✓ Saved" + (by.length ? "<br>by " + esc(by.join(", ")) : "") : "Saves on its own";
+  }
+  function notSavedText(e) { return "<span class='warn'>⚠️ " + (e && e.status ? esc(e.message) : "No signal") + ". Kept on this phone, retrying…</span>"; }
   function canLog() { return S.date === S.today || S.date === addD(S.today, -1); }   // photos + ride details: today or the morning after
   // ── speed: days already seen show instantly (then refresh); neighbours + the season load quietly in the background ──
   var DAYC = {};                                  // view|date → /day answer
@@ -290,9 +350,18 @@
   function dep(pk) { return ((S.day && S.day.departures) || []).filter(function (d) { return String(d.availability_pk) === String(pk); })[0]; }
   function captureDraft() {
     if (!S.open || !$("miles")) return;
+    if (!S.drafts[S.open] && S.dirtyPk !== S.open) return;               // only what someone typed (never an untouched form)
     S.drafts[S.open] = { miles: $("miles").value, high_point_ft: $("hp").value, stops: $("stops").value, highlight: $("hl").value, group_note: $("note").value,
-      conditions: Array.prototype.filter.call(document.querySelectorAll("#cond .chip"), function (c) { return c.getAttribute("aria-pressed") === "true"; }).map(function (c) { return c.getAttribute("data-c"); }) };
+      conditions: Array.prototype.filter.call(document.querySelectorAll("#cond .chip"), function (c) { return c.getAttribute("aria-pressed") === "true"; }).map(function (c) { return c.getAttribute("data-c"); }),
+      date: S.date, at: Date.now() };
+    keepDrafts();
   }
+  // Ride details being typed are kept on this phone until the server has them, so a refresh, a crash or no signal never loses them.
+  function keepDrafts() { store.set("guideDrafts", JSON.stringify(S.drafts)); }
+  (function restoreDrafts() {
+    try { var o = JSON.parse(store.get("guideDrafts") || "{}"), now = Date.now();
+      Object.keys(o).forEach(function (k) { if (o[k] && now - (o[k].at || 0) < 3 * 864e5) S.drafts[k] = o[k]; }); } catch (e) {}
+  })();
   // ── bottom tab bar (Today · Season · New · Snow · Settings for managers; Today · Upcoming · Snow for everyone else) ──
   function navItems() {
     return S.view === "manager" ? [["bookings", "📅", "Today"], ["season", "🗓️", "Season"], ["new", "✨", "New"], ["snow", "❄️", "Snow"], ["settings", "⚙️", "Settings"]]
@@ -906,27 +975,30 @@
     h += manifestHtml(d);
     var live = canLog();
     h += "<h2>Photos</h2><div class='grid' id='grid'>" + d.photos.map(function (p) {
-      return "<div class='ph'><img src='" + esc(p.thumb) + "' alt='Ride photo' loading='lazy'>" +
+      return "<div class='ph'><img src='" + esc(p.thumb) + "' alt='Ride photo' loading='lazy' data-view='" + esc(p.id) + "'>" + (p.cover ? "<span class='cv'>EMAIL PHOTO</span>" : "") +
         "<button class='star' aria-label='Use as cover' aria-pressed='" + p.cover + "' data-id='" + esc(p.id) + "'>★</button>" +
         (p.mine || S.view === "manager" ? "<button class='del' aria-label='Remove photo' data-id='" + esc(p.id) + "'>✕</button>" : "") + "</div>";
     }).join("") + S.queue.filter(function (q) { return q.pk === String(d.availability_pk) && !q.done && !q.gaveUp; }).map(function (q) {
       return "<div class='ph up'>" + (q.failed ? "Retrying…" : "Uploading…") + "</div>";
     }).join("") + "</div>" +
-      (live ? "<p class='hint'>★ = the photo in the guests' email. Add the group shot first.</p>" +
+      (live ? "<p class='hint'>Tap a photo to see it big and pick the <b>email photo</b> (the big one in the guests' email). Every photo goes on their photo page.</p>" +
       "<button class='btn dark' id='add' style='margin-top:8px'>Add photos</button>" : (d.photos.length ? "" : "<p class='meta'>" + (S.date > S.today ? "Photos and ride details open on the day of the ride." : "No photos for this ride.") + "</p>"));
     if (!live) { $("main").innerHTML = h; $("bar").hidden = true; wireRide(d); return; }
     var cond = log.conditions || [];
-    h += "<h2>About the ride</h2><div class='card'>" +
-      "<label class='f' for='miles'>Miles</label><input id='miles' type='number' inputmode='decimal' value='" + esc(log.miles != null ? log.miles : "") + "' placeholder='" + esc(def.miles != null ? def.miles + " (usual)" : "") + "'>" +
-      "<label class='f' for='hp'>High point (ft)</label><input id='hp' type='number' inputmode='numeric' value='" + esc(log.high_point_ft != null ? log.high_point_ft : "") + "' placeholder='" + esc(def.high_point_ft != null ? def.high_point_ft + " (usual)" : "") + "'>" +
-      "<div class='hint'>Leave blank to use the usual numbers for this tour.</div>" +
-      "<label class='f' for='stops'>Stops (comma separated)</label><input id='stops' type='text' value='" + esc((log.stops && log.stops.length ? log.stops : []).join(", ")) + "' placeholder='" + esc((def.stops || []).join(", ")) + "'>" +
+    var usual = [def.miles != null ? def.miles + " mi" : "", def.high_point_ft != null ? Number(def.high_point_ft).toLocaleString("en-US") + " ft" : ""].filter(Boolean).join(" · ");
+    h += "<h2>About the ride</h2><p class='sect'>Saves on its own as you type. Everything except the team note goes in the guests' email.</p><div class='card'>" +
+      "<label class='f' for='hl'>Best moment of the ride</label><input id='hl' type='text' maxlength='140' enterkeyhint='next' value='" + esc(log.highlight || "") + "' placeholder='Moose at Rabbit Ears, first powder day…'>" +
       "<label class='f'>Conditions</label><div class='chips' id='cond'>" + COND.map(function (c) { return "<button class='chip' type='button' data-c='" + c[0] + "' aria-pressed='" + (cond.indexOf(c[0]) > -1) + "'>" + c[1] + "</button>"; }).join("") + "</div>" +
-      "<label class='f' for='hl'>Highlight (in the guests' email)</label><input id='hl' type='text' maxlength='140' value='" + esc(log.highlight || "") + "' placeholder='Moose at Rabbit Ears, first powder day…'>" +
-      "<label class='f' for='note'>Note about the group (internal, never sent)</label><textarea id='note' maxlength='500'>" + esc(log.group_note || "") + "</textarea></div>";
+      "<div class='two'><div><label class='f' for='miles'>Miles</label><div class='sfx'><input id='miles' type='number' inputmode='decimal' enterkeyhint='next' value='" + esc(log.miles != null ? log.miles : "") + "' placeholder='" + esc(def.miles != null ? def.miles : "") + "'><span>mi</span></div></div>" +
+      "<div><label class='f' for='hp'>High point</label><div class='sfx'><input id='hp' type='number' inputmode='numeric' enterkeyhint='next' value='" + esc(log.high_point_ft != null ? log.high_point_ft : "") + "' placeholder='" + esc(def.high_point_ft != null ? def.high_point_ft : "") + "'><span>ft</span></div></div></div>" +
+      (usual ? "<div class='hint'>Left blank = the usual for this tour (" + esc(usual) + ").</div>" : "") +
+      "<label class='f' for='stops'>Stops</label><input id='stops' type='text' enterkeyhint='next' value='" + esc((log.stops && log.stops.length ? log.stops : []).join(", ")) + "' placeholder='" + esc((def.stops || []).length ? def.stops.join(", ") : "Dumont Lake, Rabbit Ears Peak") + "'>" +
+      "<div class='hint'>Separate stops with commas.</div>" +
+      "<label class='f' for='note'>Note for the team (never sent to guests)</label><textarea id='note' maxlength='500'>" + esc(log.group_note || "") + "</textarea></div>";
     $("main").innerHTML = h;
     $("bar").hidden = false;
-    $("barIn").innerHTML = "<button class='btn ghost' id='save'>Save</button><button class='btn primary' id='done'>" + (log.status === "done" ? "Saved ✓ Done" : "Save + done") + "</button>";
+    $("barIn").innerHTML = "<div class='sv' id='saveState' aria-live='polite'>" + saveStateText(d, !!dr) + "</div>" +
+      (log.status === "done" ? "<button class='btn ghost fin' id='done'>✓ Ride finished</button>" : "<button class='btn primary fin' id='done'>Finish ride</button>");
     wireRide(d);
   }
   function wireRide(d) {
@@ -957,18 +1029,45 @@
         .then(function () { toast(sel.value ? "Guide set" : "Removed"); return load(S.date); }).catch(function (e) { toast(e.message); load(S.date); }); }; });
     if ($("release")) $("release").onclick = function (ev) { ev.preventDefault(); api("POST", "/guide/api/claim", { availability_pk: pk, release: true, d: S.date }).then(function () { return load(S.date); }); };
     each(".star", function (b) { b.onclick = function () { api("POST", "/guide/api/media", { id: b.getAttribute("data-id"), action: "cover" }).then(function () { return load(S.date); }); }; });
+    each("[data-view]", function (im) { im.onclick = function () { openViewer(d, im.getAttribute("data-view")); }; });
     each(".del", function (b) { b.onclick = function () { if (!confirm("Remove this photo?")) return; api("POST", "/guide/api/media", { id: b.getAttribute("data-id"), action: "remove" }).then(function () { return load(S.date); }); }; });
     each("#cond .chip", function (c) { c.onclick = function () { c.setAttribute("aria-pressed", c.getAttribute("aria-pressed") !== "true"); }; });
     if (!$("add")) return;
     $("add").onclick = function () { $("file").value = ""; $("file").onchange = function () { enqueue(pk, $("file").files); }; $("file").click(); };
-    var save = function (done) {
-      var body = { availability_pk: pk, d: S.date, done: done, miles: $("miles").value, high_point_ft: $("hp").value, highlight: $("hl").value, group_note: $("note").value,
+    var isDone = !!(d.log && d.log.status === "done");
+    var body = function (done) {
+      if (!$("miles")) return null;                                       // the form isn't on screen (left the ride / redrawing)
+      return { availability_pk: pk, d: S.date, done: done, miles: $("miles").value, high_point_ft: $("hp").value, highlight: $("hl").value, group_note: $("note").value,
         stops: $("stops").value.split(",").map(function (s) { return s.trim(); }).filter(Boolean),
         conditions: Array.prototype.filter.call(document.querySelectorAll("#cond .chip"), function (c) { return c.getAttribute("aria-pressed") === "true"; }).map(function (c) { return c.getAttribute("data-c"); }) };
-      api("POST", "/guide/api/log", body).then(function () { delete S.drafts[String(pk)]; $("miles").id = "miles_saved"; toast(done ? "Saved. Thanks!" : "Saved"); return load(S.date); }).catch(function (e) { toast(e.message); });
     };
-    $("save").onclick = function () { save(false); };
-    $("done").onclick = function () { save(true); };
+    // forget the phone copy only if nothing was typed while the save was on its way
+    var settled = function (sent) { var dr = S.drafts[String(pk)]; if (dr && dr.at === sent) { delete S.drafts[String(pk)]; keepDrafts(); if (S.dirtyPk === String(pk)) S.dirtyPk = null; } };
+    var setState = function (t) { if ($("saveState")) $("saveState").innerHTML = t; };
+    var save = function (done) {
+      clearTimeout(S.autoT); S.dirtyPk = String(pk); captureDraft(); var sent = (S.drafts[String(pk)] || {}).at, b = body(done); if (!b) return;
+      setState("Saving…");
+      api("POST", "/guide/api/log", b).then(function () { settled(sent); toast(done ? "Ride finished. Thanks!" : "Saved"); if (done) { load(S.date); goBack(); } else return load(S.date); })
+        .catch(function (e) { setState(notSavedText(e)); toast(e.status ? e.message : "No signal. Your details are kept on this phone; tap Finish again in a bit."); });
+    };
+    var auto = function (tries) {
+      if (!$("saveState") || S.open !== String(pk)) return;
+      var sent = (S.drafts[String(pk)] || {}).at; setState("Saving…");
+      var b = body(isDone); if (!b) return;
+      api("POST", "/guide/api/log", b, true).then(function () {
+        settled(sent); setState("✓ Saved");
+        // keep the page's copy in step, so going back and in again shows what was just saved (not the old answer)
+        d.log = Object.assign({}, d.log || {}, { miles: b.miles, high_point_ft: b.high_point_ft, stops: b.stops, highlight: b.highlight, group_note: b.group_note, conditions: b.conditions, status: isDone ? "done" : "open" });
+      })
+        .catch(function (e) { setState(notSavedText(e));
+          if (!e.status || e.status >= 500) S.autoT = setTimeout(function () { auto((tries || 0) + 1); }, Math.min(60000, 5000 * Math.pow(2, tries || 0))); });
+    };
+    var changed = function () { S.dirtyPk = String(pk); captureDraft(); setState("Not saved yet…"); clearTimeout(S.autoT); S.autoT = setTimeout(function () { auto(0); }, 1500); };
+    ["miles", "hp", "stops", "hl", "note"].forEach(function (id) { $(id).addEventListener("input", changed); });
+    ["hl", "miles", "hp", "stops"].forEach(function (id, n, a) { $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $(a[n + 1] || "note").focus(); } }); });
+    each("#cond .chip", function (c) { c.addEventListener("click", changed); });
+    if (S.drafts[String(pk)]) auto(0);                                    // typed before a refresh / with no signal: send it now
+    $("done").onclick = function () { if (isDone && !S.drafts[String(pk)]) goBack(); else save(true); };
   }
 
   // ── manager: tours (one route per tour) ──
