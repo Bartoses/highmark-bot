@@ -868,6 +868,10 @@ Save renamed `#miles` to `miles_saved` until the reload finished, so Save + done
 object (evaluating '$("miles").value')" — removed, and saves now bail if the form isn't on screen. **Photo viewer (Sean, 2026-12-12):** tap a
 photo → full-screen viewer (swipe / ‹ ›, "N of M"), big "★ Use as the email photo" + Remove; the cover carries an "EMAIL PHOTO" band in the
 grid. The recap email shows the cover photo; every (non-hidden) photo of the ride is on the guest's `/r/photos` page.
+**One button (Sean, 2026-12-12: "what's the difference between the two buttons?"):** Save / Save + done replaced by a bottom bar with the
+save status ("✓ Saved by …" / "Saving…" / "⚠️ No signal…") + one **Finish ride** button (marks the ride DONE in the list and goes back;
+"✓ Ride finished" once done). Form order = what the guest sees first: Best moment (highlight) → Conditions → Miles | High point side by side
+with mi/ft suffixes and the tour's usual values as placeholders → Stops → Note for the team (never sent). Enter moves to the next field.
 Tests in `testGuideApp` ("shared log: …").
 
 ### Snow report (snowReport.js, 2026-11-29)

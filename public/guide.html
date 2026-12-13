@@ -91,6 +91,12 @@
   .back { background:none; border:0; color:#fff; font-family:inherit; font-weight:700; font-size:15px; padding:6px 0; margin-bottom:4px; }
   .bar { position:fixed; left:0; right:0; bottom:0; background:rgba(244,246,248,.96); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); }
   .bar .in { max-width:640px; margin:0 auto; display:flex; gap:8px; } .bar .btn { flex:1; }
+  .bar .sv { flex:1 1 0; align-self:center; font-size:13px; line-height:1.3; color:var(--muted); min-width:0; }
+  .bar .sv.warn { color:#9A3412; } .bar .btn.fin { flex:0 0 auto; width:auto; min-width:150px; padding:14px 18px; }
+  .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .sfx { position:relative; } .sfx input { padding-right:38px; }
+  .sfx span { position:absolute; right:12px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:15px; pointer-events:none; }
+  .sect { font-size:13px; color:var(--muted); margin:-4px 0 8px; }
   .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:90px; background:var(--ink); color:#fff; padding:10px 16px; border-radius:10px; font-weight:600; display:none; z-index:20; max-width:90vw; }
   .empty { text-align:center; color:var(--muted); padding:40px 10px; }
   .err { background:var(--warnbg); color:var(--warn); border-color:#F5C6C0; }
@@ -261,9 +267,9 @@
   function saveStateText(d, unsaved) {
     if (unsaved) return "Not saved yet…";
     var by = (d.log && d.log.edited_by) || [];
-    return d.log ? "✓ Saved" + (by.length ? " · filled in by " + esc(by.join(", ")) : "") : "Changes save on their own as you type.";
+    return d.log ? "✓ Saved" + (by.length ? "<br>by " + esc(by.join(", ")) : "") : "Saves on its own";
   }
-  function notSavedText(e) { return "⚠️ " + (e && e.status ? esc(e.message) : "Not saved. No signal") + ". Kept on this phone, trying again…"; }
+  function notSavedText(e) { return "<span class='warn'>⚠️ " + (e && e.status ? esc(e.message) : "No signal") + ". Kept on this phone, retrying…</span>"; }
   function canLog() { return S.date === S.today || S.date === addD(S.today, -1); }   // photos + ride details: today or the morning after
   // ── speed: days already seen show instantly (then refresh); neighbours + the season load quietly in the background ──
   var DAYC = {};                                  // view|date → /day answer
@@ -979,18 +985,20 @@
       "<button class='btn dark' id='add' style='margin-top:8px'>Add photos</button>" : (d.photos.length ? "" : "<p class='meta'>" + (S.date > S.today ? "Photos and ride details open on the day of the ride." : "No photos for this ride.") + "</p>"));
     if (!live) { $("main").innerHTML = h; $("bar").hidden = true; wireRide(d); return; }
     var cond = log.conditions || [];
-    h += "<h2>About the ride</h2><div class='card'>" +
-      "<label class='f' for='miles'>Miles</label><input id='miles' type='number' inputmode='decimal' value='" + esc(log.miles != null ? log.miles : "") + "' placeholder='" + esc(def.miles != null ? def.miles + " (usual)" : "") + "'>" +
-      "<label class='f' for='hp'>High point (ft)</label><input id='hp' type='number' inputmode='numeric' value='" + esc(log.high_point_ft != null ? log.high_point_ft : "") + "' placeholder='" + esc(def.high_point_ft != null ? def.high_point_ft + " (usual)" : "") + "'>" +
-      "<div class='hint'>Leave blank to use the usual numbers for this tour.</div>" +
-      "<label class='f' for='stops'>Stops (comma separated)</label><input id='stops' type='text' value='" + esc((log.stops && log.stops.length ? log.stops : []).join(", ")) + "' placeholder='" + esc((def.stops || []).join(", ")) + "'>" +
+    var usual = [def.miles != null ? def.miles + " mi" : "", def.high_point_ft != null ? Number(def.high_point_ft).toLocaleString("en-US") + " ft" : ""].filter(Boolean).join(" · ");
+    h += "<h2>About the ride</h2><p class='sect'>Saves on its own as you type. Everything except the team note goes in the guests' email.</p><div class='card'>" +
+      "<label class='f' for='hl'>Best moment of the ride</label><input id='hl' type='text' maxlength='140' enterkeyhint='next' value='" + esc(log.highlight || "") + "' placeholder='Moose at Rabbit Ears, first powder day…'>" +
       "<label class='f'>Conditions</label><div class='chips' id='cond'>" + COND.map(function (c) { return "<button class='chip' type='button' data-c='" + c[0] + "' aria-pressed='" + (cond.indexOf(c[0]) > -1) + "'>" + c[1] + "</button>"; }).join("") + "</div>" +
-      "<label class='f' for='hl'>Highlight (in the guests' email)</label><input id='hl' type='text' maxlength='140' value='" + esc(log.highlight || "") + "' placeholder='Moose at Rabbit Ears, first powder day…'>" +
-      "<label class='f' for='note'>Note about the group (internal, never sent)</label><textarea id='note' maxlength='500'>" + esc(log.group_note || "") + "</textarea>" +
-      "<p class='hint' id='saveState' aria-live='polite'>" + saveStateText(d, !!dr) + "</p></div>";
+      "<div class='two'><div><label class='f' for='miles'>Miles</label><div class='sfx'><input id='miles' type='number' inputmode='decimal' enterkeyhint='next' value='" + esc(log.miles != null ? log.miles : "") + "' placeholder='" + esc(def.miles != null ? def.miles : "") + "'><span>mi</span></div></div>" +
+      "<div><label class='f' for='hp'>High point</label><div class='sfx'><input id='hp' type='number' inputmode='numeric' enterkeyhint='next' value='" + esc(log.high_point_ft != null ? log.high_point_ft : "") + "' placeholder='" + esc(def.high_point_ft != null ? def.high_point_ft : "") + "'><span>ft</span></div></div></div>" +
+      (usual ? "<div class='hint'>Left blank = the usual for this tour (" + esc(usual) + ").</div>" : "") +
+      "<label class='f' for='stops'>Stops</label><input id='stops' type='text' enterkeyhint='next' value='" + esc((log.stops && log.stops.length ? log.stops : []).join(", ")) + "' placeholder='" + esc((def.stops || []).length ? def.stops.join(", ") : "Dumont Lake, Rabbit Ears Peak") + "'>" +
+      "<div class='hint'>Separate stops with commas.</div>" +
+      "<label class='f' for='note'>Note for the team (never sent to guests)</label><textarea id='note' maxlength='500'>" + esc(log.group_note || "") + "</textarea></div>";
     $("main").innerHTML = h;
     $("bar").hidden = false;
-    $("barIn").innerHTML = "<button class='btn ghost' id='save'>Save</button><button class='btn primary' id='done'>" + (log.status === "done" ? "Saved ✓ Done" : "Save + done") + "</button>";
+    $("barIn").innerHTML = "<div class='sv' id='saveState' aria-live='polite'>" + saveStateText(d, !!dr) + "</div>" +
+      (log.status === "done" ? "<button class='btn ghost fin' id='done'>✓ Ride finished</button>" : "<button class='btn primary fin' id='done'>Finish ride</button>");
     wireRide(d);
   }
   function wireRide(d) {
@@ -1038,8 +1046,9 @@
     var setState = function (t) { if ($("saveState")) $("saveState").innerHTML = t; };
     var save = function (done) {
       clearTimeout(S.autoT); S.dirtyPk = String(pk); captureDraft(); var sent = (S.drafts[String(pk)] || {}).at, b = body(done); if (!b) return;
-      api("POST", "/guide/api/log", b).then(function () { settled(sent); toast(done ? "Saved. Thanks!" : "Saved"); return load(S.date); })
-        .catch(function (e) { setState(notSavedText(e)); toast(e.status ? e.message : "No signal. Your details are kept on this phone; tap Save again in a bit."); });
+      setState("Saving…");
+      api("POST", "/guide/api/log", b).then(function () { settled(sent); toast(done ? "Ride finished. Thanks!" : "Saved"); if (done) { load(S.date); goBack(); } else return load(S.date); })
+        .catch(function (e) { setState(notSavedText(e)); toast(e.status ? e.message : "No signal. Your details are kept on this phone; tap Finish again in a bit."); });
     };
     var auto = function (tries) {
       if (!$("saveState") || S.open !== String(pk)) return;
@@ -1055,10 +1064,10 @@
     };
     var changed = function () { S.dirtyPk = String(pk); captureDraft(); setState("Not saved yet…"); clearTimeout(S.autoT); S.autoT = setTimeout(function () { auto(0); }, 1500); };
     ["miles", "hp", "stops", "hl", "note"].forEach(function (id) { $(id).addEventListener("input", changed); });
+    ["hl", "miles", "hp", "stops"].forEach(function (id, n, a) { $(id).addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); $(a[n + 1] || "note").focus(); } }); });
     each("#cond .chip", function (c) { c.addEventListener("click", changed); });
     if (S.drafts[String(pk)]) auto(0);                                    // typed before a refresh / with no signal: send it now
-    $("save").onclick = function () { save(false); };
-    $("done").onclick = function () { save(true); };
+    $("done").onclick = function () { if (isDone && !S.drafts[String(pk)]) goBack(); else save(true); };
   }
 
   // ── manager: tours (one route per tour) ──
