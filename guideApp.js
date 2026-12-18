@@ -95,6 +95,17 @@ export function rentalDetails(raw) {
   };
 }
 
+// Discounts and credits on a FareHarbor booking: line items with a negative offset (a code like BLACKFRIDAY, or a
+// manual one like "Discount JR"). Revenue everywhere is already AFTER these; this says how much was given away.
+export function bookingDiscounts(raw) {
+  // "Credit to <booking>" moves money from a cancelled/rebooked booking; it isn't a discount, so it's left out
+  return (raw?.line_items ?? []).filter(l => Number(l?.offset) < 0 && !/^credit\b/i.test(String(l?.description ?? "").trim())).map(l => {
+    const code = String(l?.discount_code ?? "").trim();
+    const desc = String(l?.description ?? "").trim();
+    return { label: code ? code.toUpperCase() : desc.slice(0, 40) || "Discount", code: code || null, cents: -Number(l.offset) };
+  });
+}
+
 export function accessFor(role) {
   const r = String(role ?? "").toLowerCase();
   if (MANAGER_ROLES.includes(r)) return "manager";
@@ -220,7 +231,7 @@ export function groupDepartures(bookingRows, tours, { tz = GUIDE_TZ } = {}) {
     d.bookings.push({ pk: f.pk, name: first || "Guest", full_name: String(f.name || "").trim() || first || "Guest", pax: f.pax || 0,
       phone: f.phone || null, item: f.item, notes: manifestNotes(raw),
       total_cents: total, paid_cents: paid, due_cents: Math.max(0, total - paid), source: bookingSource(raw), booked_at: raw.created_at ?? null,
-      shuttle: shuttleInfo(raw, f.pax || 0), rental: rentalDetails(raw),
+      shuttle: shuttleInfo(raw, f.pax || 0), rental: rentalDetails(raw), discounts: bookingDiscounts(raw),
       fh_url: /^https:\/\/fareharbor\.com\//.test(String(raw.dashboard_url ?? "")) ? raw.dashboard_url : null });
     d.fh_guide = d.fh_guide ?? fareharborGuideName(row);
     deps.set(f.availabilityPk, d);
@@ -387,7 +398,7 @@ export function publicDeparture(d, me, view = me.access) {
         shuttle: b.shuttle ?? null, guides: guidesFor(b.pk), fh_url: b.fh_url ?? null,
         rental: b.rental ? { ...b.rental, discount: money ? b.rental.discount : null } : null, units: b.units ?? [], run: b.run ?? null, return_run: b.return_run ?? null,
         staff_notes: (b.staff_notes ?? []).map(n => ({ id: n.id, note: n.note, by: n.by, at: n.at, mine: n.by_phone === me.phone })),
-        ...(money ? { total_cents: b.total_cents ?? 0, paid_cents: b.paid_cents ?? 0, source: b.source ?? null, booked_at: b.booked_at ?? null } : {}) }
+        ...(money ? { total_cents: b.total_cents ?? 0, paid_cents: b.paid_cents ?? 0, source: b.source ?? null, booked_at: b.booked_at ?? null, discounts: b.discounts ?? [] } : {}) }
     : { pk: b.pk, name: b.name, pax: b.pax });
   const sum = (k) => (d.bookings ?? []).reduce((n, b) => n + (Number(b[k]) || 0), 0);
   return {
@@ -537,10 +548,19 @@ export function seasonReport(daysMap, today) {
   const bucket = (m, k, extra = {}) => m.get(k) ?? m.set(k, { key: k, ...extra, ...blank() }).get(k);
   const r = { past: blank(), upcoming: blank(), all: blank() };
   const month = new Map(), loc = new Map(), tour = new Map(), src = new Map(), staff = new Map(), unassigned = { bookings: 0, riders: 0, upcoming_bookings: 0 };
+  const disc = new Map(), discAll = { cents: 0, bookings: 0, revenue_cents: 0 };
   for (const [date, deps] of daysMap) for (const d of deps) {
     const when = date < today ? "past" : "upcoming";
     for (const b of d.bookings) {
       add(r.all, b); add(r[when], b);
+      if (b.discounts?.length) {
+        discAll.bookings++; discAll.revenue_cents += b.total_cents || 0;
+        for (const x of b.discounts) {
+          discAll.cents += x.cents;
+          const o = disc.get(x.label) ?? disc.set(x.label, { key: x.label, code: !!x.code, cents: 0, bookings: 0, revenue_cents: 0, pks: new Set() }).get(x.label);
+          o.cents += x.cents; if (!o.pks.has(b.pk)) { o.pks.add(b.pk); o.bookings++; o.revenue_cents += b.total_cents || 0; }
+        }
+      }
       add(bucket(month, date.slice(0, 7)), b); add(bucket(loc, d.location ?? "other"), b); add(bucket(tour, d.label), b);
       const s = b.source ?? { label: "Direct" };
       const sb = add(bucket(src, s.label, { agents: {} }), b);
@@ -555,7 +575,8 @@ export function seasonReport(daysMap, today) {
   }
   const list = (m) => [...m.values()].sort((x, y) => y.total_cents - x.total_cents || y.bookings - x.bookings);
   return { ...r, by_month: [...month.values()].sort((x, y) => x.key.localeCompare(y.key)), by_location: list(loc), by_tour: list(tour), by_source: list(src),
-    staff: [...staff.values()].map(x => ({ name: x.key, rides: x.deps.size, bookings: x.bookings, riders: x.riders })).sort((x, y) => y.riders - x.riders), unassigned };
+    staff: [...staff.values()].map(x => ({ name: x.key, rides: x.deps.size, bookings: x.bookings, riders: x.riders })).sort((x, y) => y.riders - x.riders), unassigned,
+    discounts: { ...discAll, by_code: [...disc.values()].map(({ pks, ...x }) => x).sort((x, y) => y.cents - x.cents) } };
 }
 
 // GET /guide/api/season — every day of the season with bookings. Managers: the whole season, past + future.

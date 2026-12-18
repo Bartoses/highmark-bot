@@ -19838,6 +19838,27 @@ async function testGuideApp() {
             availability: { pk: 502, start_at: "2026-12-18T08:00:00-0700", end_at: "2026-12-18T16:00:00-0700", item: { name: "Polaris 850" } } } } }],
           [{ match: "Polaris", type: "rental", label: "Polaris rental", active: true }])[0].bookings[0].fh_url === null);
     }
+    // ── Discounts (Sean, 2026-12-18: "are discounts captured in reporting?") ──
+    {
+      const li = [{ description: "Discount Code", discount_code: "Buddy40", offset: -52000 }, { description: "Credit to 386094017", offset: -17208 },
+        { description: "Delivery", offset: 10000 }, { description: "Unused Monosuit Rental", offset: 0 }];
+      const ds = G.bookingDiscounts({ line_items: li });
+      chk("discounts: negative line items only (not credits moved from another booking); code upper-cased",
+        ds.length === 1 && ds[0].label === "BUDDY40" && ds[0].cents === 52000 && ds[0].code === "Buddy40"
+        && G.bookingDiscounts({ line_items: [{ description: "Discount JR", offset: -30000 }] })[0].label === "Discount JR");
+      const days = new Map([["2026-12-10", [{ availability_pk: "1", label: "Polaris rental", location: "steamboat", assignees: [], bookings: [
+        { pk: "#1", pax: 4, total_cents: 112456, paid_cents: 112456, due_cents: 0, discounts: [{ label: "BUDDY40", code: "Buddy40", cents: 52000 }] },
+        { pk: "#2", pax: 2, total_cents: 50000, paid_cents: 50000, due_cents: 0, discounts: [{ label: "SNOW15", code: "Snow15", cents: 9000 }, { label: "SNOW15", code: "Snow15", cents: 1000 }] },
+        { pk: "#3", pax: 1, total_cents: 30000, paid_cents: 0, due_cents: 30000, discounts: [] }] }]]]);
+      const rep = G.seasonReport(days, "2026-12-18").discounts;
+      chk("discounts: season report totals given away, bookings, revenue they brought in, by code (largest first)",
+        rep.cents === 62000 && rep.bookings === 2 && rep.revenue_cents === 162456 && rep.by_code[0].key === "BUDDY40"
+        && rep.by_code[1].cents === 10000 && rep.by_code[1].bookings === 1);
+      const dep = { availability_pk: "1", label: "x", type: "rental", bookings: [{ pk: "#1", pax: 1, discounts: [{ label: "A", cents: 1 }] }], assignees: [], logs: [], media: [] };
+      chk("discounts: only managers see them on a booking",
+        G.publicDeparture(dep, { phone: "+1", access: "manager" }, "manager").bookings[0].discounts.length === 1
+        && G.publicDeparture(dep, { phone: "+2", access: "shop" }, "shop").bookings[0].discounts === undefined);
+    }
     // ── Snow tab: any signed-in staff member; Refresh re-reads the sources at most once a minute ──
     {
       const calls = [];

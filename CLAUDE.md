@@ -886,6 +886,18 @@ login). **"NO WAIVER" pills removed:** `daily_manifest.waiver_signed` is false f
 which has no live feed yet), so the pill was never real information; "WAIVER ✓" still shows if a row is ever true. The SMS briefing's
 no-waiver priority reads the same column (not changed here). Tests: `testGuideApp` ("rental: …").
 
+### Guide app — one slot per sled + discounts in the Season report (2026-12-18)
+Sean: "need to be able to assign each sled — 4 sleds would be 4 sled assignments" and "are discounts captured in reporting?".
+**Sled slots:** a rental booking's card shows a "Sleds — N of M assigned" box with one row per sled (`rental.count` = FareHarbor
+customers); an empty row is an input (datalist of known sled units) that saves on Enter/blur to `booking_equipment` (kind `sled`, same
+`/guide/api/equipment` + unique (booking_pk, kind, unit)); a filled row shows the unit + ×. Trailers / other stay in the small add row
+below. Non-rental bookings keep the old single add row. **Discounts:** they were NOT reported — every revenue number is already net of
+them. `bookingDiscounts(raw)` = FareHarbor line items with a negative offset (codes upper-cased so Sendit10/sendit10 merge; manual ones
+by description; **"Credit to <booking>" excluded** — that's money moved from a rebooked booking). `seasonReport` adds `discounts`
+{cents given away, bookings, revenue_cents booked on them, by_code[]}; Season → Report shows a **Discounts** card; managers also see
+"Discount: BUDDY40 −$520" on each booking. Live 2026-12-18: $15,445 given on 44 bookings (BLACKFRIDAY $7,585 / 19, SNOW15 $5,119 / 16…).
+FareHarbor only — MPWR/RZR discounts aren't in the data. Tests: `testGuideApp` ("discounts: …").
+
 ### Snow report (snowReport.js, 2026-11-29)
 Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
 Guide app **Snow** tab (everyone; bottom tab bar), laid out from Sean's example screenshot (2026-11-29): "the range" (peak height = the
