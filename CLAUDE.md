@@ -874,6 +874,18 @@ save status ("✓ Saved by …" / "Saving…" / "⚠️ No signal…") + one **F
 with mi/ft suffixes and the tour's usual values as placeholders → Stops → Note for the team (never sent). Enter moves to the next field.
 Tests in `testGuideApp` ("shared log: …").
 
+### Guide app — full rental details + Open in FareHarbor (2026-12-18)
+Sean: "is this really only one sled or is there 4? … open the booking in FareHarbor … full rental details that make sense". FareHarbor
+keeps **one customer per sled** on rentals (each with its own rate + answers), so `rentalDetails(raw)` (guideApp.js, pure) adds them up:
+`count` (sleds), `units` (rate names, e.g. 4 × "1 Day Rental"), `answers` (choice fields, e.g. Experience: Beginner ×4), `extras`
+(yes-no answered Yes + counts, e.g. Mono/boot rental ×4), `not_taken` (yes-no nobody took, e.g. Damage Cap Upgrade), `arrive` (FH
+arrival text), `discount` (line-item discount codes — managers only). Fees (Forest Service, card processing) are skipped. The manifest
+card shows "N sleds" (not "party of N") + a grey details box; rental departures say "N sleds" in the list + header. Every booking gets
+**Open in FareHarbor ↗** = the booking's own `raw.dashboard_url` (only a `https://fareharbor.com/` URL is passed on; needs a FareHarbor
+login). **"NO WAIVER" pills removed:** `daily_manifest.waiver_signed` is false for every row (FH has no waivers — they're in Smartwaiver,
+which has no live feed yet), so the pill was never real information; "WAIVER ✓" still shows if a row is ever true. The SMS briefing's
+no-waiver priority reads the same column (not changed here). Tests: `testGuideApp` ("rental: …").
+
 ### Snow report (snowReport.js, 2026-11-29)
 Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
 Guide app **Snow** tab (everyone; bottom tab bar), laid out from Sean's example screenshot (2026-11-29): "the range" (peak height = the
