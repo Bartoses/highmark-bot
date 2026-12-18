@@ -19248,6 +19248,28 @@ async function testSnowReport() {
     chk("snow: forecast periods — blowing snow is not a snowfall; Saturday Night 1–3″ (79%)",
       per[0].snowy === false && per[0].snow === null && per[1].snowy === true && per[1].snow === "1–3″" && per[1].pop === 79);
   }
+  {
+    // Sean compared with OpenSnow (2026-12-18): the grid said 7.2″ for the ski area, the NWS words said 3–7 + 3–5 + 1–2 + 1 ≈ 12″
+    const P = (name, day, start, end, txt) => ({ name, isDaytime: day, startTime: start, endTime: end, shortForecast: "Snow Showers", probabilityOfPrecipitation: { value: 90 },
+      detailedForecast: txt ? "Snow showers. New snow accumulation of " + txt + " possible." : "Mostly sunny." });
+    const per = S.summarizeNwsText([
+      P("Sunday", true, "2026-12-20T06:00:00-07:00", "2026-12-20T18:00:00-07:00", null),
+      P("Sunday Night", false, "2026-12-20T18:00:00-07:00", "2026-12-21T06:00:00-07:00", null),
+      P("Monday", true, "2026-12-21T06:00:00-07:00", "2026-12-21T18:00:00-07:00", "3 to 7 inches"),
+      P("Monday Night", false, "2026-12-21T18:00:00-07:00", "2026-12-22T06:00:00-07:00", "3 to 5 inches"),
+      P("Tuesday", true, "2026-12-22T06:00:00-07:00", "2026-12-22T18:00:00-07:00", "1 to 2 inches"),
+      P("Tuesday Night", false, "2026-12-22T18:00:00-07:00", "2026-12-23T06:00:00-07:00", "around one inch"),
+      P("Wednesday", true, "2026-12-23T06:00:00-07:00", "2026-12-23T18:00:00-07:00", "less than one inch")]);
+    const now = Date.parse("2026-12-20T12:00:00-07:00");
+    const days = ["2026-12-20", "2026-12-21", "2026-12-22", "2026-12-23", "2026-12-24"].map(date => ({ date, snow_in: 0.3 }));
+    const out = S.applyTextSnow({ next_24h_in: 0.1, next_72h_in: 4, days }, per, now);
+    chk("snow forecast: amounts = the middle of the Weather Service ranges (not the lower grid), with the range kept",
+      out.next_7d_in === 12 && out.next_7d_range === "8–16″" && out.next_24h_in === 2.5 && out.next_24h_range === "2–4″" && out.next_72h_in === 11.8 && out.snow_source === "nws_text", JSON.stringify(out));
+    chk("snow forecast: overnight snow counts on the next morning (Mon 5″, Tue 4+1.5, Wed 1+½)",
+      out.days.map(d => d.snow_in).join() === "0,5,5.5,1.5,0", JSON.stringify(out.days));
+    const keep = S.applyTextSnow({ next_7d_in: 2, days: [{ date: "2026-12-20", snow_in: 2 }] }, [P("Sunday", true, "2026-12-20T06:00:00-07:00", "2026-12-20T18:00:00-07:00", null)].map(x => S.summarizeNwsText([x])[0]), now);
+    chk("snow forecast: no amounts in the words → the grid numbers stay", keep.next_7d_in === 2 && keep.days[0].snow_in === 2 && !keep.snow_source);
+  }
   chk("snow: ISO-8601 durations", S.isoDurationHours("PT6H") === 6 && S.isoDurationHours("P1D") === 24 && S.isoDurationHours("P3DT10H") === 82 && S.isoDurationHours("bad") === 1);
 
   // CAIC: today's areaIds change, so match by polygon

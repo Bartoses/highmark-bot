@@ -936,6 +936,12 @@ report** from Colorado Ski Country's public feed `https://snow.coloradoski.com/v
 303021): 24 h / 48 h / overnight / mid-mountain depth / surface (PP/MM → words) / lifts, if posted in the last 36 h, else the nearest sensors.
 OpenSnow's backcountry numbers (Buff Pass, Rabbit Ears Peak) are labeled "Estimated" = a weather model, not a measurement; ours are the
 SNOTEL sensors, so they can differ (sensor 9,390 ft vs OpenSnow's Rabbit Ears Peak 10,623 ft). The card says where each number comes from.
+**Forecast amounts from the NWS words (Sean compared with OpenSnow again, 2026-12-18):** "last 24 h" matched (0″ everywhere) but our
+"next 7 days" was low — it summed the NWS *gridded* `snowfallAmount` (ski area 7.2″) while the NWS *written* forecast said Mon 3–7 + Mon night
+3–5 + Tue 1–2 + Tue night 1 ≈ 12″ and OpenSnow said 11″. `applyTextSnow(out, periods, now)` (pure) now sets next 24 h / 72 h / 7 d from the
+text periods: each = middle of its range ("<1″" = ½″), prorated by overlap with the window, plus `next_*_range` (e.g. "8–16″"); day bars book
+**overnight snow on the next morning** (like ski areas + OpenSnow). Periods with no amount leave the grid numbers. The Snow tab shows the range
+under Next 24h / Next 7d and a "Forecast from the National Weather Service" line. Buff Pass stays below OpenSnow (NWS itself says less there).
 AWDB hourly stamps are MST (UTC−7) even though the stations API says
 dataTimeZone −8 — checked against the clock.
 
