@@ -19807,6 +19807,37 @@ async function testGuideApp() {
       chk("shared log: the recap gets the merged details for the whole ride",
         G.pickRideLogForBooking([god, sean], { pk: "#391775069", availabilityPk: "-79693733" })?.high_point_ft === 8975);
     }
+    // ── Rental details (Sean, 2026-12-18: "is this really only one sled or is there 4?") ──
+    {
+      const cf = (name, type, v) => ({ custom_field: { name, type }, display_value: v });
+      const sled = (exp, boots) => ({ customer_type_rate: { customer_prototype: { display_name: "1 Day Rental" } },
+        custom_field_values: [cf("Snowmobile Experience", "extended-option", exp), cf("Mono/ boot rental", "yes-no", boots ? "Yes" : "No"),
+          cf("Damage Cap Upgrade", "yes-no", "No"), cf("Forest Service Use Fee", "count", "1"), cf("Tunnel Bag", "count", "0")] });
+      const raw = { customers: [sled("Beginner", true), sled("Beginner", true), sled("Intermediate", true), sled("Beginner", false)],
+        arrival: { display_text: "Please arrive by 7:45 am" }, line_items: [{ discount_code: "Buddy40" }],
+        dashboard_url: "https://fareharbor.com/coloradosledrentals/dashboard/?overlay=/contacts/1/bookings/abc/" };
+      const r = G.rentalDetails(raw);
+      chk("rental: one FareHarbor customer per sled → 4 sleds, 1 Day Rental, arrival time",
+        r.count === 4 && r.units[0].label === "1 Day Rental" && r.units[0].count === 4 && r.arrive === "Arrive by 7:45 am");
+      chk("rental: per-sled answers are added up; fees and zero counts left out",
+        r.answers[0].value === "Beginner ×3, Intermediate" && r.extras.join() === "Mono/ boot rental ×3" && r.not_taken.join() === "Damage Cap Upgrade"
+        && !JSON.stringify(r).includes("Forest Service") && !JSON.stringify(r).includes("Tunnel"));
+      chk("rental: no customers → nothing", G.rentalDetails({}) === null && G.rentalDetails(null) === null);
+      const dep = G.groupDepartures([{ fareharbor_pk: "#77", status: "booked", start_at: "2026-12-18T15:00:00Z", end_at: "2026-12-18T23:00:00Z", updated_at: "2026-12-18T00:00:00Z",
+        raw_payload: { booking: { pk: 77, status: "booked", customer_count: 4, contact: { name: "Scott Belton", phone: "+19705550101" }, ...raw,
+          availability: { pk: 501, start_at: "2026-12-18T08:00:00-0700", end_at: "2026-12-18T16:00:00-0700", item: { name: 'Polaris 850 Khaos 155" Slash • Steamboat' } } } } }],
+        [{ match: "Polaris", type: "rental", label: "Polaris rental", active: true }])[0];
+      const mgr = G.publicDeparture({ ...dep, assignees: [], logs: [], media: [] }, { phone: "+1", access: "manager" }, "manager").bookings[0];
+      const shop = G.publicDeparture({ ...dep, assignees: [], logs: [], media: [] }, { phone: "+2", access: "shop" }, "shop").bookings[0];
+      chk("rental: the page gets the details + the FareHarbor link; the discount code only for managers",
+        mgr.rental?.count === 4 && mgr.fh_url?.startsWith("https://fareharbor.com/") && mgr.rental.discount === "Buddy40"
+        && shop.rental?.count === 4 && shop.rental.discount === null && shop.fh_url);
+      chk("rental: only a fareharbor.com link is passed on",
+        G.groupDepartures([{ fareharbor_pk: "#78", status: "booked", start_at: "2026-12-18T15:00:00Z", end_at: "2026-12-18T23:00:00Z",
+          raw_payload: { booking: { pk: 78, status: "booked", customer_count: 1, contact: { name: "A B" }, dashboard_url: "https://evil.example/x",
+            availability: { pk: 502, start_at: "2026-12-18T08:00:00-0700", end_at: "2026-12-18T16:00:00-0700", item: { name: "Polaris 850" } } } } }],
+          [{ match: "Polaris", type: "rental", label: "Polaris rental", active: true }])[0].bookings[0].fh_url === null);
+    }
     // ── Snow tab: any signed-in staff member; Refresh re-reads the sources at most once a minute ──
     {
       const calls = [];

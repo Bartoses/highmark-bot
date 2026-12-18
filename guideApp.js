@@ -59,6 +59,42 @@ export function manifestNotes(b) {
   return out.slice(0, 8);
 }
 
+// Full rental details from a FareHarbor booking (Sean, 2026-12-18: "is this really only one sled or is there 4?").
+// FareHarbor keeps one "customer" per sled on rentals (each its own rate + its own answers), so the manifest shows
+// "4 sleds · 1 Day Rental" and adds up the per-sled answers: experience mix, extras taken (boots ×4), extras not taken.
+// Fees (Forest Service, card processing) are left out. raw = the FareHarbor booking. → null when there's nothing to say.
+const FEE_FIELD_RE = /fee|processing|tax|tip|gratuity/i;
+export function rentalDetails(raw) {
+  const custs = Array.isArray(raw?.customers) ? raw.customers : [];
+  if (!custs.length) return null;
+  const tally = (m, k, n = 1) => m.set(k, (m.get(k) ?? 0) + n);
+  const units = new Map(), choices = new Map(), yes = new Map(), counts = new Map();
+  for (const c of custs) {
+    const rate = String(c?.customer_type_rate?.customer_prototype?.display_name ?? c?.customer_type_rate?.customer_type?.singular ?? "").trim();
+    if (rate) tally(units, rate);
+    for (const f of c?.custom_field_values ?? []) {
+      const name = String(f?.custom_field?.name ?? f?.name ?? "").replace(/\s*\((new|optional)\)\s*/ig, " ").trim();
+      const type = String(f?.custom_field?.type ?? "");
+      const v = String(f?.display_value ?? f?.value ?? "").trim();
+      if (!name || FEE_FIELD_RE.test(name)) continue;
+      if (type === "yes-no") { if (!yes.has(name)) yes.set(name, 0); if (/^(yes|true)$/i.test(v)) tally(yes, name); }
+      else if (type === "count") { const n = Number(v) || 0; if (n > 0) tally(counts, name, n); }
+      else if (v && !/^(no|none|n\/a|false|0)$/i.test(v)) { const m = choices.get(name) ?? new Map(); tally(m, v.slice(0, 40)); choices.set(name, m); }
+    }
+  }
+  const xs = (n) => (custs.length > 1 && n > 1 ? " ×" + n : "");
+  const arrive = String(raw?.arrival?.display_text ?? "").replace(/^please\s+/i, "").replace(/^arrive by/i, "Arrive by").trim() || null;
+  const discount = (raw?.line_items ?? []).map(l => l?.discount_code).filter(Boolean);
+  return {
+    count: custs.length,
+    units: [...units].map(([label, n]) => ({ label, count: n })),
+    answers: [...choices].map(([label, m]) => ({ label, value: [...m].map(([v, n]) => v + xs(n)).join(", ") })),
+    extras: [...[...yes].filter(([, n]) => n > 0).map(([k, n]) => k + xs(n)), ...[...counts].map(([k, n]) => k + " ×" + n)],
+    not_taken: [...yes].filter(([, n]) => n === 0).map(([k]) => k),
+    arrive, discount: discount.length ? discount.join(", ") : null,
+  };
+}
+
 export function accessFor(role) {
   const r = String(role ?? "").toLowerCase();
   if (MANAGER_ROLES.includes(r)) return "manager";
@@ -184,7 +220,8 @@ export function groupDepartures(bookingRows, tours, { tz = GUIDE_TZ } = {}) {
     d.bookings.push({ pk: f.pk, name: first || "Guest", full_name: String(f.name || "").trim() || first || "Guest", pax: f.pax || 0,
       phone: f.phone || null, item: f.item, notes: manifestNotes(raw),
       total_cents: total, paid_cents: paid, due_cents: Math.max(0, total - paid), source: bookingSource(raw), booked_at: raw.created_at ?? null,
-      shuttle: shuttleInfo(raw, f.pax || 0) });
+      shuttle: shuttleInfo(raw, f.pax || 0), rental: rentalDetails(raw),
+      fh_url: /^https:\/\/fareharbor\.com\//.test(String(raw.dashboard_url ?? "")) ? raw.dashboard_url : null });
     d.fh_guide = d.fh_guide ?? fareharborGuideName(row);
     deps.set(f.availabilityPk, d);
   }
@@ -347,7 +384,8 @@ export function publicDeparture(d, me, view = me.access) {
   const manifest = (d.bookings ?? []).map(b => details
     ? { pk: b.pk, name: b.full_name, pax: b.pax, phone: b.phone, item: d.type === "rental" ? b.item : null, notes: b.notes ?? [],
         waiver_signed: b.waiver_signed ?? null, checked_in: b.checked_in ?? null, due_cents: b.due_cents ?? 0, equipment: b.equipment ?? null,
-        shuttle: b.shuttle ?? null, guides: guidesFor(b.pk), units: b.units ?? [], run: b.run ?? null, return_run: b.return_run ?? null,
+        shuttle: b.shuttle ?? null, guides: guidesFor(b.pk), fh_url: b.fh_url ?? null,
+        rental: b.rental ? { ...b.rental, discount: money ? b.rental.discount : null } : null, units: b.units ?? [], run: b.run ?? null, return_run: b.return_run ?? null,
         staff_notes: (b.staff_notes ?? []).map(n => ({ id: n.id, note: n.note, by: n.by, at: n.at, mine: n.by_phone === me.phone })),
         ...(money ? { total_cents: b.total_cents ?? 0, paid_cents: b.paid_cents ?? 0, source: b.source ?? null, booked_at: b.booked_at ?? null } : {}) }
     : { pk: b.pk, name: b.name, pax: b.pax });
