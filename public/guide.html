@@ -178,6 +178,7 @@
   .stline { font-size:14px; border-top:1px solid var(--line); padding:8px 0; } .stline:first-child { border-top:0; }
   .lnk { display:inline-block; margin:8px 8px 0 0; }
   .range .pcard { border-top:1px solid var(--line); margin:8px -8px -6px; padding:14px; }
+  .tile i { display:block; font-style:normal; font-size:11px; color:var(--muted); margin-top:1px; }
   .tiles { display:grid; grid-template-columns:repeat(5,1fr); gap:5px; margin-top:12px; }
   .tile { border:1px solid var(--line); background:#F4F6F8; border-radius:12px; padding:8px 2px; font-family:inherit; color:var(--ink); text-align:center; min-height:58px; }
   .tile b { display:block; font-size:17px; font-weight:800; } .tile span { font-size:11px; color:var(--muted); line-height:1.2; display:block; }
@@ -838,7 +839,8 @@
     h += "<div class='pcard'><div class='snowhead'><div><h3>" + esc(p.name || "") + "</h3><div class='meta'>" + esc(p.sensor || "") + "</div></div>" +
       "<div class='bigsnow'>" + inch(snowVal(p, m)) + "<small>" + esc(mLabel.toLowerCase()) + "</small></div></div>";
     h += "<div class='tiles'>" + SNOW_METRICS.map(function (x) {
-      var v = snowVal(p, x[0]); return "<button class='tile' data-sm='" + x[0] + "' aria-pressed='" + (m === x[0]) + "'><b>" + (x[0] === "new7" || x[0] === "new24" ? plus(v) : inch(v)) + "</b><span>" + x[1] + "</span></button>"; }).join("") + "</div>";
+      var v = snowVal(p, x[0]), rg = x[0] === "next7" ? p.next_7d_range : x[0] === "next24" ? p.next_24h_range : null;
+      return "<button class='tile' data-sm='" + x[0] + "' aria-pressed='" + (m === x[0]) + "'><b>" + (x[0] === "new7" || x[0] === "new24" ? plus(v) : inch(v)) + "</b><span>" + x[1] + "</span>" + (rg ? "<i>" + esc(rg) + "</i>" : "") + "</button>"; }).join("") + "</div>";
     h += "<div class='srcline'>" + (p.resort ? "📋 <b>Reported by " + esc(p.resort.name) + "</b> " + esc(clock(new Date(p.resort.updated_at).getTime())) + " · 24 h " + inch(p.resort.new_24h_in) +
         " · 48 h " + inch(p.resort.new_48h_in) + (p.resort.overnight_in != null ? " · overnight " + inch(p.resort.overnight_in) : "") + " · mid-mtn " + inch(p.resort.depth_in) +
         (p.resort.lifts_open != null ? " · " + p.resort.lifts_open + "/" + p.resort.lifts_total + " lifts" : "")
@@ -857,6 +859,8 @@
       (p.obs.max_f != null ? " · 24 h " + deg(p.obs.max_f) + "/" + deg(p.obs.min_f) : "") + (p.obs.wind_mph != null ? " · wind " + p.obs.wind_mph + " mph" + (p.obs.gust_mph ? ", gusts " + p.obs.gust_mph : "") : "") +
       (p.obs.at ? " <span class='meta'>· " + esc(clock(new Date(p.obs.at + ":00-07:00").getTime())) + "</span>" : "") + "</div>";
     if (S.snowAvy) h += "<div class='avybox'>" + avyHtml(p.avalanche) + "</div>";
+    if (p.next_7d_range) h += "<div class='srcline'>🌨️ <b>Forecast from the National Weather Service:</b> " + esc(p.next_7d_range) + " in the next 7 days" +
+      (p.next_72h_range ? ", " + esc(p.next_72h_range) + " in the next 3" : "") + ". The big numbers are the middle of each range; overnight snow counts on the next morning.</div>";
     h += forecastWords(p) + barsHtml(p.days);
     h += "<a class='fulllink' href='" + esc(p.wx_url || "https://www.weather.gov/") + "' target='_blank' rel='noopener'>Full 7-day forecast (weather.gov) ›</a>";
     if ((p.stations || []).length > 1 || (p.links || []).some(function (l) { return !l.cam; })) {
