@@ -911,7 +911,7 @@ bars, How they booked, **Website buttons that booked** = FH `online_booking_refe
 searches; data lags 2–3 days), Emails (sent/clicked/bounced per kind; `[TEST]` copies excluded; opens not shown — Apple/Gmail auto-open).
 Bookings + emails work without Google. **Setup (Sean, one time):** Google Cloud project → enable Analytics Data API, Analytics Admin API,
 Search Console API → OAuth consent **Internal** → OAuth client (Web) with redirect `<PUBLIC_BASE_URL>/google/oauth/callback` → Railway web
-vars `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` → apply `db2_google_analytics.sql` → Insights → Connect Google. Scopes asked
+vars `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` → Insights → Connect Google (`db2_google_analytics.sql` **applied 2026-12-19**). Sean: "set up Google later" — not done yet. Scopes asked
 now (one sign-in): analytics.readonly, webmasters.readonly, adwords, business.manage. The GA property / Search Console site are auto-picked
 (name contains "coloradosled"), changeable under the tab. If GA has no `purchase` events, a finding says to turn on FareHarbor's GA4
 integration. 30-min cache; Refresh forces. **Next:** weekly management email (test copies to Sean first), Google Ads (needs a developer
