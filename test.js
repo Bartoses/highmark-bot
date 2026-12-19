@@ -19229,6 +19229,15 @@ async function testGoogleInsights() {
     /1,200 website visits this week, up 20%/.test(txt) && /Organic Search traffic is up 50% \(400 → 600/.test(txt) && /75% of visitors are on a phone/.test(txt) && /\/kremmling gets 80 visits/.test(txt) && /FareHarbor's Google Analytics 4 setting/.test(txt), txt);
   chk("insights: search findings skip your own name and flag a page-2 search worth a page", /"steamboat snowmobile tours" — 10 clicks/.test(txt) && (txt.match(/steamboat snowmobile tours/g) || []).length === 1, txt);
   chk("insights: no Google connected → bookings + email still work (buildFindings with ga/gsc null)", G.buildFindings({ ga: null, gsc: null, bookings: B, email: E, days: 28 }).some(f => /in the last 28 days/.test(f.text)));
+  // morning text card
+  const sms = G.formatInsightsForSms({ bookings: B, email: E, ga, gsc: null });
+  chk("insights: morning-text card = header + ≤6 short lines + where to see more; names bookings vs prior week, the website button, the GA tracking gap",
+    sms.startsWith("📈 INSIGHTS (last 7 days)") && /4 bookings made, \$1,400 \(▲/.test(sms) && /"homepage"|"coloradosledrentals.com"/.test(sms) && /More: Guide app → Insights$/.test(sms)
+    && sms.split("\n").length <= 8 && sms.length < 600, sms);
+  chk("insights: no data → no card", G.formatInsightsForSms({ bookings: null, email: null, ga: null, gsc: null }) === null && G.formatInsightsForSms(null) === null);
+  const OB = await import("./operatorBriefing.js");
+  const txt2 = OB.buildActionCardBriefing({ id: "csr_rea", name: "CSR" }, { today: "2026-12-19", timeOfDay: "morning", manifest: [], upcomingManifest: [], insights: sms }, { role: "owner", detail: "standard", timeOfDay: "morning", displayName: "Sean" });
+  chk("insights: the briefing carries the card before the reply menu, and the menu isn't cut off", txt2.includes("📈 INSIGHTS") && txt2.indexOf("📈 INSIGHTS") < txt2.lastIndexOf("Reply") && !txt2.endsWith("..."), txt2.slice(-400));
   // handler: managers only, setup info without Google config
   const mgrDeps = { crm: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: "42P01", message: "relation google_connections does not exist" } }) }), gte: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) } };
   const no = await G.handleInsights({ ...mgrDeps, requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });

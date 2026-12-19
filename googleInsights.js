@@ -232,11 +232,14 @@ export function bookingFacts(row) {
   const fh = String(row.fareharbor_pk ?? "").startsWith("#");
   const raw = row.raw_payload?.booking ?? row.raw_payload ?? {};
   const total = fh ? (Number(raw.receipt_total) || 0) : (Number(row.total_cents) || 0);
-  const codes = fh ? bookingDiscounts(raw).map(d => d.label) : [];
+  const disc = fh ? bookingDiscounts(raw) : [];
+  const codes = disc.map(d => d.label);
+  const discount = disc.reduce((n, d) => n + d.cents, 0);
+  const lead = row.start_at && row.booked_at ? Math.max(0, Math.round((Date.parse(row.start_at) - Date.parse(row.booked_at)) / 864e5)) : null;
   const aff0 = String(raw.affiliate_company?.name ?? "").trim(), aff = /colorado sled|rabbit ears/i.test(aff0) ? "" : aff0;   // our own "affiliate" = staff-made
   const ref = String(raw.online_booking_references ?? "").trim().replace(/^https?:\/\//, "").slice(0, 40);
   const source = !fh ? `Polaris (${row.booking_source || "other"})` : aff ? "Partner / agency" : ref ? "Website" : (raw.payments ?? []).some(p => p?.type === "in-store") ? "In store / phone" : "FareHarbor direct";
-  return { fh, total, codes: [...new Set(codes)], ref: fh && !aff ? ref || null : null, source, partner: aff || null, booked: localDay(row.booked_at), pax: Number(row.customer_count) || 0 };
+  return { fh, total, codes: [...new Set(codes)], ref: fh && !aff ? ref || null : null, source, partner: aff || null, booked: localDay(row.booked_at), pax: Number(row.customer_count) || 0, discount, lead };
 }
 export function summarizeBookings(rows, w) {
   const live = (rows ?? []).filter(r => r.status === "booked" || r.status === "cancelled").map(r => ({ ...bookingFacts(r), status: r.status }));
@@ -252,7 +255,9 @@ export function summarizeBookings(rows, w) {
   for (const x of cur) { const g = daily.get(x.booked) ?? daily.set(x.booked, { date: x.booked, bookings: 0, revenue_cents: 0 }).get(x.booked); g.bookings++; g.revenue_cents += x.total; }
   return {
     totals: { bookings: { cur: cur.length, prev: prev.length, change_pct: pct(cur.length, prev.length) }, revenue_cents: { cur: rev(cur), prev: rev(prev), change_pct: pct(rev(cur), rev(prev)) },
-      riders: cur.reduce((n, x) => n + x.pax, 0) },
+      riders: cur.reduce((n, x) => n + x.pax, 0), discount_cents: cur.reduce((n, x) => n + x.discount, 0),
+      lead_days_median: (() => { const l = cur.map(x => x.lead).filter(x => x != null).sort((a, b) => a - b); return l.length ? l[Math.floor(l.length / 2)] : null; })(),
+      same_week_pct: (() => { const l = cur.filter(x => x.lead != null); return l.length ? Math.round((100 * l.filter(x => x.lead <= 7).length) / l.length) : null; })() },
     by_source: group(cur, x => x.source),
     website_buttons: group(cur.filter(x => x.ref), x => x.ref),
     codes: group(cur.filter(x => x.codes.length), x => x.codes),
@@ -318,6 +323,45 @@ export function buildFindings({ ga, gsc, bookings, email, days }) {
   return out.slice(0, 10);
 }
 
+// ── morning text: the few insights worth a text (pure) ───────────────────────
+// Company-wide numbers — the briefing only adds this for unscoped manager/owner/marketing recipients.
+const k$ = (c) => { const d = (c || 0) / 100; return d >= 10000 ? `$${(d / 1000).toFixed(1).replace(/\.0$/, "")}k` : `$${n0(d)}`; };
+const arrow = (p) => (p == null ? "" : p > 0 ? ` (▲${Math.round(p)}% vs prior wk)` : p < 0 ? ` (▼${Math.abs(Math.round(p))}% vs prior wk)` : " (flat vs prior wk)");
+export function formatInsightsForSms(r) {
+  if (!r) return null;
+  const lines = [];
+  const B = r.bookings, A = r.ga, Q = r.gsc, E = r.email;
+  if (B?.totals?.bookings?.cur) lines.push(`• ${B.totals.bookings.cur} bookings made, ${k$(B.totals.revenue_cents.cur)}${arrow(B.totals.revenue_cents.change_pct)}`);
+  if (A?.totals?.sessions?.cur) {
+    const mv = [...(A.channels ?? [])].filter(c => c.prev >= 20 && Math.abs(c.change_pct ?? 0) >= 25).sort((a, b) => Math.abs(b.sessions - b.prev) - Math.abs(a.sessions - a.prev))[0];
+    lines.push(`• Website: ${n0(A.totals.sessions.cur)} visits${arrow(A.totals.sessions.change_pct)}${mv ? `; ${mv.name} ${mv.change_pct > 0 ? "▲" : "▼"}${Math.abs(Math.round(mv.change_pct))}%` : ""}`);
+  }
+  if (B?.totals?.lead_days_median != null && B.totals.bookings.cur >= 5) lines.push(`• Booked a median ${B.totals.lead_days_median} days ahead; ${B.totals.same_week_pct}% for the coming week`);
+  const btn = B?.website_buttons?.[0];
+  if (btn) lines.push(`• Top website button: "${btn.key}" → ${btn.bookings} booking${btn.bookings === 1 ? "" : "s"}, ${k$(btn.revenue_cents)}`);
+  const code = B?.codes?.find(c => !/^unused|^discount\b/i.test(c.key)) ;
+  if (code) lines.push(`• Discounts: ${k$(B.totals.discount_cents)} given; top code ${code.key} (${code.bookings} booking${code.bookings === 1 ? "" : "s"})`);
+  const partner = B?.partners?.[0];
+  if (partner) lines.push(`• Partners: ${partner.key} ${partner.bookings} booking${partner.bookings === 1 ? "" : "s"}, ${k$(partner.revenue_cents)}`);
+  const q = Q?.queries?.find(x => !/colorado sled|rabbit ears adv/i.test(x.key));
+  if (q) lines.push(`• Top Google search: "${q.key}" (${n0(q.clicks)} clicks, pos ${q.position})`);
+  const rc = E?.kinds?.find(k => k.kind === "Ride recaps"), nl = E?.kinds?.find(k => k.kind === "Newsletters");
+  const em = [rc && rc.sent ? `${rc.sent} ride recaps, ${rc.clicked} clicked` : null, nl && nl.sent >= 20 ? `newsletter ${nl.click_pct}% clicked` : null].filter(Boolean);
+  if (em.length) lines.push(`• Email: ${em.join(" · ")}${rc && rc.sent && !rc.clicked ? " (guide photos get clicks)" : ""}`);
+  if (A && !A.purchases_tracked) lines.push("• GA can't see FareHarbor bookings yet: turn on FH's GA4 setting");
+  if (!lines.length) return null;
+  return ["📈 INSIGHTS (last 7 days)", ...lines.slice(0, 6), "More: Guide app → Insights"].join("\n");
+}
+// Briefing helper: never throws, never slows the text by more than ~8 s.
+export async function insightsForBriefing(crm, { now = new Date() } = {}) {
+  if (!crm) return null;
+  try {
+    const { conn } = await loadConnection(crm);
+    const r = await Promise.race([buildInsights({ crm, conn, days: 7, now }), new Promise((res) => setTimeout(() => res(null), 8000))]);
+    return formatInsightsForSms(r);
+  } catch { return null; }
+}
+
 // ── the report (cached 30 min per window) ────────────────────────────────────
 const cache = new Map();
 export async function buildInsights({ crm, conn, days = 7, now = new Date(), fetchImpl = globalThis.fetch, fresh = false }) {
@@ -328,7 +372,7 @@ export async function buildInsights({ crm, conn, days = 7, now = new Date(), fet
   const errors = {};
   const fromIso = new Date(`${w.prev.start}T00:00:00-07:00`).toISOString();
   const [bk, em] = await Promise.all([
-    crm.from("bookings").select("fareharbor_pk, status, booked_at, customer_count, total_cents, booking_source, raw_payload").gte("booked_at", fromIso).limit(5000),
+    crm.from("bookings").select("fareharbor_pk, status, booked_at, start_at, customer_count, total_cents, booking_source, raw_payload").gte("booked_at", fromIso).limit(5000),
     crm.from("email_sends").select("category, status, sent_at, opened_at, clicked_at, bounced_at, subject, campaign_id").gte("sent_at", new Date(`${w.cur.start}T00:00:00-07:00`).toISOString()).limit(20000),
   ]);
   if (bk.error) errors.bookings = "could not read bookings";

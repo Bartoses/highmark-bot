@@ -916,6 +916,11 @@ now (one sign-in): analytics.readonly, webmasters.readonly, adwords, business.ma
 (name contains "coloradosled"), changeable under the tab. If GA has no `purchase` events, a finding says to turn on FareHarbor's GA4
 integration. 30-min cache; Refresh forces. **Next:** weekly management email (test copies to Sean first), Google Ads (needs a developer
 token), Meta ads, Business Profile (Google API access approval). Tests: `testGoogleInsights`.
+**Morning text (Sean, 2026-12-19: "add some good insights into tomorrow's text"):** `insightsForBriefing` → `formatInsightsForSms` adds a
+`📈 INSIGHTS (last 7 days)` card before the reply menu (≤6 lines: bookings made vs prior week, median days booked ahead + % for the coming
+week, top website button, discounts given + top code, partners, top Google search + website visits once connected, email clicks, GA tracking
+gap) for the 06:30 morning text only, roles owner / general_manager / operations_manager / marketing / reservations, and only for phones
+covering all 4 posts (or unscoped). 8 s timeout, never throws; the 1,480-char cap grows by the card so the menu is never cut.
 
 ### Snow report (snowReport.js, 2026-11-29)
 Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
