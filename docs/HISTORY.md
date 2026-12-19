@@ -1141,3 +1141,9 @@ per client, per the locked design decision in the Roadmap.
 
 - 2026-12-19 — CLAUDE.md slimmed to rules + hidden facts (this file is the old one); `.claude/settings.json` deny rules for `.env`
   reads and commands that throw away work, force-push or push to `main`; `REVIEW.md` for Claude code reviews.
+- 2026-12-19 — Morning text rewritten as one summary for owner / GM / ops / reservations / marketing on company-wide phones
+  (Sean: "very repetitive… one summary, clear and actionable"): `buildMorningSummary` = TODAY (load, where, first start; ops also gets
+  each booking) · TO DO (actions only, max 4; no revenue facts; no waiver tasks while `waiver_signed` is false for every row) ·
+  BUSINESS (booked last 7 days vs prior + yesterday, next 7 days + busiest day + main location, discounts / top web button / lead time,
+  website visits once Google is connected, recap clicks) · snow · 4-item reply menu. Replaces the cards + BOOKED + INSIGHTS sections
+  for those phones (other roles keep the cards). Parts are now sent 4 s apart (1.1 s let them arrive out of order).

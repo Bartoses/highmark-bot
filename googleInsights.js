@@ -352,14 +352,16 @@ export function formatInsightsForSms(r) {
   if (!lines.length) return null;
   return ["📈 INSIGHTS (last 7 days)", ...lines.slice(0, 6), "More: Guide app → Insights"].join("\n");
 }
-// Briefing helper: never throws, never slows the text by more than ~8 s.
-export async function insightsForBriefing(crm, { now = new Date() } = {}) {
+// Briefing helpers: never throw, never slow the text by more than ~8 s.
+export async function insightsReportForBriefing(crm, { now = new Date() } = {}) {
   if (!crm) return null;
   try {
     const { conn } = await loadConnection(crm);
-    const r = await Promise.race([buildInsights({ crm, conn, days: 7, now }), new Promise((res) => setTimeout(() => res(null), 8000))]);
-    return formatInsightsForSms(r);
+    return await Promise.race([buildInsights({ crm, conn, days: 7, now }), new Promise((res) => setTimeout(() => res(null), 8000))]);
   } catch { return null; }
+}
+export async function insightsForBriefing(crm, opts = {}) {
+  return formatInsightsForSms(await insightsReportForBriefing(crm, opts));
 }
 
 // ── the report (cached 30 min per window) ────────────────────────────────────
