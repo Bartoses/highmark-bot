@@ -921,6 +921,9 @@ token), Meta ads, Business Profile (Google API access approval). Tests: `testGoo
 week, top website button, discounts given + top code, partners, top Google search + website visits once connected, email clicks, GA tracking
 gap) for the 06:30 morning text only, roles owner / general_manager / operations_manager / marketing / reservations, and only for phones
 covering all 4 posts (or unscoped). 8 s timeout, never throws; the 1,480-char cap grows by the card so the menu is never cut.
+**All 4 posts = whole company (Sean, 2026-12-19: "I want the numbers back"):** every csr_rea phone had all 4 locations ticked, which
+`normalizeLocations` treated as a scoped post, so revenue, pacing, season and `📥 BOOKED` were hidden from everyone incl. the owners. It now
+returns null (unscoped) when all 4 posts are ticked.
 
 ### Snow report (snowReport.js, 2026-11-29)
 Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
