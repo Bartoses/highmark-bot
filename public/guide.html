@@ -153,7 +153,7 @@
   .rrow i.bi-csr { background:#1F6FB2; } .rrow i.bi-rea { background:#B4542D; }
   .ncustom { display:flex; gap:8px; align-items:flex-end; margin-top:8px; flex-wrap:wrap; } .ncustom label { color:#fff; font-size:13px; font-weight:700; display:flex; flex-direction:column; gap:2px; }
   .ncustom input { min-height:40px; border-radius:10px; border:1px solid #3A4654; padding:0 8px; font:inherit; } .ncustom .btn { width:auto; min-height:40px; padding:8px 16px; }
-  .nperiod { margin:0 0 8px; line-height:1.4; }
+  .nperiod { margin:0 0 8px; line-height:1.4; } .spin.sm { width:12px; height:12px; border-width:2px; vertical-align:-1px; margin:0 4px 0 0; }
   details.more { margin-top:10px; } details.more > summary { cursor:pointer; font-weight:700; color:var(--acc); padding:8px 0; list-style:none; } details.more > summary::before { content:"▸ "; } details.more[open] > summary::before { content:"▾ "; }
   .linkbtn.dark { color:var(--acc); margin:12px 0 0; }
   .linkbtn { background:none; border:0; color:#fff; font:inherit; font-weight:700; text-decoration:underline; padding:6px 0; margin-top:4px; cursor:pointer; }
@@ -747,10 +747,20 @@
     if (S.numRange === "custom") q += "&from=" + encodeURIComponent(S.numFrom || "") + "&to=" + encodeURIComponent(S.numTo || "");
     return q;
   }
+  // Last answer per view kept on this phone: a view opens instantly with it, then updates (stale-while-revalidate).
+  function numCacheGet(q) { try { var v = JSON.parse(localStorage.getItem("num:" + q) || "null"); return v && Date.now() - v.loadedAt < 36 * 3600e3 ? v : null; } catch (e) { return null; } }
+  function numCachePut(j) {
+    try {
+      var keys = JSON.parse(localStorage.getItem("numKeys") || "[]").filter(function (k) { return k !== j.q; }); keys.unshift(j.q);
+      keys.slice(6).forEach(function (k) { localStorage.removeItem("num:" + k); });
+      localStorage.setItem("numKeys", JSON.stringify(keys.slice(0, 6))); localStorage.setItem("num:" + j.q, JSON.stringify(j));
+    } catch (e) {}
+  }
   function loadNumbers(force) {
     var q = numQuery();
+    if (!force && (!S.num || S.num.q !== q)) { var c = numCacheGet(q); if (c) { c.stale = true; S.num = c; renderNumbers(); } }
     if (!S.num || S.num.q !== q) $("main").innerHTML = "<div class='empty'><span class='spin'></span>Adding up the numbers…" + (S.numRange === "year" || S.numRange === "season" ? " A long range can take up to 30 seconds the first time." : "") + "</div>";
-    return api("GET", "/guide/api/numbers?" + q + (force ? "&fresh=1" : "")).then(function (j) { j.q = q; j.loadedAt = Date.now(); S.num = j; if (S.tab === "numbers" && numQuery() === q) renderNumbers(); if (force) toast("Up to date"); })
+    return api("GET", "/guide/api/numbers?" + q + (force ? "&fresh=1" : ""), null, !!(S.num && S.num.q === q)).then(function (j) { j.q = q; j.loadedAt = Date.now(); S.num = j; numCachePut(j); if (S.tab === "numbers" && numQuery() === q) renderNumbers(); if (force) toast("Up to date"); })
       .catch(function (e) { if (S.tab === "numbers") $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
   }
   function hstat(v, label, p, cls) { return "<div class='hs'><span class='hl'>" + esc(label) + "</span><b class='" + (cls || "") + "'>" + v + "</b>" + (p == null ? "<span class='chg'>&nbsp;</span>" : chgHtml(p)) + "</div>"; }
@@ -796,7 +806,8 @@
     var N = S.num;
     if (custom && (!S.numFrom || !S.numTo)) { numSheet("date"); $("main").innerHTML = "<div class='empty'>Pick your dates.</div>"; return; }
     if (!N || N.q !== numQuery()) return loadNumbers(false);
-    var W = N.window, ride = N.basis === "ride", h = freshLine(N.loadedAt);
+    if (!N.stale && Date.now() - N.loadedAt > 10 * 60e3) { N.stale = true; loadNumbers(false); }   // older than 10 min: show it, refresh behind
+    var W = N.window, ride = N.basis === "ride", h = N.stale ? "<div class='fresh'><span><span class='spin sm'></span> Updating… (showing " + clock(N.loadedAt) + ")</span></div>" : freshLine(N.loadedAt);
     var BRN = { all: "Both companies", csr: "Colorado Sled Rentals", rea: "Rabbit Ears Adventures" };
     h += "<p class='meta nperiod'>" + esc(W.cur_text) + " · <span class='bt bt-" + N.brand + "'>" + BRN[N.brand] + "</span> · vs " + esc(W.prev_text) + "</p>";
     var SL0 = N.sales, T0 = SL0.totals, C0 = SL0.compare, P0 = N.payments, ride0 = N.basis === "ride";

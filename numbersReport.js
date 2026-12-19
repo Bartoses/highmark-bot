@@ -184,14 +184,15 @@ async function loadPaymentRows(crm, w) {
   }
   return out;
 }
-// New vs returning: a customer is returning if they had a booking made before this period. One read per 200 customers.
-async function countReturning(crm, ids, before) {
+// New vs returning: a customer is returning if they had a booking made before this period. One read per 200 customers. → Set
+async function returningIds(crm, ids, before) {
   const back = new Set();
   for (let i = 0; i < ids.length; i += 200) {
-    const { data } = await crm.from("bookings").select("customer_id").in("customer_id", ids.slice(i, i + 200)).lt("booked_at", new Date(`${before}T00:00:00-07:00`).toISOString()).limit(5000);
+    const { data, error } = await crm.from("bookings").select("customer_id").in("customer_id", ids.slice(i, i + 200)).lt("booked_at", new Date(`${before}T00:00:00-07:00`).toISOString()).limit(5000);
+    if (error) throw new Error("could not read past bookings");
     for (const r of data ?? []) back.add(r.customer_id);
   }
-  return back.size;
+  return back;
 }
 
 // CSR vs REA vs both, each with its own change from last year. Pure.
@@ -227,9 +228,74 @@ export function actOn({ owed = [], unassigned = [], ga = null, gsc = null, email
 }
 
 // ── GET /guide/api/numbers ───────────────────────────────────────────────────
-const cache = new Map();
-export async function handleNumbers(deps, { t, range = "7", from = null, to = null, basis = "made", brand = "all", fresh = false }) {
-  const a = await (deps.requireManager ?? requireManager)(deps, t); if (a.error) return a.error;
+// Speed (Sean, 2026-12-19: "anything to improve performance"): three caches so most taps never wait on the database —
+//  1. "shared": everything that doesn't depend on the dates (next 14 days, next 7 days' tours, rest of season, tours) — 5 min;
+//  2. "window": everything for one date range + count-by (bookings, last year, payments, Google, returning customers) — 10 min,
+//     30 min for long ranges — and it holds BOTH companies, so switching Both / CSR / Rabbit Ears never reads again;
+//  3. every read inside a step runs at the same time. warmNumbers() fills the common views in the background.
+const cache = new Map();              // final bodies: key = window|basis|brand
+const shared = { at: 0, p: null };
+const windows = new Map();            // window|basis → { at, p }
+const ttlFor = (w) => (w.days > 60 ? 30 : 10) * 60e3;
+const seasonEndFor = (today) => { const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)); return `${m >= 7 ? y + 1 : y}-04-30`; };
+const retry = (fn) => fn().catch(() => fn());
+
+function loadShared(deps, today, fresh) {
+  if (!fresh && shared.p && shared.today === today && Date.now() - shared.at < 5 * 60e3) return shared.p;
+  const seasonEnd = seasonEndFor(today);
+  shared.at = Date.now(); shared.today = today;
+  shared.p = Promise.all([
+    deps.crm.from("recap_tours").select("*").eq("client_id", "csr_rea").then((r) => (r.data ?? []).filter((x) => x.active !== false)),
+    retry(() => loadRows(deps.crm, "start_at", { start: today, end: addDays(today, 13) })).catch(() => []),
+    loadDays(deps.crm, deps.db1, { from: today, to: addDays(today, 6) }).catch(() => null),
+    retry(() => loadRows(deps.crm, "start_at", { start: today, end: seasonEnd < today ? today : seasonEnd })).catch(() => []),
+    loadConnection(deps.crm),
+  ]).then(([tours, nextRows, next7, restRows, connRes]) => ({ tours, nextRows, next7, restRows, seasonEnd, conn: connRes.conn, missingTable: connRes.missingTable }))
+    .catch((e) => { shared.p = null; throw e; });
+  return shared.p;
+}
+
+function loadWindow(deps, w, basis, conn, today, fresh) {
+  const key = `${w.cur.start}|${w.cur.end}|${basis}`;
+  const hit = windows.get(key);
+  if (!fresh && hit && Date.now() - hit.at < ttlFor(w)) return hit.p;
+  const field = basis === "ride" ? "start_at" : "booked_at";
+  const fx = deps.fetchImpl ?? globalThis.fetch;
+  const errors = {};
+  const p = (async () => {
+    const curP = retry(() => loadRows(deps.crm, field, w.cur)).catch((e) => { errors.sales = e.message; return []; });
+    const [curRows, prevRows, payCur, payPrev, mkt, rea, staffDays] = await Promise.all([
+      curP,
+      retry(() => loadRows(deps.crm, field, w.prev)).catch(() => []),
+      retry(() => loadPaymentRows(deps.crm, w.cur)).catch(() => null),
+      retry(() => loadPaymentRows(deps.crm, w.prev)).catch(() => null),
+      buildInsights({ crm: deps.crm, conn, w: { cur: w.cur, prev: w.prev, days: w.days }, fresh, fetchImpl: fx }).catch((e) => ({ errors: { insights: e.message } })),
+      // Google search for Rabbit Ears' own site (Search Console has it; there's no REA Google Analytics on this account)
+      (async () => {
+        if (!conn || !googleConfigured()) return { site: null, gsc: null };
+        try {
+          const token = await accessToken(conn, fx);
+          const site = (await listSites(token, fx)).find((x) => /rabbitears/i.test(x)) ?? null;
+          return { site, gsc: site ? await fetchGsc(token, site, { cur: w.cur, prev: w.prev, days: w.days }, fx) : null };
+        } catch { return { site: null, gsc: null }; }
+      })(),
+      basis === "ride" && w.days <= 200 ? loadDays(deps.crm, deps.db1, { from: w.cur.start, to: w.cur.end }).catch(() => null) : Promise.resolve(null),
+    ]);
+    // returning customers for everyone in the window (the brand filter only picks from this set)
+    let returning = null;
+    if (basis === "made") {
+      const ids = [...new Set(curRows.filter((r) => r.status === "booked").map((r) => r.customer_id).filter(Boolean))];
+      returning = ids.length ? await returningIds(deps.crm, ids, w.cur.start).catch(() => null) : new Set();
+    }
+    Object.assign(errors, mkt.errors ?? {});
+    return { curRows, prevRows, payCur, payPrev, mkt, rea, staffDays, returning, errors };
+  })();
+  windows.set(key, { at: Date.now(), p });
+  p.then((d) => { if (Object.keys(d.errors).length) windows.delete(key); }, () => windows.delete(key));
+  return p;
+}
+
+export async function computeNumbers(deps, { range = "7", from = null, to = null, basis = "made", brand = "all", fresh = false }) {
   const now = deps.now ?? new Date();
   const today = localDate(now, GUIDE_TZ);
   const w = numbersWindow({ range, from, to, today });
@@ -237,73 +303,57 @@ export async function handleNumbers(deps, { t, range = "7", from = null, to = nu
   brand = brand === "csr" || brand === "rea" ? brand : "all";
   const key = `${w.cur.start}|${w.cur.end}|${basis}|${brand}`;
   const hit = cache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < (w.days > 60 ? 30 : 10) * 60e3) return { status: 200, body: hit.body };   // long ranges barely change in 30 min
+  if (!fresh && hit && Date.now() - hit.at < ttlFor(w)) return hit.body;
 
-  const field = basis === "ride" ? "start_at" : "booked_at";
-  const { conn, missingTable } = await loadConnection(deps.crm);
-  const toursP = deps.crm.from("recap_tours").select("*").eq("client_id", "csr_rea").then((r) => (r.data ?? []).filter((x) => x.active !== false));
-  const errors = {};
-  // big reads retry once (a long range can hit the database's time limit)
-  const retry = (fn) => fn().catch(() => fn());
-  const rowsP = Promise.all([
-    retry(() => loadRows(deps.crm, field, w.cur)).catch((e) => { errors.sales = e.message; return []; }),
-    retry(() => loadRows(deps.crm, field, w.prev)).catch(() => []),
-  ]);
-  const payP = Promise.all([retry(() => loadPaymentRows(deps.crm, w.cur)).catch(() => null), retry(() => loadPaymentRows(deps.crm, w.prev)).catch(() => null)]);
-  const [[curRows, prevRows], tours, nextRows, next7, mkt] = await Promise.all([
-    rowsP,
-    toursP,
-    loadRows(deps.crm, "start_at", { start: today, end: addDays(today, 13) }).catch(() => []),
-    loadDays(deps.crm, deps.db1, { from: today, to: addDays(today, 6) }).catch(() => null),
-    buildInsights({ crm: deps.crm, conn, w: { cur: w.cur, prev: w.prev, days: w.days }, fresh, fetchImpl: deps.fetchImpl ?? globalThis.fetch }).catch((e) => ({ errors: { insights: e.message } })),
-  ]);
+  const S = await loadShared(deps, today, fresh);
+  const D = await loadWindow(deps, w, basis, S.conn, today, fresh);
+  const { tours } = S, { curRows, prevRows, payCur, payPrev, mkt } = D;
   const mine = (rows) => (brand === "all" ? rows : rows.filter((r) => brandOf(r) === brand));
-  const split = brandSplit(curRows, prevRows, tours, { basis });
-  // Google search for Rabbit Ears' own site (Search Console has it; there's no REA Google Analytics on this account)
-  let gscRea = null, reaSite = null;
-  if (conn && googleConfigured() && !mkt.errors?.reconnect) {
-    try {
-      const fx = deps.fetchImpl ?? globalThis.fetch, token = await accessToken(conn, fx);
-      reaSite = (await listSites(token, fx)).find((x) => /rabbitears/i.test(x)) ?? null;
-      if (reaSite) gscRea = await fetchGsc(token, reaSite, { cur: w.cur, prev: w.prev, days: w.days }, fx);
-    } catch { gscRea = null; }
-  }
-  const seasonEnd = (() => { const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)); return `${m >= 7 ? y + 1 : y}-04-30`; })();
-  const restRows = mine(await loadRows(deps.crm, "start_at", { start: today, end: seasonEnd < today ? today : seasonEnd }).catch(() => []));
   const in7 = addDays(today, 6);
   const upcoming = {
-    next7: summarizeSales(mine(nextRows).filter((r) => r.start_at && localDate(r.start_at, GUIDE_TZ) <= in7), tours, { basis: "ride" }).totals,
-    rest_of_season: { ...summarizeSales(restRows, tours, { basis: "ride" }).totals, until: seasonEnd },
+    next7: summarizeSales(mine(S.nextRows).filter((r) => r.start_at && localDate(r.start_at, GUIDE_TZ) <= in7), tours, { basis: "ride" }).totals,
+    rest_of_season: { ...summarizeSales(mine(S.restRows), tours, { basis: "ride" }).totals, until: S.seasonEnd },
   };
-  const [payCur, payPrev] = await payP;
   const payments = payCur ? { ...summarizePayments(mine(payCur), w.cur), last_year: payPrev ? summarizePayments(mine(payPrev), w.prev) : null } : null;
   const sales = summarizeSales(mine(curRows), tours, { basis });
   const last = summarizeSales(mine(prevRows), tours, { basis });
-  const owed = summarizeSales(mine(nextRows), tours, { basis: "ride" }).items.filter((x) => x.due_cents > 0).sort((a, b) => b.due_cents - a.due_cents);
-  const upcomingUnassigned = (next7?.days ? toursWithoutGuide(next7.days) : []).filter((x) => brand === "all" || (brand === "rea") === (x.type === "rea"));
-  let customers = null;
-  if (basis === "made" && sales.customer_ids.length) {
-    try { const ret = await countReturning(deps.crm, sales.customer_ids, w.cur.start); customers = { total: sales.customer_ids.length, returning: ret, new: sales.customer_ids.length - ret }; } catch { customers = null; }
-  }
+  const owed = summarizeSales(mine(S.nextRows), tours, { basis: "ride" }).items.filter((x) => x.due_cents > 0).sort((a, b) => b.due_cents - a.due_cents);
+  const upcomingUnassigned = (S.next7?.days ? toursWithoutGuide(S.next7.days) : []).filter((x) => brand === "all" || (brand === "rea") === (x.type === "rea"));
+  const customers = D.returning && sales.customer_ids.length
+    ? (() => { const ret = sales.customer_ids.filter((id) => D.returning.has(id)).length; return { total: sales.customer_ids.length, returning: ret, new: sales.customer_ids.length - ret }; })() : null;
   let staffing = null;
-  if (basis === "ride" && w.days <= 200) {
-    try {
-      const d = await loadDays(deps.crm, deps.db1, { from: w.cur.start, to: w.cur.end });
-      if (brand !== "all") for (const [k, list] of d.days) d.days.set(k, list.filter((x) => (brand === "rea") === (x.type === "rea")));
-      const rep = seasonReport(d.days, today); staffing = { staff: rep.staff, unassigned: rep.unassigned, by_month: rep.by_month }; }
-    catch { staffing = null; }
+  if (D.staffDays?.days) {
+    const days = new Map([...D.staffDays.days].map(([k, list]) => [k, brand === "all" ? list : list.filter((x) => (brand === "rea") === (x.type === "rea"))]));
+    const rep = seasonReport(days, today); staffing = { staff: rep.staff, unassigned: rep.unassigned, by_month: rep.by_month };
   }
-  Object.assign(errors, mkt.errors ?? {});
+  const gscRea = D.rea?.gsc ?? null;
+  const errors = { ...D.errors };
   const body = {
-    window: w, basis, brand, today, brands: BRANDS, brand_split: split,
-    google: { configured: googleConfigured(), connected: !!conn, email: conn?.google_email ?? null, ga_name: conn?.ga_name ?? null, gsc_site: conn?.gsc_site ?? null, missing_table: !!missingTable, redirect_uri: redirectUri() },
+    window: w, basis, brand, today, brands: BRANDS, brand_split: brandSplit(curRows, prevRows, tours, { basis }),
+    google: { configured: googleConfigured(), connected: !!S.conn, email: S.conn?.google_email ?? null, ga_name: S.conn?.ga_name ?? null, gsc_site: S.conn?.gsc_site ?? null, missing_table: !!S.missingTable, redirect_uri: redirectUri() },
     act_on: actOn({ owed, unassigned: upcomingUnassigned, ga: brand === "rea" ? null : mkt.ga, gsc: brand === "rea" ? gscRea : mkt.gsc, email: mkt.email }),
     payments, customers,
     sales: { ...sales, customer_ids: undefined, compare: compareTotals(sales.totals, prevRows.length ? last.totals : null), last_year_bookings: last.totals.bookings },
     upcoming, ga: brand === "rea" ? null : (mkt.ga ?? null), gsc: brand === "rea" ? null : (mkt.gsc ?? null), gsc_rea: brand === "csr" ? null : gscRea,
-    sites: { csr: conn?.gsc_site ?? null, rea: reaSite }, email: mkt.email ?? null, staffing, errors, generated_at: new Date().toISOString(),
+    sites: { csr: S.conn?.gsc_site ?? null, rea: D.rea?.site ?? null }, email: mkt.email ?? null, staffing, errors, generated_at: new Date().toISOString(),
   };
   if (!Object.keys(errors).length) cache.set(key, { at: Date.now(), body });
-  return { status: 200, body };
+  return body;
 }
-export const clearNumbersCache = () => cache.clear();
+
+export async function handleNumbers(deps, args) {
+  const a = await (deps.requireManager ?? requireManager)(deps, args?.t); if (a.error) return a.error;
+  return { status: 200, body: await computeNumbers(deps, args ?? {}) };
+}
+
+// Background warm-up (web process): the views people open most are ready before anyone taps. 6 am – 10 pm Mountain only.
+export async function warmNumbers(deps, { now = new Date() } = {}) {
+  const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: GUIDE_TZ, hour: "numeric", hour12: false }).format(now));
+  if (hour < 6 || hour >= 22) return 0;
+  let n = 0;
+  for (const range of ["7", "yesterday", "season", "28"]) {
+    try { await computeNumbers(deps, { range, basis: "made", brand: "all" }); n++; } catch { /* next time */ }
+  }
+  return n;
+}
+export const clearNumbersCache = () => { cache.clear(); windows.clear(); shared.p = null; };
