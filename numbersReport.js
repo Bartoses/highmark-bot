@@ -7,7 +7,7 @@ import { newBookingItem, loadDays, seasonReport, requireManager, GUIDE_TZ } from
 import { localDate, addDays } from "./rideRecap.js";
 import { bookingFacts, loadConnection, buildInsights, googleConfigured, redirectUri, accessToken, listSites, fetchGsc } from "./googleInsights.js";
 
-export const RANGES = ["yesterday", "7", "28", "season", "custom"];
+export const RANGES = ["yesterday", "7", "28", "season", "year", "custom"];
 // Two brands, one FareHarbor account each: Rabbit Ears Adventures (company "rabbitearsadventures") and Colorado Sled Rentals
 // (everything else, incl. Polaris/MPWR rentals). Sean, 2026-12-19: "make it noticeable what REA does vs CSR + a grand total".
 export const BRANDS = { csr: "Colorado Sled Rentals", rea: "Rabbit Ears Adventures" };
@@ -29,6 +29,7 @@ export function numbersWindow({ range = "7", from = null, to = null, today }) {
     const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7));
     const sy = m >= 7 ? y : y - 1;
     cur = { start: `${sy}-11-01`, end: yday < `${sy}-11-01` ? `${sy}-11-01` : yday }; label = `Season ${sy}/${String(sy + 1).slice(2)} so far`;
+  } else if (range === "year") { const y = today.slice(0, 4); cur = { start: `${y}-01-01`, end: yday < `${y}-01-01` ? `${y}-01-01` : yday }; label = `${y} so far`;
   } else if (range === "custom" && ISO.test(from ?? "") && ISO.test(to ?? "") && from <= to && daysBetween(from, to) <= 366) {
     cur = { start: from, end: to }; label = `${fmtShort(from)} – ${fmtShort(to)}`;
   } else { range = "7"; cur = { start: addDays(yday, -6), end: yday }; label = "Last 7 days"; }
@@ -39,20 +40,46 @@ export function numbersWindow({ range = "7", from = null, to = null, today }) {
 }
 
 // ── bookings in a window ─────────────────────────────────────────────────────
-const COLS = "fareharbor_pk, company, status, start_at, end_at, customer_count, product_title, booked_at, booking_source, location, total_cents, total_paid_cents, updated_at, raw_payload, customers(name)";
+// Only the parts of FareHarbor's payload the numbers use (the full payload, with every sled's custom fields, made a year's read
+// slow enough to hit the database time limit). Each key is read from the webhook shape (raw_payload.booking.X) and the older
+// bulk-loaded shape (raw_payload.X), then put back together as { booking: {...} }.
+const RAW_KEYS = ["pk", "status", "created_at", "receipt_total", "receipt_subtotal", "receipt_taxes", "amount_paid", "online_booking_references", "affiliate_company", "agent", "payments", "line_items", "availability", "contact"];
+const COLS = "fareharbor_pk, customer_id, company, status, start_at, end_at, customer_count, product_title, booked_at, booking_source, location, total_cents, total_paid_cents, updated_at, customers(name), " +
+  RAW_KEYS.map((k) => `w_${k}:raw_payload->booking->${k}, o_${k}:raw_payload->${k}`).join(", ");
+export function slimRow(r) {
+  const booking = {};
+  let any = false;
+  for (const k of RAW_KEYS) { const v = r[`w_${k}`] ?? r[`o_${k}`]; if (v !== undefined && v !== null) { booking[k] = v; any = true; } delete r[`w_${k}`]; delete r[`o_${k}`]; }
+  r.raw_payload = any ? { booking } : {};
+  return r;
+}
 async function loadRows(crm, field, w) {
   const fromIso = new Date(`${w.start}T00:00:00-07:00`).toISOString(), toIso = new Date(`${addDays(w.end, 1)}T00:00:00-07:00`).toISOString();
-  const out = [];
-  for (let off = 0; off < 8000; off += 1000) {
-    const { data, error } = await crm.from("bookings").select(COLS).gte(field, fromIso).lt(field, toIso).order(field, { ascending: true }).range(off, off + 999);
-    if (error) throw new Error("could not read bookings");
-    out.push(...(data ?? []));
-    if ((data ?? []).length < 1000) break;
+  const out = [], size = 400;                       // small pages: each one stays well under the database's time limit
+  for (let off = 0; off < 8000; off += size) {
+    let res = null;
+    for (let tries = 0; tries < 3 && !(res && !res.error); tries++) {
+      res = await crm.from("bookings").select(COLS).gte(field, fromIso).lt(field, toIso).order(field, { ascending: true }).order("fareharbor_pk").range(off, off + size - 1);
+    }
+    if (res.error) throw new Error("could not read bookings");
+    out.push(...(res.data ?? []).map(slimRow));
+    if ((res.data ?? []).length < size) break;
   }
   return out;
 }
 const median = (a) => { const l = a.filter((x) => x != null).sort((x, y) => x - y); return l.length ? l[Math.floor(l.length / 2)] : null; };
 
+// FareHarbor's words: "Online direct" (the guest booked on the website) vs "Offline direct" (staff booked it: phone, walk-in).
+// A FareHarbor booking with a website reference = online; no reference, our own CSR/REA "affiliate", or paid in store = staff.
+export function sourceLike(src) {
+  if (!src) return { label: "Staff (phone / in person)" };
+  if (src.kind === "partner" && /colorado sled|rabbit ears/i.test(src.label ?? "")) return { ...src, kind: "staff", label: "Staff (phone / in person)" };
+  if (src.kind === "website") return { ...src, label: "Online (website)" };
+  if (src.kind === "direct") return { ...src, label: "Staff (phone / in person)" };
+  if (src.kind === "mpwr" && src.label === "Phone / walk-in") return { ...src, label: "Staff (phone / in person)" };
+  if (src.kind === "mpwr" && src.label === "Website") return { ...src, label: "Online (website)" };
+  return src;
+}
 // rows → the Sales + "where bookings come from" numbers. basis "made" groups days by booked_at, "ride" by start_at. Pure.
 export function summarizeSales(rows, tours, { basis = "made", tz = GUIDE_TZ } = {}) {
   const items = [], cancelled = { bookings: 0, total_cents: 0 };
@@ -61,8 +88,10 @@ export function summarizeSales(rows, tours, { basis = "made", tz = GUIDE_TZ } = 
     const it = newBookingItem(r, tours), f = bookingFacts(r);
     if (r.status === "cancelled") { cancelled.bookings++; cancelled.total_cents += it.total_cents; continue; }
     if (r.status !== "booked") continue;
-    if (it.source && /colorado sled|rabbit ears/i.test(it.source.label ?? "")) it.source = { ...it.source, label: "Booked by staff" };   // our own "affiliate"
-    items.push({ ...it, brand: brandOf(r), ref: f.ref, partner: f.partner, codes: f.codes, discount_cents: f.discount, lead: f.lead,
+    it.source = sourceLike(it.source);
+    const raw = r.raw_payload?.booking ?? r.raw_payload ?? {};
+    const fhRow = String(r.fareharbor_pk ?? "").startsWith("#");
+    items.push({ ...it, brand: brandOf(r), customer_id: r.customer_id ?? null, subtotal_cents: fhRow ? Number(raw.receipt_subtotal) || 0 : it.total_cents, tax_cents: fhRow ? Number(raw.receipt_taxes) || 0 : 0, ref: f.ref, partner: f.partner, codes: f.codes, discount_cents: f.discount, lead: f.lead,
       day: localDate(basis === "ride" ? r.start_at : r.booked_at, tz) });
   }
   const sum = (k) => items.reduce((n, x) => n + (x[k] || 0), 0);
@@ -90,8 +119,15 @@ export function summarizeSales(rows, tours, { basis = "made", tz = GUIDE_TZ } = 
     website_buttons: group((x) => x.ref).slice(0, 10),
     partners: group((x) => x.partner).slice(0, 10),
     discounts: { cents: sum("discount_cents"), bookings: items.filter((x) => x.codes?.length).length, by_code: [...disc.values()].sort((a, b) => b.bookings - a.bookings).slice(0, 10) },
-    items: items.sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))).slice(0, 150)
-      .map(({ codes, discount_cents, lead, ref, partner, ...x }) => ({ ...x, codes })),
+    daily_items: basis === "ride" ? (() => {
+      const m = new Map();
+      for (const x of items) { const k = `${x.day}|${x.label ?? x.item ?? "Other"}`; const g = m.get(k) ?? m.set(k, { day: x.day, item: x.label ?? x.item ?? "Other", bookings: 0, riders: 0, subtotal_cents: 0, tax_cents: 0, total_cents: 0 }).get(k);
+        g.bookings++; g.riders += x.pax || 0; g.subtotal_cents += x.subtotal_cents || 0; g.tax_cents += x.tax_cents || 0; g.total_cents += x.total_cents || 0; }
+      return [...m.values()].sort((a, b) => a.day.localeCompare(b.day) || b.total_cents - a.total_cents).slice(0, 400);
+    })() : null,
+    items: items.sort((a, b) => String(b.created_at ?? "").localeCompare(String(a.created_at ?? ""))).slice(0, 1500)
+      .map(({ discount_cents, lead, ref, partner, customer_id, ...x }) => x),
+    customer_ids: [...new Set(items.map((x) => x.customer_id).filter(Boolean))],
   };
 }
 const pct = (a, b) => (b ? Math.round(((a - b) / b) * 1000) / 10 : null);
@@ -110,6 +146,52 @@ export function toursWithoutGuide(daysMap) {
     if (open.length) out.push({ date, label: d.label, type: d.type, start_at: d.start_at, riders: open.reduce((n, b) => n + (b.pax || 0), 0) });
   }
   return out.sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)));
+}
+
+// Money that came in (and went back out) in the window, by the payment's own date — FareHarbor's "Gross transaction collected"
+// and "Transaction vs refund". FareHarbor bookings only (Polaris rentals carry no payment dates). Pure.
+export function summarizePayments(rows, w, { tz = GUIDE_TZ } = {}) {
+  const inW = (iso) => { if (!iso) return false; const d = localDate(new Date(iso), tz); return d >= w.start && d <= w.end; };
+  const out = { collected_cents: 0, refunds_cents: 0, payments: 0, refunds: 0, by_type: new Map() };
+  const seen = new Set();
+  for (const r of rows ?? []) {
+    const list = r.payments ?? r.payments_old ?? (r.raw_payload?.booking ?? r.raw_payload ?? {}).payments ?? [];   // webhook rows wrap the booking; older bulk-loaded rows don't
+    for (const p of Array.isArray(list) ? list : []) {
+      if (seen.has(p.pk)) continue; seen.add(p.pk);
+      if (p.status === "succeeded" && inW(p.created_at)) {
+        const amt = Number(p.initial_amount_paid ?? p.amount_paid) || 0;
+        out.collected_cents += amt; out.payments++;
+        let type = p.type === "card" ? "Card" : p.type === "in-store" ? "In store" : String(p.type ?? "Other");
+        if (p.type === "in-store" && p.in_store_payment_type) { try { type = (typeof p.in_store_payment_type === "string" ? JSON.parse(p.in_store_payment_type) : p.in_store_payment_type).name ?? type; } catch { /* keep */ } }
+        out.by_type.set(type, (out.by_type.get(type) ?? 0) + amt);
+      }
+      for (const f of p.refunds ?? []) if (!f.is_cancelled && inW(f.created_at)) { out.refunds_cents += Number(f.amount_refunded) || 0; out.refunds++; }
+    }
+  }
+  return { collected_cents: out.collected_cents, refunds_cents: out.refunds_cents, net_cents: out.collected_cents - out.refunds_cents, payments: out.payments, refunds: out.refunds,
+    by_type: [...out.by_type.entries()].map(([key, cents]) => ({ key, cents })).sort((a, b) => b.cents - a.cents) };
+}
+// Bookings that could have a payment in the window: made before it ended, riding no earlier than 30 days before it began.
+async function loadPaymentRows(crm, w) {
+  const out = [];
+  for (let off = 0; off < 8000; off += 1000) {
+    const { data, error } = await crm.from("bookings").select("fareharbor_pk, company, payments:raw_payload->booking->payments, payments_old:raw_payload->payments").like("fareharbor_pk", "#%")
+      .lt("booked_at", new Date(`${addDays(w.end, 1)}T00:00:00-07:00`).toISOString()).gte("start_at", new Date(`${addDays(w.start, -30)}T00:00:00-07:00`).toISOString())
+      .order("fareharbor_pk").range(off, off + 999);
+    if (error) throw new Error("could not read payments");
+    out.push(...(data ?? []));
+    if ((data ?? []).length < 1000) break;
+  }
+  return out;
+}
+// New vs returning: a customer is returning if they had a booking made before this period. One read per 200 customers.
+async function countReturning(crm, ids, before) {
+  const back = new Set();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data } = await crm.from("bookings").select("customer_id").in("customer_id", ids.slice(i, i + 200)).lt("booked_at", new Date(`${before}T00:00:00-07:00`).toISOString()).limit(5000);
+    for (const r of data ?? []) back.add(r.customer_id);
+  }
+  return back.size;
 }
 
 // CSR vs REA vs both, each with its own change from last year. Pure.
@@ -155,15 +237,21 @@ export async function handleNumbers(deps, { t, range = "7", from = null, to = nu
   brand = brand === "csr" || brand === "rea" ? brand : "all";
   const key = `${w.cur.start}|${w.cur.end}|${basis}|${brand}`;
   const hit = cache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < 10 * 60e3) return { status: 200, body: hit.body };
+  if (!fresh && hit && Date.now() - hit.at < (w.days > 60 ? 30 : 10) * 60e3) return { status: 200, body: hit.body };   // long ranges barely change in 30 min
 
   const field = basis === "ride" ? "start_at" : "booked_at";
   const { conn, missingTable } = await loadConnection(deps.crm);
   const toursP = deps.crm.from("recap_tours").select("*").eq("client_id", "csr_rea").then((r) => (r.data ?? []).filter((x) => x.active !== false));
   const errors = {};
-  const [curRows, prevRows, tours, nextRows, next7, mkt] = await Promise.all([
-    loadRows(deps.crm, field, w.cur).catch((e) => { errors.sales = e.message; return []; }),
-    loadRows(deps.crm, field, w.prev).catch(() => []),
+  // big reads retry once (a long range can hit the database's time limit)
+  const retry = (fn) => fn().catch(() => fn());
+  const rowsP = Promise.all([
+    retry(() => loadRows(deps.crm, field, w.cur)).catch((e) => { errors.sales = e.message; return []; }),
+    retry(() => loadRows(deps.crm, field, w.prev)).catch(() => []),
+  ]);
+  const payP = Promise.all([retry(() => loadPaymentRows(deps.crm, w.cur)).catch(() => null), retry(() => loadPaymentRows(deps.crm, w.prev)).catch(() => null)]);
+  const [[curRows, prevRows], tours, nextRows, next7, mkt] = await Promise.all([
+    rowsP,
     toursP,
     loadRows(deps.crm, "start_at", { start: today, end: addDays(today, 13) }).catch(() => []),
     loadDays(deps.crm, deps.db1, { from: today, to: addDays(today, 6) }).catch(() => null),
@@ -187,10 +275,16 @@ export async function handleNumbers(deps, { t, range = "7", from = null, to = nu
     next7: summarizeSales(mine(nextRows).filter((r) => r.start_at && localDate(r.start_at, GUIDE_TZ) <= in7), tours, { basis: "ride" }).totals,
     rest_of_season: { ...summarizeSales(restRows, tours, { basis: "ride" }).totals, until: seasonEnd },
   };
+  const [payCur, payPrev] = await payP;
+  const payments = payCur ? { ...summarizePayments(mine(payCur), w.cur), last_year: payPrev ? summarizePayments(mine(payPrev), w.prev) : null } : null;
   const sales = summarizeSales(mine(curRows), tours, { basis });
   const last = summarizeSales(mine(prevRows), tours, { basis });
   const owed = summarizeSales(mine(nextRows), tours, { basis: "ride" }).items.filter((x) => x.due_cents > 0).sort((a, b) => b.due_cents - a.due_cents);
   const upcomingUnassigned = (next7?.days ? toursWithoutGuide(next7.days) : []).filter((x) => brand === "all" || (brand === "rea") === (x.type === "rea"));
+  let customers = null;
+  if (basis === "made" && sales.customer_ids.length) {
+    try { const ret = await countReturning(deps.crm, sales.customer_ids, w.cur.start); customers = { total: sales.customer_ids.length, returning: ret, new: sales.customer_ids.length - ret }; } catch { customers = null; }
+  }
   let staffing = null;
   if (basis === "ride" && w.days <= 200) {
     try {
@@ -204,7 +298,8 @@ export async function handleNumbers(deps, { t, range = "7", from = null, to = nu
     window: w, basis, brand, today, brands: BRANDS, brand_split: split,
     google: { configured: googleConfigured(), connected: !!conn, email: conn?.google_email ?? null, ga_name: conn?.ga_name ?? null, gsc_site: conn?.gsc_site ?? null, missing_table: !!missingTable, redirect_uri: redirectUri() },
     act_on: actOn({ owed, unassigned: upcomingUnassigned, ga: brand === "rea" ? null : mkt.ga, gsc: brand === "rea" ? gscRea : mkt.gsc, email: mkt.email }),
-    sales: { ...sales, compare: compareTotals(sales.totals, prevRows.length ? last.totals : null), last_year_bookings: last.totals.bookings },
+    payments, customers,
+    sales: { ...sales, customer_ids: undefined, compare: compareTotals(sales.totals, prevRows.length ? last.totals : null), last_year_bookings: last.totals.bookings },
     upcoming, ga: brand === "rea" ? null : (mkt.ga ?? null), gsc: brand === "rea" ? null : (mkt.gsc ?? null), gsc_rea: brand === "csr" ? null : gscRea,
     sites: { csr: conn?.gsc_site ?? null, rea: reaSite }, email: mkt.email ?? null, staffing, errors, generated_at: new Date().toISOString(),
   };

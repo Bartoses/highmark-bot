@@ -1159,3 +1159,9 @@ per client, per the locked design decision in the Roadmap.
   CSR/REA tag (blue/orange). Google search shows both sites (coloradosledrentals.com + rabbitearsadventures.com from Search Console);
   Google Analytics only covers coloradosledrentals.com (no REA property on the account). Morning text: booked line splits CSR/REA, and
   managers' app link opens Numbers (`📊 Numbers + today's rides: …&tab=numbers`).
+- 2026-12-19 — Numbers, from Sean's FareHarbor reports (Overview / Customers / Daily Bookings): **Money in** = payments by the day they were
+  paid (+ refunds, net, card/cash) from `payments` in the FH payload — CSR last 7 days $25,203.36, the same as FareHarbor's "Gross transaction
+  collected"; **new vs returning customers** (a customer with a booking made before the period); sources renamed to FareHarbor's
+  online / offline split ("Online (website)" = a website reference, "Staff (phone / in person)" = none / our own affiliate / Polaris walk-in);
+  **This year** range; ride-date **day-by-item table** (subtotal / tax / total, like Daily Bookings); **CSV download** of the bookings.
+  Reads only the payload keys the numbers use (`slimRow`) in 400-row pages with retries; long ranges cached 30 min (a year takes ~25 s cold).

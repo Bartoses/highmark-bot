@@ -19190,8 +19190,8 @@ async function testNumbers() {
   const S1 = N.summarizeSales(rows, [], { basis: "made" });
   chk("numbers: sales count booked rows only (cancelled counted apart, rebooked halves left out), owed from FareHarbor payments",
     S1.totals.bookings === 3 && S1.totals.total_cents === 120000 && S1.totals.due_cents === 30000 && S1.cancelled.bookings === 1 && S1.cancelled.total_cents === 40000, JSON.stringify([S1.totals, S1.cancelled]));
-  chk("numbers: our own CSR/REA 'affiliate' shows as Booked by staff, not a partner; codes + website button kept",
-    S1.by_source.some(x => x.key === "Booked by staff") && !S1.partners.length && S1.discounts.by_code[0]?.key === "SENDIT10" && S1.website_buttons[0]?.key === "homepage", JSON.stringify([S1.by_source, S1.partners]));
+  chk("numbers: our own CSR/REA 'affiliate' shows as staff-booked, not a partner; codes + website button kept",
+    S1.by_source.some(x => x.key === "Staff (phone / in person)") && !S1.partners.length && S1.discounts.by_code[0]?.key === "SENDIT10" && S1.website_buttons[0]?.key === "homepage", JSON.stringify([S1.by_source, S1.partners]));
   chk("numbers: by-day uses the booked date, or the ride date with the switch", S1.by_day.map(d => d.key).join() === "2026-12-13,2026-12-14,2026-12-15"
     && N.summarizeSales(rows, [], { basis: "ride" }).by_day.map(d => d.key).join() === "2026-12-20,2026-12-21,2026-12-30");
   const cmp = N.compareTotals(S1.totals, { bookings: 2, riders: 4, total_cents: 100000, due_cents: 0, discount_cents: 0 });
@@ -19211,6 +19211,20 @@ async function testNumbers() {
   const bs = N.brandSplit(rows, [], [], { basis: "made" });
   chk("numbers: CSR vs REA split adds up to the grand total; Polaris rentals count as CSR", N.brandOf({ company: "rabbitearsadventures" }) === "rea" && N.brandOf({ company: null }) === "csr"
     && bs.rea.totals.total_cents === 30000 && bs.csr.totals.total_cents === 90000 && bs.csr.totals.total_cents + bs.rea.totals.total_cents === S1.totals.total_cents && bs.rea.compare.bookings.change_pct === null, JSON.stringify(bs));
+  const wyr = N.numbersWindow({ range: "year", today });
+  chk("numbers: this year = Jan 1 → yesterday vs the same dates last year", wyr.cur.start === "2026-01-01" && wyr.cur.end === "2026-12-18" && wyr.prev.start === "2025-01-01" && wyr.prev.end === "2025-12-18", JSON.stringify(wyr));
+  const pay = N.summarizePayments([{ raw_payload: { booking: { payments: [
+      { pk: 1, status: "succeeded", type: "card", created_at: "2026-12-14T10:00:00-0700", initial_amount_paid: 50000, amount_paid: 30000, refunds: [{ created_at: "2026-12-15T10:00:00-0700", amount_refunded: 20000, is_cancelled: false }] },
+      { pk: 2, status: "succeeded", type: "in-store", in_store_payment_type: "{\"pk\": 1, \"name\": \"Cash\"}", created_at: "2026-12-16T10:00:00-0700", initial_amount_paid: 10000 },
+      { pk: 3, status: "succeeded", type: "card", created_at: "2026-11-01T10:00:00-0700", initial_amount_paid: 99999 }] } } },
+    { payments_old: [{ pk: 1, status: "succeeded", type: "card", created_at: "2026-12-14T10:00:00-0700", initial_amount_paid: 50000 }] }], w7.cur);
+  chk("numbers: money in = payments by their own date (full charge, refunds separate), cash named, outside the window and repeats skipped",
+    pay.collected_cents === 60000 && pay.refunds_cents === 20000 && pay.net_cents === 40000 && pay.by_type.map(x => x.key).join() === "Card,Cash", JSON.stringify(pay));
+  chk("numbers: sources in FareHarbor's words (online = website, staff = phone / in person), Polaris walk-ins merge in",
+    N.sourceLike({ kind: "website", label: "Website" }).label === "Online (website)" && N.sourceLike({ kind: "direct", label: "Direct" }).label === "Staff (phone / in person)"
+    && N.sourceLike({ kind: "mpwr", label: "Phone / walk-in" }).label === "Staff (phone / in person)" && N.sourceLike({ kind: "partner", label: "Moving Mountains" }).label === "Moving Mountains");
+  const slim = N.slimRow({ w_receipt_total: 100, o_receipt_total: null, w_pk: null, o_pk: 7, other: 1 });
+  chk("numbers: slim rows rebuild the booking from either payload shape", slim.raw_payload.booking.receipt_total === 100 && slim.raw_payload.booking.pk === 7 && slim.other === 1 && !("w_pk" in slim));
   const no = await N.handleNumbers({ requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });
   chk("numbers: guides and shop staff get 403", no.status === 403);
 }
