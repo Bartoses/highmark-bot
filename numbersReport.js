@@ -5,9 +5,13 @@
 // and Season → Report (their numbers overlapped).
 import { newBookingItem, loadDays, seasonReport, requireManager, GUIDE_TZ } from "./guideApp.js";
 import { localDate, addDays } from "./rideRecap.js";
-import { bookingFacts, loadConnection, buildInsights, googleConfigured, redirectUri } from "./googleInsights.js";
+import { bookingFacts, loadConnection, buildInsights, googleConfigured, redirectUri, accessToken, listSites, fetchGsc } from "./googleInsights.js";
 
 export const RANGES = ["yesterday", "7", "28", "season", "custom"];
+// Two brands, one FareHarbor account each: Rabbit Ears Adventures (company "rabbitearsadventures") and Colorado Sled Rentals
+// (everything else, incl. Polaris/MPWR rentals). Sean, 2026-12-19: "make it noticeable what REA does vs CSR + a grand total".
+export const BRANDS = { csr: "Colorado Sled Rentals", rea: "Rabbit Ears Adventures" };
+export const brandOf = (row) => (/rabbitears/i.test(String(row?.company ?? "")) ? "rea" : "csr");
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 const shiftYear = (d, n = -1) => { const x = new Date(`${d}T12:00:00Z`); x.setUTCFullYear(x.getUTCFullYear() + n); return x.toISOString().slice(0, 10); };
 const daysBetween = (a, b) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5) + 1;
@@ -58,7 +62,7 @@ export function summarizeSales(rows, tours, { basis = "made", tz = GUIDE_TZ } = 
     if (r.status === "cancelled") { cancelled.bookings++; cancelled.total_cents += it.total_cents; continue; }
     if (r.status !== "booked") continue;
     if (it.source && /colorado sled|rabbit ears/i.test(it.source.label ?? "")) it.source = { ...it.source, label: "Booked by staff" };   // our own "affiliate"
-    items.push({ ...it, ref: f.ref, partner: f.partner, codes: f.codes, discount_cents: f.discount, lead: f.lead,
+    items.push({ ...it, brand: brandOf(r), ref: f.ref, partner: f.partner, codes: f.codes, discount_cents: f.discount, lead: f.lead,
       day: localDate(basis === "ride" ? r.start_at : r.booked_at, tz) });
   }
   const sum = (k) => items.reduce((n, x) => n + (x[k] || 0), 0);
@@ -103,9 +107,20 @@ export function toursWithoutGuide(daysMap) {
   for (const [date, deps] of daysMap ?? []) for (const d of deps) {
     if (d.type === "rental" || d.type === "skip") continue;
     const open = d.bookings.filter((b) => !(d.assignees ?? []).some((x) => !x.booking_pks?.length || x.booking_pks.includes(b.pk)));
-    if (open.length) out.push({ date, label: d.label, start_at: d.start_at, riders: open.reduce((n, b) => n + (b.pax || 0), 0) });
+    if (open.length) out.push({ date, label: d.label, type: d.type, start_at: d.start_at, riders: open.reduce((n, b) => n + (b.pax || 0), 0) });
   }
   return out.sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)));
+}
+
+// CSR vs REA vs both, each with its own change from last year. Pure.
+export function brandSplit(curRows, prevRows, tours, { basis = "made" } = {}) {
+  const out = {};
+  for (const b of ["csr", "rea"]) {
+    const c = summarizeSales((curRows ?? []).filter((r) => brandOf(r) === b), tours, { basis }).totals;
+    const p = (prevRows ?? []).filter((r) => brandOf(r) === b);
+    out[b] = { name: BRANDS[b], totals: c, compare: compareTotals(c, p.length ? summarizeSales(p, tours, { basis }).totals : null) };
+  }
+  return out;
 }
 
 // ── what to act on (pure) ────────────────────────────────────────────────────
@@ -131,13 +146,14 @@ export function actOn({ owed = [], unassigned = [], ga = null, gsc = null, email
 
 // ── GET /guide/api/numbers ───────────────────────────────────────────────────
 const cache = new Map();
-export async function handleNumbers(deps, { t, range = "7", from = null, to = null, basis = "made", fresh = false }) {
+export async function handleNumbers(deps, { t, range = "7", from = null, to = null, basis = "made", brand = "all", fresh = false }) {
   const a = await (deps.requireManager ?? requireManager)(deps, t); if (a.error) return a.error;
   const now = deps.now ?? new Date();
   const today = localDate(now, GUIDE_TZ);
   const w = numbersWindow({ range, from, to, today });
   basis = basis === "ride" ? "ride" : "made";
-  const key = `${w.cur.start}|${w.cur.end}|${basis}`;
+  brand = brand === "csr" || brand === "rea" ? brand : "all";
+  const key = `${w.cur.start}|${w.cur.end}|${basis}|${brand}`;
   const hit = cache.get(key);
   if (!fresh && hit && Date.now() - hit.at < 10 * 60e3) return { status: 200, body: hit.body };
 
@@ -153,29 +169,44 @@ export async function handleNumbers(deps, { t, range = "7", from = null, to = nu
     loadDays(deps.crm, deps.db1, { from: today, to: addDays(today, 6) }).catch(() => null),
     buildInsights({ crm: deps.crm, conn, w: { cur: w.cur, prev: w.prev, days: w.days }, fresh, fetchImpl: deps.fetchImpl ?? globalThis.fetch }).catch((e) => ({ errors: { insights: e.message } })),
   ]);
+  const mine = (rows) => (brand === "all" ? rows : rows.filter((r) => brandOf(r) === brand));
+  const split = brandSplit(curRows, prevRows, tours, { basis });
+  // Google search for Rabbit Ears' own site (Search Console has it; there's no REA Google Analytics on this account)
+  let gscRea = null, reaSite = null;
+  if (conn && googleConfigured() && !mkt.errors?.reconnect) {
+    try {
+      const fx = deps.fetchImpl ?? globalThis.fetch, token = await accessToken(conn, fx);
+      reaSite = (await listSites(token, fx)).find((x) => /rabbitears/i.test(x)) ?? null;
+      if (reaSite) gscRea = await fetchGsc(token, reaSite, { cur: w.cur, prev: w.prev, days: w.days }, fx);
+    } catch { gscRea = null; }
+  }
   const seasonEnd = (() => { const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)); return `${m >= 7 ? y + 1 : y}-04-30`; })();
-  const restRows = await loadRows(deps.crm, "start_at", { start: today, end: seasonEnd < today ? today : seasonEnd }).catch(() => []);
+  const restRows = mine(await loadRows(deps.crm, "start_at", { start: today, end: seasonEnd < today ? today : seasonEnd }).catch(() => []));
   const in7 = addDays(today, 6);
   const upcoming = {
-    next7: summarizeSales(nextRows.filter((r) => r.start_at && localDate(r.start_at, GUIDE_TZ) <= in7), tours, { basis: "ride" }).totals,
+    next7: summarizeSales(mine(nextRows).filter((r) => r.start_at && localDate(r.start_at, GUIDE_TZ) <= in7), tours, { basis: "ride" }).totals,
     rest_of_season: { ...summarizeSales(restRows, tours, { basis: "ride" }).totals, until: seasonEnd },
   };
-  const sales = summarizeSales(curRows, tours, { basis });
-  const last = summarizeSales(prevRows, tours, { basis });
-  const owed = summarizeSales(nextRows, tours, { basis: "ride" }).items.filter((x) => x.due_cents > 0).sort((a, b) => b.due_cents - a.due_cents);
-  const upcomingUnassigned = next7?.days ? toursWithoutGuide(next7.days) : [];
+  const sales = summarizeSales(mine(curRows), tours, { basis });
+  const last = summarizeSales(mine(prevRows), tours, { basis });
+  const owed = summarizeSales(mine(nextRows), tours, { basis: "ride" }).items.filter((x) => x.due_cents > 0).sort((a, b) => b.due_cents - a.due_cents);
+  const upcomingUnassigned = (next7?.days ? toursWithoutGuide(next7.days) : []).filter((x) => brand === "all" || (brand === "rea") === (x.type === "rea"));
   let staffing = null;
   if (basis === "ride" && w.days <= 200) {
-    try { const d = await loadDays(deps.crm, deps.db1, { from: w.cur.start, to: w.cur.end }); const rep = seasonReport(d.days, today); staffing = { staff: rep.staff, unassigned: rep.unassigned, by_month: rep.by_month }; }
+    try {
+      const d = await loadDays(deps.crm, deps.db1, { from: w.cur.start, to: w.cur.end });
+      if (brand !== "all") for (const [k, list] of d.days) d.days.set(k, list.filter((x) => (brand === "rea") === (x.type === "rea")));
+      const rep = seasonReport(d.days, today); staffing = { staff: rep.staff, unassigned: rep.unassigned, by_month: rep.by_month }; }
     catch { staffing = null; }
   }
   Object.assign(errors, mkt.errors ?? {});
   const body = {
-    window: w, basis, today,
+    window: w, basis, brand, today, brands: BRANDS, brand_split: split,
     google: { configured: googleConfigured(), connected: !!conn, email: conn?.google_email ?? null, ga_name: conn?.ga_name ?? null, gsc_site: conn?.gsc_site ?? null, missing_table: !!missingTable, redirect_uri: redirectUri() },
-    act_on: actOn({ owed, unassigned: upcomingUnassigned, ga: mkt.ga, gsc: mkt.gsc, email: mkt.email }),
+    act_on: actOn({ owed, unassigned: upcomingUnassigned, ga: brand === "rea" ? null : mkt.ga, gsc: brand === "rea" ? gscRea : mkt.gsc, email: mkt.email }),
     sales: { ...sales, compare: compareTotals(sales.totals, prevRows.length ? last.totals : null), last_year_bookings: last.totals.bookings },
-    upcoming, ga: mkt.ga ?? null, gsc: mkt.gsc ?? null, email: mkt.email ?? null, staffing, errors, generated_at: new Date().toISOString(),
+    upcoming, ga: brand === "rea" ? null : (mkt.ga ?? null), gsc: brand === "rea" ? null : (mkt.gsc ?? null), gsc_rea: brand === "csr" ? null : gscRea,
+    sites: { csr: conn?.gsc_site ?? null, rea: reaSite }, email: mkt.email ?? null, staffing, errors, generated_at: new Date().toISOString(),
   };
   if (!Object.keys(errors).length) cache.set(key, { at: Date.now(), body });
   return { status: 200, body };

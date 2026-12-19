@@ -147,7 +147,9 @@ export function guideLinkUrl(baseUrl, { phone, now = new Date(), secret = linkSe
 export function guideBriefingLine({ baseUrl, phone, role, timeOfDay = "morning", now = new Date(), enabled = process.env.GUIDE_APP_LINKS === "true" }) {
   if (!enabled || timeOfDay !== "morning" || !accessFor(role)) return null;
   const url = guideLinkUrl(baseUrl, { phone, now });
-  return url ? `📸 Log today's rides + photos: ${url}` : null;
+  if (!url) return null;
+  // managers land on Numbers (Today is one tap away); everyone else on today's rides
+  return accessFor(role) === "manager" ? `📊 Numbers + today's rides: ${url}&tab=numbers` : `📸 Log today's rides + photos: ${url}`;
 }
 
 // ── FareHarbor guide field (if they start using it): a custom field named guide/staff, else the headline ──

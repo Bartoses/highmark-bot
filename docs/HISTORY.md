@@ -1154,3 +1154,8 @@ per client, per the locked design decision in the Roadmap.
   Google search, recap photos) · Sales · Where bookings come from (source, website buttons, partners, discount codes) · On the books (next
   7 days, rest of season, owed) · Website & Google (GA4 + Search Console for the same window) · Emails · Guides (ride date) · Every booking.
   Our own CSR/REA FareHarbor "affiliate" shows as "Booked by staff". The Season tab is the day-by-day calendar with a link to Season numbers.
+- 2026-12-19 — Numbers: **company switch** Both · CSR · Rabbit Ears (FareHarbor `company` = rabbitearsadventures → REA; everything else incl.
+  Polaris rentals = CSR). "Both" adds a By company card (each company + its change vs last year + the grand total); every booking carries a
+  CSR/REA tag (blue/orange). Google search shows both sites (coloradosledrentals.com + rabbitearsadventures.com from Search Console);
+  Google Analytics only covers coloradosledrentals.com (no REA property on the account). Morning text: booked line splits CSR/REA, and
+  managers' app link opens Numbers (`📊 Numbers + today's rides: …&tab=numbers`).

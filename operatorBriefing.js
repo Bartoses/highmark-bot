@@ -2193,7 +2193,9 @@ export function buildMorningSummary(client, ctx = {}, opts = {}) {
   const R = ctx.insightsReport, B = R?.bookings, biz = [];
   if (B?.totals) {
     const t = B.totals, yday = listOf(B.daily).find((d) => d.date === R.window?.cur?.end);
-    biz.push(`Booked last 7 days: ${t.bookings.cur} · ${k$c(t.revenue_cents.cur)}${pctTxt(t.revenue_cents.change_pct)}${yday ? ` · yesterday ${yday.bookings} · ${k$c(yday.revenue_cents)}` : ""}`);
+    const br = listOf(B.by_brand), csr = br.find((x) => x.key === "CSR"), rea = br.find((x) => x.key === "REA");
+    const split = csr && rea ? ` (CSR ${k$c(csr.revenue_cents)} · REA ${k$c(rea.revenue_cents)})` : "";
+    biz.push(`Booked last 7 days: ${t.bookings.cur} · ${k$c(t.revenue_cents.cur)}${pctTxt(t.revenue_cents.change_pct)}${split}${yday ? ` · yesterday ${yday.bookings} · ${k$c(yday.revenue_cents)}` : ""}`);
   }
   const up = ctx.upcomingRevenue, upRows = listOf(ctx.upcomingManifest);
   if (up?.bookings || upRows.length) {

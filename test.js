@@ -19207,6 +19207,10 @@ async function testNumbers() {
   const at = acts.map(a => a.text).join(" | ");
   chk("numbers: Act on = money owed, tours without a guide, weak page, page-2 search (not our own name), recap photos; max 5",
     acts.length === 5 && /Collect \$2,319 from 1 booking/.test(at) && /1 tour in the next 7 days has no guide/.test(at) && /\/k gets 90 visits/.test(at) && /"steamboat snowmobile"/.test(at) && /6 ride recap emails/.test(at), at);
+  rows[1].company = "rabbitearsadventures";
+  const bs = N.brandSplit(rows, [], [], { basis: "made" });
+  chk("numbers: CSR vs REA split adds up to the grand total; Polaris rentals count as CSR", N.brandOf({ company: "rabbitearsadventures" }) === "rea" && N.brandOf({ company: null }) === "csr"
+    && bs.rea.totals.total_cents === 30000 && bs.csr.totals.total_cents === 90000 && bs.csr.totals.total_cents + bs.rea.totals.total_cents === S1.totals.total_cents && bs.rea.compare.bookings.change_pct === null, JSON.stringify(bs));
   const no = await N.handleNumbers({ requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });
   chk("numbers: guides and shop staff get 403", no.status === 403);
 }
@@ -19514,6 +19518,7 @@ async function testGuideApp() {
     chk("briefing: morning text gets the ride-log link for ride-log roles only, and only when GUIDE_APP_LINKS is on",
       /^📸 Log today's rides \+ photos: https:\/\/app\.test\/guide\?t=/.test(line() ?? "") && line({ timeOfDay: "evening" }) === null
       && line({ role: "mechanic" }) === null && line({ enabled: false }) === null);
+    chk("briefing: managers' link opens the Numbers tab", /^📊 Numbers \+ today's rides: https:\/\/app\.test\/guide\?t=.*&tab=numbers$/.test(line({ role: "owner" }) ?? ""), line({ role: "owner" }));
     // ── FareHarbor guide field (either place) + staff match ──
     const fhRow = (av) => ({ raw_payload: { booking: { availability: av } } });
     chk("FareHarbor guide: read from a custom field named guide/staff, else the headline",
