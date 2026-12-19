@@ -61,7 +61,7 @@ per-feature notes) is in `docs/HISTORY.md` — search it before changing a featu
   the one-message summary (`buildMorningSummary`); Sean wants it short, each number once, actions only in TO DO.
 - `MPWR_TOKEN` is a ~24 h token refreshed daily by `.github/workflows/mpwr-token-refresh.yml`; if it goes stale only the MPWR sync
   degrades.
-- **Google Insights** (Guide app tab) needs Sean's Google Cloud OAuth client (`GOOGLE_OAUTH_CLIENT_ID` / `_SECRET` on Railway web) —
-  not set up yet; steps are shown in the tab.
+- **Numbers tab** (Guide app, managers) is the one place for sales/marketing numbers, compared with the same time last year. Google
+  (GA4 + Search Console) is connected as sean@coloradosledrentals.com via an OAuth client in the `highmark-polaris-ingest` Cloud project.
 - Railway services run in US East next to both databases. The system clock is UTC; Sean's dates are Mountain time.
 - This repo is public — keep personal details and anything sensitive out of committed files.

@@ -366,20 +366,24 @@ export async function insightsForBriefing(crm, opts = {}) {
 
 // ── the report (cached 30 min per window) ────────────────────────────────────
 const cache = new Map();
-export async function buildInsights({ crm, conn, days = 7, now = new Date(), fetchImpl = globalThis.fetch, fresh = false }) {
-  const w = windows(days, now);
-  const key = `${conn?.client_id ?? "-"}|${conn?.ga_property ?? ""}|${conn?.gsc_site ?? ""}|${days}|${w.cur.end}`;
+// w (optional): { cur:{start,end}, prev:{start,end}, days } — any window + comparison (the Numbers tab passes same-time-last-year).
+export async function buildInsights({ crm, conn, days = 7, w = null, now = new Date(), fetchImpl = globalThis.fetch, fresh = false }) {
+  const custom = !!w;
+  w = w ?? windows(days, now);
+  days = w.days ?? days;
+  const key = `${conn?.client_id ?? "-"}|${conn?.ga_property ?? ""}|${conn?.gsc_site ?? ""}|${w.cur.start}|${w.cur.end}|${w.prev.start}`;
   const hit = cache.get(key);
   if (!fresh && hit && Date.now() - hit.at < 30 * 60e3) return hit.data;
   const errors = {};
   const fromIso = new Date(`${w.prev.start}T00:00:00-07:00`).toISOString();
   const [bk, em] = await Promise.all([
-    crm.from("bookings").select("fareharbor_pk, status, booked_at, start_at, customer_count, total_cents, booking_source, raw_payload").gte("booked_at", fromIso).limit(5000),
+    custom ? Promise.resolve({ data: null, skipped: true })     // the Numbers tab does its own sales numbers
+      : crm.from("bookings").select("fareharbor_pk, status, booked_at, start_at, customer_count, total_cents, booking_source, raw_payload").gte("booked_at", fromIso).limit(5000),
     crm.from("email_sends").select("category, status, sent_at, opened_at, clicked_at, bounced_at, subject, campaign_id").gte("sent_at", new Date(`${w.cur.start}T00:00:00-07:00`).toISOString()).limit(20000),
   ]);
   if (bk.error) errors.bookings = "could not read bookings";
   if (em.error) errors.email = "could not read email results";
-  const bookings = bk.error ? null : summarizeBookings(bk.data, w);
+  const bookings = bk.error || bk.skipped ? null : summarizeBookings(bk.data, w);
   const email = em.error ? null : summarizeEmail(em.data, w);
   let ga = null, gsc = null;
   if (conn && googleConfigured()) {

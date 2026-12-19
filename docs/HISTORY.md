@@ -1147,3 +1147,10 @@ per client, per the locked design decision in the Roadmap.
   BUSINESS (booked last 7 days vs prior + yesterday, next 7 days + busiest day + main location, discounts / top web button / lead time,
   website visits once Google is connected, recap clicks) · snow · 4-item reply menu. Replaces the cards + BOOKED + INSIGHTS sections
   for those phones (other roles keep the cards). Parts are now sent 4 s apart (1.1 s let them arrive out of order).
+- 2026-12-19 — Guide app **Numbers** tab (`numbersReport.js`, GET /guide/api/numbers, managers only) replaces the New tab, the Insights tab and
+  Season → Report, which overlapped (Sean: "one source"). One date picker (Yesterday · 7 days · 28 days · Season so far · Custom), always
+  compared with the same time last year (rolling ranges 364 days back = same weekdays; season/custom = same dates), counted by day booked
+  or (switch) ride date. Sections: Act on (money owed in the next 14 days, tours with no guide in the next 7, weak landing page, page-2
+  Google search, recap photos) · Sales · Where bookings come from (source, website buttons, partners, discount codes) · On the books (next
+  7 days, rest of season, owed) · Website & Google (GA4 + Search Console for the same window) · Emails · Guides (ride date) · Every booking.
+  Our own CSR/REA FareHarbor "affiliate" shows as "Booked by staff". The Season tab is the day-by-day calendar with a link to Season numbers.

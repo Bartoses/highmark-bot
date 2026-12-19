@@ -478,7 +478,7 @@ async function loadBookingRows(crm, fromIso, toIso, { max = 6000 } = {}) {
 const dayStartIso = (date, tz = GUIDE_TZ) => { const x = new Date(`${date}T00:00:00Z`); x.setUTCHours(x.getUTCHours() - 12); return x.toISOString(); };
 
 // Group many days of booking rows into { date: departures[] } with assignees resolved (one assignments read).
-async function loadDays(crm, db1, { from, to, clientId = "csr_rea", tz = GUIDE_TZ, staff = null }) {
+export async function loadDays(crm, db1, { from, to, clientId = "csr_rea", tz = GUIDE_TZ, staff = null }) {
   const end = new Date(`${addDays(to, 1)}T00:00:00Z`); end.setUTCHours(end.getUTCHours() + 12);
   const [rows, tours, st] = await Promise.all([
     loadBookingRows(crm, dayStartIso(from, tz), end.toISOString()),
