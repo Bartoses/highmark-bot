@@ -14609,6 +14609,7 @@ async function testLocationFleetBriefing() {
   chk("wo: normalize empty = null", normalizeLocations([]) === null);
   chk("wo: normalize all = null", normalizeLocations(["all"]) === null);
   chk("wo: normalize null = null", normalizeLocations(null) === null);
+  chk("wo: all 4 posts ticked = whole company (null), so owners keep revenue + BOOKED", normalizeLocations(["steamboat", "north_routt", "Kremmling", "rabbit_ears"]) === null && JSON.stringify(normalizeLocations(["steamboat", "kremmling"])) === '["steamboat","kremmling"]');
   chk("wo: normalize cleans case", JSON.stringify(normalizeLocations(["Kremmling"])) === JSON.stringify(["kremmling"]));
 
   // ── locationsToFleets — dedupes the Steamboat fleet ───────────────────────

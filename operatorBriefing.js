@@ -1231,6 +1231,8 @@ export function normalizeLocations(locations) {
   if (!Array.isArray(locations)) return null;
   const cleaned = locations.map((l) => String(l ?? "").toLowerCase().trim()).filter(Boolean);
   if (!cleaned.length || cleaned.includes("all")) return null;
+  // every post ticked = the whole company (owner view), not a scoped post — otherwise revenue + BOOKED were hidden (Sean, 2026-12-19)
+  if (["steamboat", "north_routt", "kremmling", "rabbit_ears"].every((l) => cleaned.includes(l))) return null;
   return cleaned;
 }
 
@@ -2472,8 +2474,7 @@ export async function generateDailyBriefing(client, supabase, twilioClient, crmS
   // connected) — company-wide, so unscoped recipients only, and only for roles that run the business; morning text only.
   let insightsText = null;
   const INSIGHT_ROLES = ["owner", "general_manager", "operations_manager", "marketing", "reservations"];
-  const allPosts = !scoped || ["steamboat", "north_routt", "kremmling", "rabbit_ears"].every((l) => scoped.includes(l));   // all 4 posts = whole company
-  if (allPosts && (options.timeOfDay ?? "morning") === "morning" && INSIGHT_ROLES.includes(normalizeRole(options.role))) {
+  if (!scoped && (options.timeOfDay ?? "morning") === "morning" && INSIGHT_ROLES.includes(normalizeRole(options.role))) {
     insightsText = await insightsForBriefing(crmSupabase);
   }
 
