@@ -11,7 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { guideBriefingLine } from "./guideApp.js";
-import { insightsForBriefing } from "./googleInsights.js";
+import { insightsReportForBriefing } from "./googleInsights.js";
 import { getAllClients } from "./clients.js";
 import {
   detectOperatorIntent,
@@ -1864,7 +1864,7 @@ export function splitForSms(text, maxChars = 480) {
 // between sends keeps them in order on virtually all carriers (vs. a single
 // 8–10 segment concatenated SMS that can be reassembled out of order). TEST_MODE
 // is handled by callers (no real send). Returns the chunk count.
-async function sendChunkedSms(twilioClient, from, to, text, { delayMs = 1100 } = {}) {
+async function sendChunkedSms(twilioClient, from, to, text, { delayMs = 4000 } = {}) {   // 4 s apart: at 1.1 s the parts arrived out of order (2026-12-19)
   const chunks = splitForSms(text);
   for (let i = 0; i < chunks.length; i++) {
     await twilioClient.messages.create({ from, to, body: chunks[i] });
@@ -2141,6 +2141,94 @@ export function buildReplyMenu(role) {
   return "Reply: " + lines.join("\n");
 }
 
+// ── Morning summary (Sean, 2026-12-19: "very repetitive… make it one summary, clear and actionable") ──
+// One short text for the people who run the business (owner, GM, ops, reservations, marketing — company-wide phones):
+// today · what to do · how the business is going (each number once) · snow · reply menu. Pure + exported.
+// revenue/pacing/underbooked are facts (in BUSINESS), not tasks. waivers: daily_manifest.waiver_signed is false for every row (waivers
+// live in Smartwaiver, no live feed yet), so a waiver task would always be wrong.
+const SUMMARY_TODO_SKIP = new Set(["revenue", "pacing", "underbooked", "waivers"]);
+const SUMMARY_MENU = { owner: [1, 2, 5, 8], general_manager: [1, 2, 5, 8], operations_manager: [1, 3, 5, 8], reservations: [1, 2, 6, 8], marketing: [1, 2, 6, 8] };
+const k$c = (cents) => { const d = (Number(cents) || 0) / 100; return d >= 10000 ? `$${(d / 1000).toFixed(1).replace(/\.0$/, "")}k` : `$${Math.round(d).toLocaleString("en-US")}`; };
+const pctTxt = (p) => (p == null ? "" : p > 0 ? ` (▲${Math.round(p)}%)` : p < 0 ? ` (▼${Math.abs(Math.round(p))}%)` : "");
+const listOf = (x) => (Array.isArray(x) ? x : []);
+export function buildMorningSummary(client, ctx = {}, opts = {}) {
+  const role = normalizeRole(opts.role);
+  const name = (opts.displayName || "").trim() || (opts.label || "").trim() || "team";
+  const today = ctx.today ?? todayMT();
+  const dateStr = new Date(`${today}T18:00:00Z`).toLocaleDateString("en-US", { timeZone: "America/Denver", weekday: "short", month: "short", day: "numeric" });
+  const out = [`🏔 Good morning, ${name} — ${dateStr}`];
+
+  // TODAY — load + where/when, one line each
+  const rows = listOf(ctx.manifest);
+  if (rows.length) {
+    const pax = rows.reduce((n, r) => n + (Number(r.pax ?? r.customer_count) || 0), 0);
+    const cents = rows.reduce((n, r) => n + (Number(r.receipt_total_cents ?? r.total_cents) || 0), 0);
+    const byLoc = new Map();
+    for (const r of rows) { const k = capLocation(r.location); byLoc.set(k, (byLoc.get(k) ?? 0) + 1); }
+    const locs = [...byLoc.entries()].sort((a, b) => b[1] - a[1]).map(([k, n]) => `${k} ${n}`).join(" · ");
+    const first = rows.map((r) => r.start_at).filter(Boolean).sort()[0];
+    const late = (buildTodayLoadSnapshot(rows).late_returns ?? []).length;
+    out.push("", `TODAY · ${rows.length} booking${rows.length !== 1 ? "s" : ""} · ${pax} rider${pax !== 1 ? "s" : ""} · ${usdFromCents(cents)}`,
+      `${locs}${first ? ` · first at ${formatMTTimeFromNaive(first)}` : ""}${late ? ` · ${late} back after 5pm` : ""}`);
+    if (role === "operations_manager" && rows.length <= 8) {          // ops runs the day: who's coming, when, where
+      for (const r of [...rows].sort((a, b) => String(a.start_at).localeCompare(String(b.start_at)))) {
+        out.push(`  ${formatMTTimeFromNaive(r.start_at)} ${(r.customer_name ?? "?").split(" ").slice(0, 2).join(" ")} · ${compactActivity(r.activity)} · ${capLocation(r.location)} · ${r.pax ?? r.customer_count ?? "?"}p`);
+      }
+    }
+  } else {
+    out.push("", "TODAY · nothing on the books");
+  }
+
+  // TO DO — only things someone has to act on (max 4)
+  const todo = scorePriorities(ctx, { role }).filter((p) => !SUMMARY_TODO_SKIP.has(p.category)).slice(0, 4);
+  out.push("");
+  if (todo.length) {
+    out.push("✅ TO DO");
+    todo.forEach((p, i) => out.push(`${i + 1}. ${p.headline}${p.action ? ` — ${p.action}` : ""}`));
+  } else {
+    out.push("✅ Nothing needs you today");
+  }
+
+  // BUSINESS — each number once
+  const R = ctx.insightsReport, B = R?.bookings, biz = [];
+  if (B?.totals) {
+    const t = B.totals, yday = listOf(B.daily).find((d) => d.date === R.window?.cur?.end);
+    biz.push(`Booked last 7 days: ${t.bookings.cur} · ${k$c(t.revenue_cents.cur)}${pctTxt(t.revenue_cents.change_pct)}${yday ? ` · yesterday ${yday.bookings} · ${k$c(yday.revenue_cents)}` : ""}`);
+  }
+  const up = ctx.upcomingRevenue, upRows = listOf(ctx.upcomingManifest);
+  if (up?.bookings || upRows.length) {
+    const pax = upRows.reduce((n, r) => n + (Number(r.pax ?? r.customer_count) || 0), 0);
+    const byDay = new Map();
+    for (const r of upRows) { const d = String(r.start_at ?? "").slice(0, 10); if (d) byDay.set(d, (byDay.get(d) ?? 0) + 1); }
+    const top = [...byDay.entries()].sort((a, b) => b[1] - a[1])[0];
+    const byLoc = new Map();
+    for (const r of upRows) { const k = capLocation(r.location); byLoc.set(k, (byLoc.get(k) ?? 0) + (Number(r.receipt_total_cents ?? r.total_cents) || 0)); }
+    const lead = [...byLoc.entries()].sort((a, b) => b[1] - a[1])[0];
+    const topDay = top && top[1] >= 2 ? new Date(`${top[0]}T18:00:00Z`).toLocaleDateString("en-US", { timeZone: "America/Denver", weekday: "short", month: "short", day: "numeric" }) : null;
+    biz.push(`Next 7 days: ${up?.bookings ?? upRows.length} bookings${pax ? ` · ${pax} riders` : ""}${up?.revenue_cents ? ` · ${k$c(up.revenue_cents)}` : ""}` +
+      `${topDay ? ` · busiest ${topDay} (${top[1]})` : ""}${lead && byLoc.size > 1 ? ` · most at ${lead[0]}` : ""}`);
+  }
+  if (B) {
+    const code = listOf(B.codes).find((c) => !/^unused|^discount\b/i.test(c.key)), btn = listOf(B.website_buttons)[0];
+    const bits = [B.totals?.discount_cents ? `Discounts ${k$c(B.totals.discount_cents)}${code ? ` (${code.key} ×${code.bookings})` : ""}` : null,
+      btn ? `top web button "${btn.key}"` : null, B.totals?.lead_days_median != null ? `booked ~${B.totals.lead_days_median} days ahead` : null].filter(Boolean);
+    if (bits.length) biz.push(bits.join(" · "));
+  }
+  const A = R?.ga;
+  if (A?.totals?.sessions?.cur) biz.push(`Website: ${A.totals.sessions.cur.toLocaleString("en-US")} visits${pctTxt(A.totals.sessions.change_pct)}`);
+  const rc = listOf(R?.email?.kinds).find((k) => k.kind === "Ride recaps");
+  if (rc?.sent) biz.push(`Recap emails: ${rc.sent} sent, ${rc.clicked} clicked${rc.clicked ? "" : " — add a group photo in the Guide app"}`);
+  if (biz.length) out.push("", "📈 BUSINESS", ...biz.map((b) => `• ${b}`));
+
+  // SNOW / WEATHER — the existing one-liner
+  const cond = buildConditionsLine(ctx.weather);
+  if (cond && cond !== "No weather data available." && cond !== "Conditions unavailable.") out.push("", cond.includes("❄️") ? cond : `🌤 ${cond}`);
+
+  const nums = SUMMARY_MENU[role] ?? SUMMARY_MENU.owner;
+  out.push("", "Reply " + REPLY_MENU_ITEMS.filter((i) => nums.includes(i.n)).map((i) => `${i.n} ${i.label}`).join(" · "));
+  return out.join("\n");
+}
+
 // Build the full action-card briefing string. Pure. `ctx` carries the (already
 // location-filtered) signal arrays; opts carries the per-phone config.
 export function buildActionCardBriefing(client, ctx = {}, opts = {}) {
@@ -2218,18 +2306,13 @@ export function buildActionCardBriefing(client, ctx = {}, opts = {}) {
     lines.push("");
     lines.push(ctx.bookedRecently);
   }
-  if (ctx.insights) {
-    lines.push("");
-    lines.push(ctx.insights);
-  }
 
   // Reply menu — role-aware (only the commands this role actually uses).
   lines.push("");
   lines.push(buildReplyMenu(role));
 
   let text = lines.join("\n");
-  const cap = ctx.insights ? 1480 + ctx.insights.length + 2 : 1480;   // the insights card never pushes the reply menu off
-  if (text.length > cap) text = smartTruncate(text, cap);
+  if (text.length > 1480) text = smartTruncate(text, 1480);
   return text;
 }
 
@@ -2470,13 +2553,11 @@ export async function generateDailyBriefing(client, supabase, twilioClient, crmS
     const madeStats = await getBookingsMadeStats(crmSupabase);
     bookedRecentlyText = formatBookedRecently(madeStats);
   }
-  // "📈 Insights" (googleInsights.js: bookings vs prior week, website buttons, codes, partners, emails, GA/Search once
-  // connected) — company-wide, so unscoped recipients only, and only for roles that run the business; morning text only.
-  let insightsText = null;
-  const INSIGHT_ROLES = ["owner", "general_manager", "operations_manager", "marketing", "reservations"];
-  if (!scoped && (options.timeOfDay ?? "morning") === "morning" && INSIGHT_ROLES.includes(normalizeRole(options.role))) {
-    insightsText = await insightsForBriefing(crmSupabase);
-  }
+  // Morning summary (one short text, each number once) for the people who run the business, on company-wide phones.
+  const SUMMARY_ROLES = ["owner", "general_manager", "operations_manager", "marketing", "reservations"];
+  const useSummary = !scoped && (options.timeOfDay ?? "morning") === "morning" && SUMMARY_ROLES.includes(normalizeRole(options.role))
+    && resolveBriefingTier(options.briefingDetail ?? "auto", options.locations, normalizeRole(options.role)) !== "diagnostic";
+  const insightsReport = useSummary ? await insightsReportForBriefing(crmSupabase) : null;
 
   // Operator Intelligence 2.0 — route by altitude tier. executive/standard/
   // operational → role-aware action-card briefing; diagnostic → the legacy
@@ -2491,7 +2572,13 @@ export async function generateDailyBriefing(client, supabase, twilioClient, crmS
   const tomorrowManifest = (fUpcoming ?? []).filter((r) => String(r.start_at ?? "").slice(0, 10) === tomorrowStr);
 
   let briefing;
-  if (tier === "diagnostic") {
+  if (useSummary) {
+    briefing = buildMorningSummary(client, {
+      today: todayMT(), manifest: fManifest, upcomingManifest: fUpcoming, upcomingRevenue: fUpcomingRev, workOrders,
+      unpaid: fUnpaid, missingWaivers: fWaivers, missingPhones: fMissingPhones, highValue: fHighValue, overlaps,
+      unresolvedHandoffs, hotLeads, pacing: fPacing, weather: weatherSnap, insightsReport,
+    }, { role, displayName: options.displayName, label: options.label });
+  } else if (tier === "diagnostic") {
     briefing = buildBriefingText(client, todaySlots, hotLeads, weatherSnap, {
       manifest: fManifest, upcomingManifest: fUpcoming, upcomingRevenue: fUpcomingRev,
       revenue: fRevenue, seasonRevenue: fSeason, newBookings: fNewBookings, issues,
@@ -2510,7 +2597,6 @@ export async function generateDailyBriefing(client, supabase, twilioClient, crmS
       highValue: fHighValue, overlaps, unresolvedHandoffs, hotLeads,
       pacing: fPacing, weather: weatherSnap, hasUpcomingWindow: true,
       bookedRecently: bookedRecentlyText,
-      insights: insightsText,
     };
     briefing = buildActionCardBriefing(client, ctx, {
       role, locations: options.locations ?? null, detail: options.briefingDetail ?? "auto",

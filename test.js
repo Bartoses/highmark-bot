@@ -19237,8 +19237,21 @@ async function testGoogleInsights() {
     && sms.split("\n").length <= 8 && sms.length < 600, sms);
   chk("insights: no data → no card", G.formatInsightsForSms({ bookings: null, email: null, ga: null, gsc: null }) === null && G.formatInsightsForSms(null) === null);
   const OB = await import("./operatorBriefing.js");
-  const txt2 = OB.buildActionCardBriefing({ id: "csr_rea", name: "CSR" }, { today: "2026-12-19", timeOfDay: "morning", manifest: [], upcomingManifest: [], insights: sms }, { role: "owner", detail: "standard", timeOfDay: "morning", displayName: "Sean" });
-  chk("insights: the briefing carries the card before the reply menu, and the menu isn't cut off", txt2.includes("📈 INSIGHTS") && txt2.indexOf("📈 INSIGHTS") < txt2.lastIndexOf("Reply") && !txt2.endsWith("..."), txt2.slice(-400));
+  // morning summary (Sean, 2026-12-19: "very repetitive… one summary, clear and actionable")
+  const insRep = { window: w, bookings: B, email: E, ga: null, gsc: null };
+  const man = [{ start_at: "2026-12-19T08:00:00", customer_name: "Austin Smith", activity: "Polaris 850 Khaos 155", location: "steamboat", pax: 1, receipt_total_cents: 50000, balance_due_cents: 231900, waiver_signed: false },
+    { start_at: "2026-12-19T09:00:00", customer_name: "Kim Lee", activity: "Polaris 850 Khaos 155", location: "kremmling", pax: 2, receipt_total_cents: 30000, waiver_signed: false }];
+  const sum = OB.buildMorningSummary({ id: "csr_rea" }, { today: "2026-12-19", manifest: man, upcomingManifest: [], upcomingRevenue: { bookings: 14, revenue_cents: 1494200 },
+    unpaid: [man[0]], missingWaivers: man, workOrders: [], insightsReport: insRep, weather: null }, { role: "owner", displayName: "Sean" });
+  const count = (re) => (sum.match(re) || []).length;
+  chk("summary: one text — greeting, TODAY, TO DO, BUSINESS, reply menu; no old duplicate sections", /^🏔 Good morning, Sean — Sat, Dec 19/.test(sum) && /TODAY · 2 bookings · 3 riders · \$800/.test(sum)
+    && /✅ TO DO/.test(sum) && /📈 BUSINESS/.test(sum) && /Reply 1 Schedule · 2 Revenue · 5 Work orders · 8 Ask AI$/.test(sum)
+    && !/BOOKED \(made\)|INSIGHTS \(last 7 days\)|Sources \(7d\)|Largest upcoming|By location/.test(sum), sum);
+  chk("summary: each number once — bookings made appears once, next 7 days once", count(/Booked last 7 days/g) === 1 && count(/Next 7 days/g) === 1 && count(/\$14,942|\$14\.9k/g) === 1, sum);
+  chk("summary: TO DO has the unpaid balance but no waiver task (waiver data isn't real yet)", /Collect/.test(sum) && !/waiver/i.test(sum), sum);
+  chk("summary: short enough for one or two texts", sum.length < 1000, String(sum.length));
+  const ops = OB.buildMorningSummary({ id: "csr_rea" }, { today: "2026-12-19", manifest: man, insightsReport: insRep }, { role: "operations_manager", displayName: "Marco" });
+  chk("summary: ops manager also gets today's bookings one per line", /8 AM Austin Smith · .* · Steamboat · 1p/.test(ops) && /Reply 1 Schedule · 3 Waivers · 5 Work orders · 8 Ask AI/.test(ops), ops);
   // handler: managers only, setup info without Google config
   const mgrDeps = { crm: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: "42P01", message: "relation google_connections does not exist" } }) }), gte: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) } };
   const no = await G.handleInsights({ ...mgrDeps, requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });

@@ -57,7 +57,8 @@ per-feature notes) is in `docs/HISTORY.md` — search it before changing a featu
   change process in `HANDOFF.md`, pushed with clasp from Sean's Mac). Opens are unreliable (Apple/Gmail auto-open); count clicks.
 - **Consent:** `contacts.opted_in` and `email_marketing_consent` default TRUE in the schema, so always set them explicitly from a
   real choice. Marketing goes only to explicit consent unless a segment opts into grandfathered/assumed.
-- **Morning text** (06:30) goes to `operator_phones` (DB1). A phone with all 4 locations ticked counts as the whole company.
+- **Morning text** (06:30) goes to `operator_phones` (DB1). A phone with all 4 locations ticked counts as the whole company and gets
+  the one-message summary (`buildMorningSummary`); Sean wants it short, each number once, actions only in TO DO.
 - `MPWR_TOKEN` is a ~24 h token refreshed daily by `.github/workflows/mpwr-token-refresh.yml`; if it goes stale only the MPWR sync
   degrades.
 - **Google Insights** (Guide app tab) needs Sean's Google Cloud OAuth client (`GOOGLE_OAUTH_CLIENT_ID` / `_SECRET` on Railway web) —
