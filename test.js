@@ -19225,6 +19225,8 @@ async function testNumbers() {
     && N.sourceLike({ kind: "mpwr", label: "Phone / walk-in" }).label === "Staff (phone / in person)" && N.sourceLike({ kind: "partner", label: "Moving Mountains" }).label === "Moving Mountains");
   const slim = N.slimRow({ w_receipt_total: 100, o_receipt_total: null, w_pk: null, o_pk: 7, other: 1 });
   chk("numbers: slim rows rebuild the booking from either payload shape", slim.raw_payload.booking.receipt_total === 100 && slim.raw_payload.booking.pk === 7 && slim.other === 1 && !("w_pk" in slim));
+  chk("numbers: the 'turn on FareHarbor GA' tip only shows for a busy period with no purchase events", !N.actOn({ ga: { purchases_tracked: false, totals: { sessions: { cur: 120 } }, landing: [] } }).length
+    && N.actOn({ ga: { purchases_tracked: false, totals: { sessions: { cur: 900 } }, landing: [], events: [] } }).some(a => /Google Analytics setting/.test(a.text)));
   const no = await N.handleNumbers({ requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });
   chk("numbers: guides and shop staff get 403", no.status === 403);
 }

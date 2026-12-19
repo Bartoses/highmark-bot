@@ -1165,3 +1165,8 @@ per client, per the locked design decision in the Roadmap.
   online / offline split ("Online (website)" = a website reference, "Staff (phone / in person)" = none / our own affiliate / Polaris walk-in);
   **This year** range; ride-date **day-by-item table** (subtotal / tax / total, like Daily Bookings); **CSV download** of the bookings.
   Reads only the payload keys the numbers use (`slimRow`) in 400-row pages with retries; long ranges cached 30 min (a year takes ~25 s cold).
+- 2026-12-19 — Numbers UX (Sean: "improve the top filtering, best in class"): the three rows of chips became one row of three filter
+  buttons (Dates · Company · Count by), each opening a bottom sheet with plain-language choices (custom dates live in the Dates sheet);
+  a 2×2 headline card (Booked, Bookings, Money in, Still owed, each ▲▼ vs last year) sits above Act on; a scrollable "jump to" row
+  (Act on · Sales · Sources · On the books · Website · Emails · Bookings); tappable Act-on rows show a ›; "turn on FareHarbor's GA
+  setting" only shows when a busy period (300+ visits) has no purchase events at all (it was firing on quiet days).

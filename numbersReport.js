@@ -216,7 +216,7 @@ export function actOn({ owed = [], unassigned = [], ga = null, gsc = null, email
   }
   if (unassigned.length) out.push({ tone: "staff", text: `${unassigned.length} tour${unassigned.length === 1 ? "" : "s"} in the next 7 days ${unassigned.length === 1 ? "has" : "have"} no guide yet`,
     detail: unassigned.slice(0, 4).map((x) => `${fmtShort(x.date)} ${x.label}`).join(" · "), date: unassigned[0].date });
-  if (ga && !ga.purchases_tracked) out.push({ tone: "web", text: "Turn on FareHarbor's Google Analytics setting so the website numbers show which traffic books", detail: "FareHarbor dashboard → Settings → Integrations → Google Analytics" });
+  if (ga && !ga.purchases_tracked && (ga.totals?.sessions?.cur ?? 0) >= 300 && !(ga.events ?? []).some((e) => e.name === "purchase")) out.push({ tone: "web", text: "Turn on FareHarbor's Google Analytics setting so the website numbers show which traffic books", detail: "FareHarbor dashboard → Settings → Integrations → Google Analytics" });
   const weak = ga?.landing?.filter((l) => l.sessions >= 30 && l.engaged_pct < 40).sort((a, b) => b.sessions - a.sessions)[0];
   if (weak) out.push({ tone: "web", text: `${weak.path} gets ${weak.sessions.toLocaleString("en-US")} visits but only ${weak.engaged_pct}% stay — check it on a phone`, detail: "Slow, unclear, or the wrong people landing there" });
   const near = gsc?.queries?.filter((q) => q.position > 4 && q.position <= 12 && q.impressions >= 50 && !/colorado sled|rabbit ears adv/i.test(q.key)).sort((a, b) => b.impressions - a.impressions)[0];
