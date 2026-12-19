@@ -11,6 +11,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 
 import { guideBriefingLine } from "./guideApp.js";
+import { insightsForBriefing } from "./googleInsights.js";
 import { getAllClients } from "./clients.js";
 import {
   detectOperatorIntent,
@@ -1750,7 +1751,8 @@ export function buildBriefingText(client, todaySlotsOrIgnored, hotLeads, weather
   lines.push("4 Risks       8 Missing waivers");
 
   let text = lines.join("\n");
-  if (text.length > 1480) text = smartTruncate(text, 1480);
+  const cap = ctx.insights ? 1480 + ctx.insights.length + 2 : 1480;   // the insights card never pushes the reply menu off
+  if (text.length > cap) text = smartTruncate(text, cap);
   return text;
 }
 
@@ -2215,6 +2217,10 @@ export function buildActionCardBriefing(client, ctx = {}, opts = {}) {
     lines.push("");
     lines.push(ctx.bookedRecently);
   }
+  if (ctx.insights) {
+    lines.push("");
+    lines.push(ctx.insights);
+  }
 
   // Reply menu — role-aware (only the commands this role actually uses).
   lines.push("");
@@ -2462,6 +2468,14 @@ export async function generateDailyBriefing(client, supabase, twilioClient, crmS
     const madeStats = await getBookingsMadeStats(crmSupabase);
     bookedRecentlyText = formatBookedRecently(madeStats);
   }
+  // "📈 Insights" (googleInsights.js: bookings vs prior week, website buttons, codes, partners, emails, GA/Search once
+  // connected) — company-wide, so unscoped recipients only, and only for roles that run the business; morning text only.
+  let insightsText = null;
+  const INSIGHT_ROLES = ["owner", "general_manager", "operations_manager", "marketing", "reservations"];
+  const allPosts = !scoped || ["steamboat", "north_routt", "kremmling", "rabbit_ears"].every((l) => scoped.includes(l));   // all 4 posts = whole company
+  if (allPosts && (options.timeOfDay ?? "morning") === "morning" && INSIGHT_ROLES.includes(normalizeRole(options.role))) {
+    insightsText = await insightsForBriefing(crmSupabase);
+  }
 
   // Operator Intelligence 2.0 — route by altitude tier. executive/standard/
   // operational → role-aware action-card briefing; diagnostic → the legacy
@@ -2495,6 +2509,7 @@ export async function generateDailyBriefing(client, supabase, twilioClient, crmS
       highValue: fHighValue, overlaps, unresolvedHandoffs, hotLeads,
       pacing: fPacing, weather: weatherSnap, hasUpcomingWindow: true,
       bookedRecently: bookedRecentlyText,
+      insights: insightsText,
     };
     briefing = buildActionCardBriefing(client, ctx, {
       role, locations: options.locations ?? null, detail: options.briefingDetail ?? "auto",
