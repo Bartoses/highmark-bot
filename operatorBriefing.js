@@ -1751,8 +1751,7 @@ export function buildBriefingText(client, todaySlotsOrIgnored, hotLeads, weather
   lines.push("4 Risks       8 Missing waivers");
 
   let text = lines.join("\n");
-  const cap = ctx.insights ? 1480 + ctx.insights.length + 2 : 1480;   // the insights card never pushes the reply menu off
-  if (text.length > cap) text = smartTruncate(text, cap);
+  if (text.length > 1480) text = smartTruncate(text, 1480);
   return text;
 }
 
@@ -2227,7 +2226,8 @@ export function buildActionCardBriefing(client, ctx = {}, opts = {}) {
   lines.push(buildReplyMenu(role));
 
   let text = lines.join("\n");
-  if (text.length > 1480) text = smartTruncate(text, 1480);
+  const cap = ctx.insights ? 1480 + ctx.insights.length + 2 : 1480;   // the insights card never pushes the reply menu off
+  if (text.length > cap) text = smartTruncate(text, cap);
   return text;
 }
 
