@@ -242,7 +242,7 @@ export function bookingFacts(row) {
   return { fh, total, codes: [...new Set(codes)], ref: fh && !aff ? ref || null : null, source, partner: aff || null, booked: localDay(row.booked_at), pax: Number(row.customer_count) || 0, discount, lead };
 }
 export function summarizeBookings(rows, w) {
-  const live = (rows ?? []).filter(r => r.status === "booked" || r.status === "cancelled").map(r => ({ ...bookingFacts(r), status: r.status }));
+  const live = (rows ?? []).filter(r => r.status === "booked" || r.status === "cancelled").map(r => ({ ...bookingFacts(r), status: r.status, brand: /rabbitears/i.test(String(r.company ?? "")) ? "REA" : "CSR" }));
   const pick = (range) => live.filter(x => x.status === "booked" && inRange(x.booked, range));
   const cur = pick(w.cur), prev = pick(w.prev);
   const group = (arr, key) => {
@@ -259,6 +259,7 @@ export function summarizeBookings(rows, w) {
       lead_days_median: (() => { const l = cur.map(x => x.lead).filter(x => x != null).sort((a, b) => a - b); return l.length ? l[Math.floor(l.length / 2)] : null; })(),
       same_week_pct: (() => { const l = cur.filter(x => x.lead != null); return l.length ? Math.round((100 * l.filter(x => x.lead <= 7).length) / l.length) : null; })() },
     by_source: group(cur, x => x.source),
+    by_brand: group(cur, x => x.brand),
     website_buttons: group(cur.filter(x => x.ref), x => x.ref),
     codes: group(cur.filter(x => x.codes.length), x => x.codes),
     partners: group(cur.filter(x => x.partner), x => x.partner),
@@ -366,20 +367,24 @@ export async function insightsForBriefing(crm, opts = {}) {
 
 // ── the report (cached 30 min per window) ────────────────────────────────────
 const cache = new Map();
-export async function buildInsights({ crm, conn, days = 7, now = new Date(), fetchImpl = globalThis.fetch, fresh = false }) {
-  const w = windows(days, now);
-  const key = `${conn?.client_id ?? "-"}|${conn?.ga_property ?? ""}|${conn?.gsc_site ?? ""}|${days}|${w.cur.end}`;
+// w (optional): { cur:{start,end}, prev:{start,end}, days } — any window + comparison (the Numbers tab passes same-time-last-year).
+export async function buildInsights({ crm, conn, days = 7, w = null, now = new Date(), fetchImpl = globalThis.fetch, fresh = false }) {
+  const custom = !!w;
+  w = w ?? windows(days, now);
+  days = w.days ?? days;
+  const key = `${conn?.client_id ?? "-"}|${conn?.ga_property ?? ""}|${conn?.gsc_site ?? ""}|${w.cur.start}|${w.cur.end}|${w.prev.start}`;
   const hit = cache.get(key);
   if (!fresh && hit && Date.now() - hit.at < 30 * 60e3) return hit.data;
   const errors = {};
   const fromIso = new Date(`${w.prev.start}T00:00:00-07:00`).toISOString();
   const [bk, em] = await Promise.all([
-    crm.from("bookings").select("fareharbor_pk, status, booked_at, start_at, customer_count, total_cents, booking_source, raw_payload").gte("booked_at", fromIso).limit(5000),
+    custom ? Promise.resolve({ data: null, skipped: true })     // the Numbers tab does its own sales numbers
+      : crm.from("bookings").select("fareharbor_pk, company, status, booked_at, start_at, customer_count, total_cents, booking_source, raw_payload").gte("booked_at", fromIso).limit(5000),
     crm.from("email_sends").select("category, status, sent_at, opened_at, clicked_at, bounced_at, subject, campaign_id").gte("sent_at", new Date(`${w.cur.start}T00:00:00-07:00`).toISOString()).limit(20000),
   ]);
   if (bk.error) errors.bookings = "could not read bookings";
   if (em.error) errors.email = "could not read email results";
-  const bookings = bk.error ? null : summarizeBookings(bk.data, w);
+  const bookings = bk.error || bk.skipped ? null : summarizeBookings(bk.data, w);
   const email = em.error ? null : summarizeEmail(em.data, w);
   let ga = null, gsc = null;
   if (conn && googleConfigured()) {

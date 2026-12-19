@@ -137,6 +137,17 @@
   .bguide select { padding:8px 10px; font-size:15px; }
   .stat { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   .stat div { background:#F4F6F8; border-radius:10px; padding:8px; } .stat b { display:block; font-size:18px; } .stat span { font-size:12px; color:var(--muted); }
+  .bt { display:inline-block; font-size:11px; font-weight:800; letter-spacing:.04em; padding:2px 6px; border-radius:6px; color:#fff; vertical-align:middle; }
+  .bt-csr { background:#1F6FB2; } .bt-rea { background:#B4542D; } .bt-all { background:#1f2a24; }
+  .rrow i.bi-csr { background:#1F6FB2; } .rrow i.bi-rea { background:#B4542D; }
+  .nbrand { margin-top:8px; } .nbrand button.br-csr[aria-pressed="true"] { background:#1F6FB2; color:#fff; border-color:#1F6FB2; } .nbrand button.br-rea[aria-pressed="true"] { background:#B4542D; color:#fff; border-color:#B4542D; }
+  .nrange { margin:10px 0 0; flex-wrap:wrap; gap:6px; } .nrange .chip { flex:none; padding:6px 11px; }
+  .ncustom { display:flex; gap:8px; align-items:flex-end; margin-top:8px; flex-wrap:wrap; } .ncustom label { color:#fff; font-size:13px; font-weight:700; display:flex; flex-direction:column; gap:2px; }
+  .ncustom input { min-height:40px; border-radius:10px; border:1px solid #3A4654; padding:0 8px; font:inherit; } .ncustom .btn { width:auto; min-height:40px; padding:8px 16px; }
+  .nbasis { margin-top:8px; } .nperiod { margin:0 0 6px; line-height:1.4; }
+  details.more { margin-top:10px; } details.more > summary { cursor:pointer; font-weight:700; color:var(--acc); padding:8px 0; list-style:none; } details.more > summary::before { content:"▸ "; } details.more[open] > summary::before { content:"▾ "; }
+  .linkbtn.dark { color:var(--acc); margin:12px 0 0; }
+  .linkbtn { background:none; border:0; color:#fff; font:inherit; font-weight:700; text-decoration:underline; padding:6px 0; margin-top:4px; cursor:pointer; }
   .ins-f { display:flex; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:15px; line-height:1.35; } .ins-f:first-child { border-top:0; }
   .ins-f b { flex:none; width:22px; text-align:center; }
   .chg { font-size:12px; font-weight:800; } .chg.up { color:var(--ok); } .chg.down { color:var(--warn); }
@@ -232,10 +243,11 @@
 <script>
 (function () {
   var T = new URLSearchParams(location.search).get("t") || "";
+  var START_TAB = new URLSearchParams(location.search).get("tab");   // the morning text's link opens Numbers (managers)
   var TEAM = null;
   try { TEAM = JSON.parse(localStorage.getItem("guideTeam") || "null"); } catch (e) { TEAM = null; }
   if (!T && TEAM && TEAM.code && TEAM.phone) T = "team:" + TEAM.code + ":" + TEAM.phone;
-  var S = { day: null, date: null, today: null, open: null, tab: "bookings", sub: "tours", admin: null, editTour: null, editStaff: null, uploading: 0, queue: [], drafts: {}, view: null, loc: null, season: false, seasonData: null, seasonTab: "days", editRun: null, newData: null, newDays: 7, ins: null, insDays: 7, loadedAt: 0, snow: null, snowAt: 0, snowMetric: "next7", snowPick: null, snowMore: false, snowAvy: false };
+  var S = { day: null, date: null, today: null, open: null, tab: "bookings", sub: "tours", admin: null, editTour: null, editStaff: null, uploading: 0, queue: [], drafts: {}, view: null, loc: null, season: false, seasonData: null, seasonTab: "days", editRun: null, num: null, numRange: (function () { try { var v = localStorage.getItem('numRange'); return ['yesterday', '7', '28', 'season', 'year'].indexOf(v) > -1 ? v : '7'; } catch (e) { return '7'; } })(), numBasis: (function () { try { return localStorage.getItem('numBasis') === 'ride' ? 'ride' : 'made'; } catch (e) { return 'made'; } })(), numBrand: (function () { try { var v = localStorage.getItem('numBrand'); return v === 'csr' || v === 'rea' ? v : 'all'; } catch (e) { return 'all'; } })(), numFrom: null, numTo: null, loadedAt: 0, snow: null, snowAt: 0, snowMetric: "next7", snowPick: null, snowMore: false, snowAvy: false };
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var COND = [["fresh_snow", "Fresh snow"], ["bluebird", "Bluebird"], ["snowing", "Snowing"], ["windy", "Windy"], ["cold", "Cold"]];
@@ -354,6 +366,7 @@
         else return renderRolePicker(views);
         if (j.me.view !== S.view) return load(date);              // first answer used the default view
       }
+      if (START_TAB === "numbers") { START_TAB = null; if (S.view === "manager") S.tab = "numbers"; }
       render();
       warmUp(j);
     }).catch(function (e) {
@@ -379,7 +392,7 @@
   })();
   // ── bottom tab bar (Today · Season · New · Snow · Settings for managers; Today · Upcoming · Snow for everyone else) ──
   function navItems() {
-    return S.view === "manager" ? [["bookings", "📅", "Today"], ["season", "🗓️", "Season"], ["new", "✨", "New"], ["insights", "📈", "Insights"], ["snow", "❄️", "Snow"], ["settings", "⚙️", "Settings"]]
+    return S.view === "manager" ? [["bookings", "📅", "Today"], ["season", "🗓️", "Season"], ["numbers", "📊", "Numbers"], ["snow", "❄️", "Snow"], ["settings", "⚙️", "Settings"]]
       : [["bookings", "📅", "Today"], ["season", "🗓️", "Upcoming"], ["snow", "❄️", "Snow"]];
   }
   function renderNav() {
@@ -410,8 +423,7 @@
     }
     if (S.editRun) return renderRunEdit();
     if (S.tab === "season") return renderSeason();
-    if (S.tab === "new" && S.view === "manager") return renderNew();
-    if (S.tab === "insights" && S.view === "manager") return renderInsights();
+    if (S.tab === "numbers" && S.view === "manager") return renderNumbers();
     if (S.tab === "snow") return renderSnow();
     if (S.open && dep(S.open)) renderRide(dep(S.open)); else { S.open = null; renderList(); }
   }
@@ -445,7 +457,7 @@
     if ($("signOut")) $("signOut").onclick = function () { close(); window.__signOut(); };
     Array.prototype.forEach.call(el.querySelectorAll("[data-v]"), function (b) { b.onclick = function () {
       close(); var v = b.getAttribute("data-v"); if (v === S.view) return;
-      S.view = v; store.set("guideView", v); S.tab = "bookings"; S.open = null; S.loc = null; S.seasonData = null; S.newData = null; load(S.date); }; });
+      S.view = v; store.set("guideView", v); S.tab = "bookings"; S.open = null; S.loc = null; S.seasonData = null; S.num = null; load(S.date); }; });
   }
   function wireHeader() {
     if ($("meBtn")) $("meBtn").onclick = openMe;
@@ -538,11 +550,10 @@
     var mgr = S.view === "manager";
     $("hd").innerHTML = headerTop((mgr ? "Season" : "Upcoming") + (S.seasonData ? " " + S.seasonData.season.label : "")) +
       "<div class='sub' style='margin-top:2px'><span>" + (mgr ? "Every day with bookings, past and future" : "Days with bookings for you") + "</span></div>" +
-      (mgr ? "<div class='seg stabs'><button data-st='days' aria-pressed='" + (S.seasonTab !== "report") + "'>Days</button><button data-st='report' aria-pressed='" + (S.seasonTab === "report") + "'>Report</button></div>" : "");
+      (mgr ? "<button class='linkbtn' id='seasonNums' type='button'>📊 Season numbers →</button>" : "");
     wireHeader();
-    each(".stabs button", function (b) { b.onclick = function () { S.seasonTab = b.getAttribute("data-st"); renderSeason(); scrollTo(0, 0); }; });
+    if ($("seasonNums")) $("seasonNums").onclick = function () { S.numRange = "season"; S.numBasis = "ride"; S.num = null; goTab("numbers"); };
     $("bar").hidden = true;
-    if (S.seasonData && S.seasonData.view === S.view && mgr && S.seasonTab === "report") return renderReport(S.seasonData);
     if (!S.seasonData || S.seasonData.view !== S.view) {
       $("main").innerHTML = "<div class='empty'><span class='spin'></span>Loading the season…</div>";
       api("GET", "/guide/api/season").then(function (j) { S.seasonData = j; if (S.tab === "season") renderSeason(); }).catch(function (e) { $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
@@ -707,142 +718,195 @@
         .then(function () { toast("Saved"); S.admin = null; return loadAdmin(); }).catch(function (e) { toast(e.message); }); }; });
   }
 
-  // ── managers: season report ──
-  // Revenue above is already after discounts; this says how much was given away and by which code.
-  function discountsCard(dc) {
-    if (!dc || !dc.bookings) return "<h2>Discounts</h2><div class='card'><p class='meta'>No discounts this season.</p></div>";
-    var max = Math.max.apply(null, dc.by_code.map(function (x) { return x.cents; }).concat([1]));
-    return "<h2>Discounts</h2><div class='card'><div class='stat'><div><b>" + money(dc.cents) + "</b><span>given away</span></div><div><b>" + dc.bookings + "</b><span>bookings</span></div>" +
-      "<div><b>" + money(dc.revenue_cents) + "</b><span>booked on those</span></div></div>" +
-      dc.by_code.map(function (x) { return "<div class='rrow'><span><b>" + esc(x.key) + "</b> <span class='meta'>" + (x.code ? "code" : "manual") + "</span></span><span><b>−" + money(x.cents) + "</b> <span class='meta'>· " + x.bookings +  " bk · " + money(x.revenue_cents) + " booked</span></span>" +
-        "<i style='width:" + Math.max(2, Math.round(100 * x.cents / max)) + "%'></i></div>"; }).join("") +
-      "<p class='hint'>FareHarbor bookings only. Revenue in this report is already after discounts.</p></div>";
-  }
-  function renderReport(sd) {
-    var r = sd.report; if (!r) { $("main").innerHTML = "<div class='empty'>No report for this view.</div>"; return; }
-    var stat = function (o) { return "<div class='stat'><div><b>" + money(o.total_cents) + "</b><span>" + o.bookings + " bookings · " + o.riders + " riders</span></div><div><b>" + money(o.paid_cents) + "</b><span>paid</span></div><div><b class='" + (o.due_cents ? "owe" : "") + "'>" + money(o.due_cents) + "</b><span>owed</span></div></div>"; };
-    var rows = function (list, label, sub) {
-      var max = Math.max.apply(null, list.map(function (x) { return x.total_cents; }).concat([1]));
-      return list.map(function (x) { return "<div class='rrow'><span><b>" + esc(label(x)) + "</b>" + (sub ? " <span class='meta'>" + esc(sub(x) || "") + "</span>" : "") + "</span><span><b>" + money(x.total_cents) + "</b> <span class='meta'>· " + x.bookings + " bk · " + x.riders + " riders</span></span>" +
-        "<i style='width:" + Math.max(2, Math.round(100 * x.total_cents / max)) + "%'></i></div>"; }).join("") || "<p class='meta'>Nothing yet.</p>";
-    };
-    var monthName = function (k) { return new Date(k + "-15T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); };
-    var agents = function (x) { var a = Object.keys(x.agents || {}); return a.length ? a.map(function (n) { return n + " " + x.agents[n]; }).join(", ") : ""; };
-    var h = "<h2 style='margin-top:4px'>Season " + esc(sd.season.label) + "</h2><div class='card'>" + stat(r.all) + "</div>" +
-      "<div class='card'><div class='label'>So far</div>" + stat(r.past) + "<div class='label' style='margin-top:12px'>Still to come</div>" + stat(r.upcoming) + "</div>" +
-      (r.unassigned.upcoming_bookings ? "<div class='card err'>" + r.unassigned.upcoming_bookings + " upcoming booking" + (r.unassigned.upcoming_bookings === 1 ? " has" : "s have") + " no guide yet.</div>" : "") +
-      "<h2>By month</h2><div class='card'>" + rows(r.by_month, function (x) { return monthName(x.key); }) + "</div>" +
-      "<h2>By location</h2><div class='card'>" + rows(r.by_location, function (x) { return locLabel(x.key) || x.key; }) + "</div>" +
-      "<h2>By tour</h2><div class='card'>" + rows(r.by_tour, function (x) { return x.key; }) + "</div>" +
-      "<h2>Where bookings came from</h2><div class='card'>" + rows(r.by_source, function (x) { return x.key; }, agents) + "<p class='hint'>From FareHarbor: partner (and agent), the website link used, paid in store, or Direct (made in the FareHarbor dashboard).</p></div>" +
-      discountsCard(r.discounts) +
-      "<h2>Staff workload</h2><div class='card'>" + (r.staff.length ? r.staff.map(function (x) { return "<div class='rrow'><span><b>" + esc(x.name) + "</b></span><span>" + x.rides + " ride" + (x.rides === 1 ? "" : "s") + " · " + x.bookings + " bookings · " + x.riders + " riders</span></div>"; }).join("") : "<p class='meta'>Nobody assigned yet.</p>") +
-      "<p class='meta' style='margin-top:8px'>Not assigned: " + r.unassigned.bookings + " bookings · " + r.unassigned.riders + " riders</p></div>";
-    $("main").innerHTML = h;
-  }
-
-
-  // ── Insights (managers): website (Google Analytics), Google search (Search Console), bookings + emails ──
-  function loadInsights(force) {
-    var want = S.insDays;
-    if (!S.ins) $("main").innerHTML = "<div class='empty'><span class='spin'></span>Loading insights… (Google can take a few seconds)</div>";
-    return api("GET", "/guide/api/insights?days=" + want + (force ? "&fresh=1" : "")).then(function (j) { j.loadedAt = Date.now(); S.ins = j; if (S.tab === "insights" && S.insDays === want) renderInsights(); if (force) toast("Up to date"); })
-      .catch(function (e) { if (S.tab === "insights") $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
-  }
+  // ── Numbers (managers): one place for sales, where bookings come from, website + Google, emails, guides ──
+  // One date picker (Yesterday · 7 days · 28 days · Season · Custom), compared with the same time last year;
+  // counted by the day a booking was made, or (switch) the day of the ride. GET /guide/api/numbers.
   function nfmt(x) { return Math.round(Number(x) || 0).toLocaleString("en-US"); }
   function chgHtml(p) { if (p == null) return ""; var r = Math.round(p); return "<span class='chg " + (r > 0 ? "up" : r < 0 ? "down" : "") + "'>" + (r > 0 ? "▲ " + r : r < 0 ? "▼ " + Math.abs(r) : "–") + "%</span>"; }
-  function tile(v, label, p) { return "<div><b>" + v + "</b><span>" + esc(label) + " " + chgHtml(p) + "</span></div>"; }
+  function tile(v, label, p, cls) { return "<div><b class='" + (cls || "") + "'>" + v + "</b><span>" + esc(label) + " " + chgHtml(p) + "</span></div>"; }
   function barRows(list, val, label, right) {
     var max = Math.max.apply(null, list.map(val).concat([1]));
     return list.map(function (x) { return "<div class='rrow'><span><b>" + esc(label(x)) + "</b></span><span>" + right(x) + "</span><i style='width:" + Math.max(2, Math.round(100 * val(x) / max)) + "%'></i></div>"; }).join("");
   }
   function itable(head, rows) { return "<table class='itab'><tr>" + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</table>"; }
-  var ICON = { good: "✅", watch: "⚠️", info: "💡", idea: "🎯" };
-  function renderInsights() {
-    $("hd").innerHTML = headerTop("Insights") + "<div class='seg idays'>" + [[7, "7 days"], [28, "28 days"], [90, "90 days"]].map(function (x) {
-      return "<button data-id='" + x[0] + "' aria-pressed='" + (S.insDays === x[0]) + "'>" + x[1] + "</button>"; }).join("") + "</div>";
+  function moneyRows(list, label) { return barRows(list, function (x) { return x.total_cents; }, label, function (x) { return "<b>" + money(x.total_cents) + "</b> <span class='meta'>· " + x.bookings + "</span>"; }); }
+  function more(title, inner) { return "<details class='more'><summary>" + esc(title) + "</summary>" + inner + "</details>"; }
+  var RANGES = [["yesterday", "Yesterday"], ["7", "7 days"], ["28", "28 days"], ["season", "Season"], ["year", "This year"], ["custom", "Custom"]];
+  var ACT_ICON = { money: "💵", staff: "🧑‍🏫", web: "🌐", email: "✉️" };
+  function numQuery() {
+    var q = "range=" + S.numRange + "&basis=" + S.numBasis + "&brand=" + S.numBrand;
+    if (S.numRange === "custom") q += "&from=" + encodeURIComponent(S.numFrom || "") + "&to=" + encodeURIComponent(S.numTo || "");
+    return q;
+  }
+  function loadNumbers(force) {
+    var q = numQuery();
+    if (!S.num || S.num.q !== q) $("main").innerHTML = "<div class='empty'><span class='spin'></span>Adding up the numbers…" + (S.numRange === "year" || S.numRange === "season" ? " A long range can take up to 30 seconds the first time." : "") + "</div>";
+    return api("GET", "/guide/api/numbers?" + q + (force ? "&fresh=1" : "")).then(function (j) { j.q = q; j.loadedAt = Date.now(); S.num = j; if (S.tab === "numbers" && numQuery() === q) renderNumbers(); if (force) toast("Up to date"); })
+      .catch(function (e) { if (S.tab === "numbers") $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
+  }
+  function renderNumbers() {
+    var custom = S.numRange === "custom";
+    $("hd").innerHTML = headerTop("Numbers") +
+      "<div class='chips nrange'>" + RANGES.map(function (r) { return "<button class='chip' data-nr='" + r[0] + "' aria-pressed='" + (S.numRange === r[0]) + "'>" + r[1] + "</button>"; }).join("") + "</div>" +
+      (custom ? "<div class='ncustom'><label>From <input type='date' id='nFrom' value='" + esc(S.numFrom || addD(S.today, -30)) + "' max='" + S.today + "'></label><label>To <input type='date' id='nTo' value='" + esc(S.numTo || addD(S.today, -1)) + "' max='" + S.today + "'></label><button class='btn primary' id='nGo' type='button'>Show</button></div>" : "") +
+      "<div class='seg nbrand'>" + [["all", "Both"], ["csr", "CSR"], ["rea", "Rabbit Ears"]].map(function (x) { return "<button data-nbr='" + x[0] + "' class='br-" + x[0] + "' aria-pressed='" + (S.numBrand === x[0]) + "'>" + x[1] + "</button>"; }).join("") + "</div>" +
+      "<div class='seg nbasis'><button data-nb='made' aria-pressed='" + (S.numBasis === "made") + "'>By day booked</button><button data-nb='ride' aria-pressed='" + (S.numBasis === "ride") + "'>By ride date</button></div>";
     wireHeader();
-    each("[data-id]", function (b) { b.onclick = function () { S.insDays = Number(b.getAttribute("data-id")); S.ins = null; renderInsights(); }; });
+    each("[data-nr]", function (b) { b.onclick = function () { S.numRange = b.getAttribute("data-nr"); store.set("numRange", S.numRange); if (S.numRange !== "custom") { S.num = null; renderNumbers(); } else renderNumbersHeaderOnly(); }; });
+    each("[data-nbr]", function (b) { b.onclick = function () { S.numBrand = b.getAttribute("data-nbr"); store.set("numBrand", S.numBrand); S.num = null; renderNumbers(); }; });
+    each("[data-nb]", function (b) { b.onclick = function () { S.numBasis = b.getAttribute("data-nb"); store.set("numBasis", S.numBasis); S.num = null; renderNumbers(); }; });
+    if ($("nGo")) $("nGo").onclick = function () { var f = $("nFrom").value, t = $("nTo").value; if (!f || !t || f > t) return toast("Pick a start date before the end date"); S.numFrom = f; S.numTo = t; S.num = null; renderNumbers(); };
     $("bar").hidden = true;
-    var I = S.ins;
-    if (!I || I.days !== S.insDays) { S.ins = null; return loadInsights(false); }
-    var G = I.google || {}, h = freshLine(I.loadedAt);
-    var w = I.window && I.window.cur, span = w ? dayName(w.start) + " – " + dayName(w.end) : "";
-    h += "<p class='meta' style='margin:0 0 8px'>" + esc(span) + " vs the " + I.days + " days before</p>";
-    // connect card
-    if (!G.connected) {
-      h += "<div class='card'><b>Connect Google to see website traffic</b>";
-      if (G.missing_table) h += "<p class='meta'>Waiting on a one-time database step (google_connections table).</p>";
-      else if (!G.configured) h += "<p class='meta'>Google sign-in isn't switched on yet. Steps (one time, about 10 minutes):</p><ol class='ins-steps meta'>" +
-        "<li>Open console.cloud.google.com signed in as sean@coloradosledrentals.com → create a project “CSR Insights”.</li>" +
-        "<li>APIs &amp; Services → Enable: <b>Google Analytics Data API</b>, <b>Google Analytics Admin API</b>, <b>Google Search Console API</b>.</li>" +
-        "<li>OAuth consent screen → User type <b>Internal</b> → app name “CSR Insights”.</li>" +
-        "<li>Credentials → Create OAuth client ID → <b>Web application</b> → Authorized redirect URI:<br><code style='word-break:break-all'>" + esc(G.redirect_uri || "") + "</code></li>" +
-        "<li>In Railway (highmark-bot service → Variables) add <b>GOOGLE_OAUTH_CLIENT_ID</b> and <b>GOOGLE_OAUTH_CLIENT_SECRET</b>.</li></ol>";
-      else h += "<p class='meta'>Sign in once with the Google account that owns Analytics and Search Console. Read-only: nothing on Google is changed.</p><button class='btn primary' id='gConnect' type='button'>Connect Google</button>";
-      h += "</div>";
-    } else if (I.errors && I.errors.reconnect) h += "<div class='card err'>Google access expired. <button class='btn primary' id='gConnect' type='button'>Connect Google again</button></div>";
-    // findings
-    if ((I.findings || []).length) h += "<h2>What stands out</h2><div class='card'>" + I.findings.map(function (f) { return "<div class='ins-f'><b>" + (ICON[f.tone] || "•") + "</b><span>" + esc(f.text) + "</span></div>"; }).join("") + "</div>";
-    var errs = Object.keys(I.errors || {}).filter(function (k) { return k !== "reconnect"; });
-    if (errs.length) h += "<div class='card err'>" + errs.map(function (k) { return esc(k) + ": " + esc(I.errors[k]); }).join("<br>") + "</div>";
-    // bookings (always)
-    var B = I.bookings;
-    if (B) {
-      var T = B.totals;
-      h += "<h2>Bookings made</h2><div class='card'><div class='stat'>" + tile(nfmt(T.bookings.cur), "bookings", T.bookings.change_pct) + tile(money(T.revenue_cents.cur), "booked", T.revenue_cents.change_pct) + tile(nfmt(T.riders), "riders") + "</div>";
-      if (B.daily.length > 1) { var bm = Math.max.apply(null, B.daily.map(function (d) { return d.bookings; }).concat([1])); h += "<div class='spark' aria-label='bookings per day'>" + B.daily.map(function (d) { return "<i title='" + esc(d.date) + "' style='height:" + Math.round(100 * d.bookings / bm) + "%'></i>"; }).join("") + "</div>"; }
-      h += "</div>";
-      if (B.by_source.length) h += "<h2>How they booked</h2><div class='card'>" + barRows(B.by_source, function (x) { return x.revenue_cents; }, function (x) { return x.key; }, function (x) { return "<b>" + money(x.revenue_cents) + "</b> <span class='meta'>· " + x.bookings + "</span>"; }) + "</div>";
-      if (B.website_buttons.length) h += "<h2>Website buttons that booked</h2><div class='card'><p class='meta' style='margin:0 0 4px'>The FareHarbor link on your site the guest clicked to book.</p>" + barRows(B.website_buttons.slice(0, 8), function (x) { return x.revenue_cents; }, function (x) { return x.key; }, function (x) { return "<b>" + money(x.revenue_cents) + "</b> <span class='meta'>· " + x.bookings + "</span>"; }) + "</div>";
-      if (B.codes.length) h += "<h2>Discounts used</h2><div class='card'>" + barRows(B.codes.slice(0, 8), function (x) { return x.bookings; }, function (x) { return x.key; }, function (x) { return "<b>" + x.bookings + "</b> <span class='meta'>· " + money(x.revenue_cents) + " booked</span>"; }) + "</div>";
-      if (B.partners.length) h += "<h2>Partners &amp; agencies</h2><div class='card'>" + barRows(B.partners, function (x) { return x.revenue_cents; }, function (x) { return x.key; }, function (x) { return "<b>" + money(x.revenue_cents) + "</b> <span class='meta'>· " + x.bookings + "</span>"; }) + "</div>";
+    var N = S.num;
+    if (custom && (!S.numFrom || !S.numTo)) { $("main").innerHTML = "<div class='empty'>Pick the dates above and tap Show.</div>"; return; }
+    if (!N || N.q !== numQuery()) return loadNumbers(false);
+    var W = N.window, ride = N.basis === "ride", h = freshLine(N.loadedAt);
+    var BRN = { all: "Both companies", csr: "Colorado Sled Rentals", rea: "Rabbit Ears Adventures" };
+    h += "<p class='meta nperiod'><b>" + esc(W.label) + "</b> · " + esc(W.cur_text) + " · <span class='bt bt-" + N.brand + "'>" + BRN[N.brand] + "</span><br>compared with the same time last year (" + esc(W.prev_text) + ")</p>";
+
+    // 1. what to act on
+    if ((N.act_on || []).length) h += "<h2>✅ Act on</h2><div class='card'>" + N.act_on.map(function (a, i) {
+      return "<div class='ins-f'" + (a.date ? " data-actday='" + a.date + "'" : "") + "><b>" + (ACT_ICON[a.tone] || "•") + "</b><span>" + esc(a.text) + (a.detail ? "<span class='meta' style='display:block'>" + esc(a.detail) + "</span>" : "") + "</span></div>"; }).join("") + "</div>";
+
+    // 2. sales
+    var SL = N.sales, C = SL.compare, T = SL.totals;
+    h += "<h2>💵 " + (ride ? "Rides in this period" : "Sales (bookings made)") + "</h2><div class='card'><div class='stat'>" +
+      tile(money(T.total_cents), ride ? "revenue" : "booked", C.total_cents.change_pct) + tile(nfmt(T.bookings), "bookings", C.bookings.change_pct) + tile(nfmt(T.riders), "riders", C.riders.change_pct) + "</div>" +
+      "<p class='meta' style='margin:10px 0 0'>" + [T.due_cents ? "<span class='owe'>" + money(T.due_cents) + " still owed</span>" : "all paid",
+        T.discount_cents ? money(T.discount_cents) + " in discounts" : null, SL.cancelled.bookings ? SL.cancelled.bookings + " cancelled (" + money(SL.cancelled.total_cents) + ")" : null,
+        !ride && T.lead_days_median != null ? "booked a median " + T.lead_days_median + " days ahead" : null,
+        N.customers ? N.customers.new + " new + " + N.customers.returning + " returning customers" : null,
+        C.total_cents.prev ? "last year " + money(C.total_cents.prev) + " · " + C.bookings.prev + " bookings" : "no bookings at this time last year"].filter(Boolean).join(" · ") + "</p>";
+    if (SL.by_day.length > 1) { var bm = Math.max.apply(null, SL.by_day.map(function (d) { return d.total_cents; }).concat([1]));
+      h += "<div class='spark' aria-label='by day'>" + SL.by_day.map(function (d) { return "<i title='" + esc(d.key) + ": " + money(d.total_cents) + "' style='height:" + Math.max(3, Math.round(100 * d.total_cents / bm)) + "%'></i>"; }).join("") + "</div>"; }
+    h += "</div>";
+    var BS = N.brand_split;
+    if (BS && N.brand === "all") {
+      var bmax = Math.max(BS.csr.totals.total_cents, BS.rea.totals.total_cents, 1);
+      h += "<div class='card'><div class='label'>By company</div>" + ["csr", "rea"].map(function (k) { var x = BS[k];
+        return "<div class='rrow'><span><span class='bt bt-" + k + "'>" + (k === "csr" ? "CSR" : "REA") + "</span> <b>" + esc(x.name) + "</b></span><span><b>" + money(x.totals.total_cents) + "</b> " + chgHtml(x.compare.total_cents.change_pct) +
+          " <span class='meta'>· " + x.totals.bookings + " bk · " + x.totals.riders + " riders</span></span><i class='bi-" + k + "' style='width:" + Math.max(2, Math.round(100 * x.totals.total_cents / bmax)) + "%'></i></div>"; }).join("") +
+        "<div class='rrow' style='border-top:2px solid var(--line)'><span><b>Both</b></span><span><b>" + money(T.total_cents) + "</b> " + chgHtml(C.total_cents.change_pct) + " <span class='meta'>· " + T.bookings + " bk · " + T.riders + " riders</span></span></div></div>";
     }
-    // website
-    var A = I.ga;
+    if (T.bookings) {
+      h += "<div class='card'><div class='label'>Where they ride</div>" + moneyRows(SL.by_location, function (x) { return x.key === "other" ? "Trailers / other" : (locLabel(x.key) || x.key); }) +
+        "<div class='label' style='margin-top:12px'>What sold</div>" + moneyRows(SL.by_item.slice(0, 6), function (x) { return x.key; }) +
+        (SL.by_item.length > 6 ? more("All " + SL.by_item.length, moneyRows(SL.by_item.slice(6), function (x) { return x.key; })) : "") + "</div>";
+    }
+
+    // money in (payments by the day they came in), like FareHarbor's "Gross transaction collected"
+    var P = N.payments;
+    if (P && (P.collected_cents || P.refunds_cents)) {
+      var ly = P.last_year, lyPct = ly && ly.collected_cents ? Math.round(1000 * (P.collected_cents - ly.collected_cents) / ly.collected_cents) / 10 : null;
+      h += "<div class='card'><div class='label'>💳 Money in (by the day it was paid)</div><div class='stat'>" + tile(money(P.collected_cents), "collected", lyPct) +
+        tile(money(P.refunds_cents), "refunded", null, P.refunds_cents ? "owe" : "") + tile(money(P.net_cents), "net") + "</div>" +
+        "<p class='meta' style='margin:8px 0 0'>" + P.payments + " payment" + (P.payments === 1 ? "" : "s") + (P.by_type.length ? " · " + P.by_type.map(function (x) { return esc(x.key) + " " + money(x.cents); }).join(" · ") : "") +
+        " · FareHarbor bookings only (card fees aren't in the data)</p></div>";
+    }
+    if (ride && (SL.daily_items || []).length) h += more("Day by day, by item (like FareHarbor's Daily Bookings)", itable(["Day", "Item", "Bk", "Riders", "Subtotal", "Tax", "Total"],
+      SL.daily_items.map(function (x) { return [esc(shortDay(x.day) + " " + x.day.slice(5).replace("-", "/")), esc(x.item), x.bookings, x.riders, money(x.subtotal_cents), money(x.tax_cents), money(x.total_cents)]; })));
+
+    // 3. where bookings come from
+    if (T.bookings) {
+      h += "<h2>🧭 Where bookings come from</h2><div class='card'>" + moneyRows(SL.by_source, function (x) { return x.key; });
+      if (SL.website_buttons.length) h += "<div class='label' style='margin-top:12px'>Website buttons that booked</div><p class='meta' style='margin:0 0 4px'>The FareHarbor link on your site the guest clicked.</p>" + moneyRows(SL.website_buttons.slice(0, 6), function (x) { return x.key; });
+      if (SL.partners.length) h += "<div class='label' style='margin-top:12px'>Partners &amp; agencies</div>" + moneyRows(SL.partners, function (x) { return x.key; });
+      if (SL.discounts.by_code.length) h += "<div class='label' style='margin-top:12px'>Discounts used · " + money(SL.discounts.cents) + " on " + SL.discounts.bookings + " bookings</div>" +
+        barRows(SL.discounts.by_code.slice(0, 6), function (x) { return x.bookings; }, function (x) { return x.key; }, function (x) { return "<b>" + x.bookings + "</b> <span class='meta'>· " + money(x.total_cents) + " booked</span>"; });
+      h += "</div>";
+    }
+
+    // 4. on the books
+    var U = N.upcoming;
+    if (U) h += "<h2>📅 On the books</h2><div class='card'><div class='stat'>" + tile(money(U.next7.total_cents), "next 7 days · " + U.next7.bookings + " bk") +
+      tile(money(U.rest_of_season.total_cents), "rest of season · " + U.rest_of_season.bookings + " bk") + tile(money(U.rest_of_season.due_cents), "owed on those", null, U.rest_of_season.due_cents ? "owe" : "") + "</div>" +
+      "<p class='meta' style='margin:8px 0 0'>Trips from today through " + esc(dayName(U.rest_of_season.until)) + ". The Season tab has them day by day.</p></div>";
+
+    // 5. website + Google
+    var G = N.google || {}, A = N.ga, Q = N.gsc;
+    h += "<h2>🌐 Website &amp; Google</h2>";
+    if (!G.connected) h += "<div class='card'>" + (G.configured ? "<p class='meta'>Sign in once with the Google account that owns Analytics. Read-only.</p><button class='btn primary' id='gConnect' type='button'>Connect Google</button>" : "<p class='meta'>Google sign-in isn't set up yet.</p>") + "</div>";
+    else if (N.errors && N.errors.reconnect) h += "<div class='card err'>Google access expired. <button class='btn primary' id='gConnect' type='button'>Connect Google again</button></div>";
+    if (N.brand === "rea") h += "<div class='card'><p class='meta' style='margin:0'>Rabbit Ears' website (rabbitearsadventures.com) has no Google Analytics on this Google account, so there are no visit numbers for it. Google search numbers for it are below.</p></div>";
     if (A) {
       var t = A.totals;
-      h += "<h2>Website" + (A.active_now != null ? " <span class='meta'>· " + A.active_now + " on the site now</span>" : "") + "</h2><div class='card'><div class='stat'>" + tile(nfmt(t.sessions.cur), "visits", t.sessions.change_pct) + tile(nfmt(t.totalUsers.cur), "people", t.totalUsers.change_pct) + tile((t.engagementRate.cur == null ? "–" : t.engagementRate.cur + "%"), "engaged") + "</div>";
-      if (A.purchases_tracked) h += "<div class='stat' style='margin-top:8px'>" + tile(nfmt(t.ecommercePurchases.cur), "bookings (GA)", t.ecommercePurchases.change_pct) + tile("$" + nfmt(t.purchaseRevenue.cur), "revenue (GA)", t.purchaseRevenue.change_pct) + tile(nfmt(t.newUsers.cur), "new people", t.newUsers.change_pct) + "</div>";
-      if (A.daily.length > 1) { var am = Math.max.apply(null, A.daily.map(function (d) { return d.sessions; }).concat([1])); h += "<div class='spark' aria-label='visits per day'>" + A.daily.map(function (d) { return "<i title='" + esc(d.date) + ": " + d.sessions + "' style='height:" + Math.round(100 * d.sessions / am) + "%'></i>"; }).join("") + "</div>"; }
-      h += "</div>";
-      h += "<h2>Where visitors come from</h2><div class='card'>" + barRows(A.channels, function (x) { return x.sessions; }, function (x) { return x.name; }, function (x) { return "<b>" + nfmt(x.sessions) + "</b> " + chgHtml(x.change_pct) + (A.purchases_tracked ? " <span class='meta'>· " + nfmt(x.purchases) + " booked</span>" : ""); }) + "</div>";
-      h += "<h2>Top sources</h2><div class='card'>" + itable(["Source", "Visits", "Engaged", A.purchases_tracked ? "Booked" : "Key events"], A.sources.map(function (x) { return [esc(x.name), nfmt(x.sessions), x.engaged_pct + "%", nfmt(A.purchases_tracked ? x.purchases : x.key_events)]; })) + "</div>";
-      if (A.campaigns.length) h += "<h2>Campaigns (ads + emails)</h2><div class='card'>" + itable(["Campaign", "Visits", A.purchases_tracked ? "Booked" : "Key events"], A.campaigns.map(function (x) { return [esc(x.name) + "<div class='meta'>" + esc(x.source) + "</div>", nfmt(x.sessions), nfmt(A.purchases_tracked ? x.purchases : x.key_events)]; })) + "</div>";
-      h += "<h2>Pages people land on</h2><div class='card'>" + itable(["Page", "Visits", "Engaged"], A.landing.map(function (x) { return [esc(x.path), nfmt(x.sessions), (x.engaged_pct < 40 ? "<span class='owe'>" + x.engaged_pct + "%</span>" : x.engaged_pct + "%")]; })) + "</div>";
-      var dv = A.devices.reduce(function (n, d) { return n + d.sessions; }, 0);
-      if (dv) h += "<h2>Devices</h2><div class='card'>" + barRows(A.devices, function (x) { return x.sessions; }, function (x) { return x.name.charAt(0).toUpperCase() + x.name.slice(1); }, function (x) { return "<b>" + Math.round(100 * x.sessions / dv) + "%</b>"; }) + "</div>";
-      if (A.places.length) h += "<h2>Where they're from</h2><div class='card'>" + barRows(A.places.slice(0, 10), function (x) { return x.sessions; }, function (x) { return x.name; }, function (x) { return "<b>" + nfmt(x.sessions) + "</b>"; }) + "</div>";
+      h += "<div class='card'><div class='label'><span class='bt bt-csr'>CSR</span> coloradosledrentals.com</div><div class='stat'>" + tile(nfmt(t.sessions.cur), "visits", t.sessions.change_pct) + tile(nfmt(t.totalUsers.cur), "people", t.totalUsers.change_pct) +
+        (A.purchases_tracked ? tile(nfmt(t.ecommercePurchases.cur), "online bookings", t.ecommercePurchases.change_pct) : tile((t.engagementRate.cur == null ? "–" : t.engagementRate.cur + "%"), "stayed (engaged)")) + "</div>" +
+        (A.active_now != null ? "<p class='meta' style='margin:8px 0 0'>" + A.active_now + " on the site right now</p>" : "") +
+        (A.daily.length > 1 ? "<div class='spark'>" + (function () { var m = Math.max.apply(null, A.daily.map(function (d) { return d.sessions; }).concat([1])); return A.daily.map(function (d) { return "<i title='" + esc(d.date) + ": " + d.sessions + "' style='height:" + Math.max(3, Math.round(100 * d.sessions / m)) + "%'></i>"; }).join(""); })() + "</div>" : "") + "</div>";
+      h += "<div class='card'><div class='label'>Where visitors come from</div>" + barRows(A.channels, function (x) { return x.sessions; }, function (x) { return x.name; },
+        function (x) { return "<b>" + nfmt(x.sessions) + "</b> " + chgHtml(x.change_pct) + (A.purchases_tracked && x.purchases ? " <span class='meta'>· " + nfmt(x.purchases) + " booked</span>" : ""); }) +
+        more("Sources, campaigns, pages, devices, cities",
+          "<div class='label'>Top sources</div>" + itable(["Source", "Visits", "Stayed", A.purchases_tracked ? "Booked" : "Actions"], A.sources.map(function (x) { return [esc(x.name), nfmt(x.sessions), x.engaged_pct + "%", nfmt(A.purchases_tracked ? x.purchases : x.key_events)]; })) +
+          (A.campaigns.length ? "<div class='label' style='margin-top:12px'>Campaigns (ads + emails)</div>" + itable(["Campaign", "Visits", A.purchases_tracked ? "Booked" : "Actions"], A.campaigns.map(function (x) { return [esc(x.name) + "<div class='meta'>" + esc(x.source) + "</div>", nfmt(x.sessions), nfmt(A.purchases_tracked ? x.purchases : x.key_events)]; })) : "") +
+          "<div class='label' style='margin-top:12px'>Pages people land on</div>" + itable(["Page", "Visits", "Stayed"], A.landing.map(function (x) { return [esc(x.path), nfmt(x.sessions), (x.engaged_pct < 40 ? "<span class='owe'>" + x.engaged_pct + "%</span>" : x.engaged_pct + "%")]; })) +
+          "<div class='label' style='margin-top:12px'>Devices</div>" + barRows(A.devices, function (x) { return x.sessions; }, function (x) { return x.name.charAt(0).toUpperCase() + x.name.slice(1); }, function (x) { return "<b>" + nfmt(x.sessions) + "</b>"; }) +
+          (A.places.length ? "<div class='label' style='margin-top:12px'>Cities</div>" + barRows(A.places.slice(0, 10), function (x) { return x.sessions; }, function (x) { return x.name; }, function (x) { return "<b>" + nfmt(x.sessions) + "</b>"; }) : "")) + "</div>";
     }
-    var Q = I.gsc;
-    if (Q) {
-      h += "<h2>Google search</h2><div class='card'><div class='stat'>" + tile(nfmt(Q.totals.clicks.cur), "clicks", Q.totals.clicks.change_pct) + tile(nfmt(Q.totals.impressions.cur), "times seen", Q.totals.impressions.change_pct) + tile(Q.totals.position || "–", "avg position") + "</div><p class='meta' style='margin:8px 0 0'>Google's numbers run 2–3 days behind.</p></div>";
-      if (Q.queries.length) h += "<h2>What people search</h2><div class='card'>" + itable(["Search", "Clicks", "Seen", "Pos."], Q.queries.slice(0, 20).map(function (x) { return [esc(x.key), nfmt(x.clicks), nfmt(x.impressions), x.position]; })) + "</div>";
-    }
-    var E = I.email;
-    if (E && E.kinds.length) h += "<h2>Emails</h2><div class='card'>" + itable(["Email", "Sent", "Clicked", "Bounced"], E.kinds.map(function (k) { return [esc(k.kind), nfmt(k.sent), nfmt(k.clicked) + (k.sent >= 5 ? " <span class='meta'>(" + k.click_pct + "%)</span>" : ""), nfmt(k.bounced)]; })) +
-      "<p class='meta' style='margin:8px 0 0'>Clicks are the number to trust. Opens are left out: Apple and Gmail open emails automatically.</p></div>";
-    if (G.connected) h += "<p class='meta' style='margin:16px 0'>Google: " + esc(G.email || "") + (G.ga_name ? " · Analytics: " + esc(G.ga_name) : "") + (G.gsc_site ? " · Search: " + esc(G.gsc_site) : "") + " · <a href='#' id='gChange'>change</a> · <a href='#' id='gOff'>disconnect</a></p>";
+    function searchCard(Q, tag, site) { return "<div class='card'><div class='label'><span class='bt bt-" + tag + "'>" + tag.toUpperCase() + "</span> Google search · " + esc(site) + "</div><div class='stat'>" + tile(nfmt(Q.totals.clicks.cur), "clicks", Q.totals.clicks.change_pct) + tile(nfmt(Q.totals.impressions.cur), "times seen", Q.totals.impressions.change_pct) + tile(Q.totals.position || "–", "avg position") + "</div>" +
+      (Q.queries.length ? more("What people search (" + Q.queries.length + ")", itable(["Search", "Clicks", "Seen", "Pos."], Q.queries.map(function (x) { return [esc(x.key), nfmt(x.clicks), nfmt(x.impressions), x.position]; }))) : "") + "</div>"; }
+    if (Q) h += searchCard(Q, "csr", "coloradosledrentals.com");
+    if (N.gsc_rea) h += searchCard(N.gsc_rea, "rea", "rabbitearsadventures.com");
+    if (Q || N.gsc_rea) h += "<p class='meta' style='margin:-4px 0 8px'>Google's search numbers run 2–3 days behind.</p>";
+
+    // 6. emails
+    var E = N.email;
+    if (E && E.kinds.length) h += "<h2>✉️ Emails</h2><div class='card'>" + itable(["Email", "Sent", "Clicked", "Bounced"], E.kinds.map(function (k) { return [esc(k.kind), nfmt(k.sent), nfmt(k.clicked) + (k.sent >= 5 ? " <span class='meta'>(" + k.click_pct + "%)</span>" : ""), nfmt(k.bounced)]; })) +
+      "<p class='meta' style='margin:8px 0 0'>Clicks are the number to trust; opens are left out (Apple and Gmail open emails automatically).</p></div>";
+
+    // 7. guides (ride date)
+    var ST = N.staffing;
+    if (ride && ST) h += "<h2>🧑‍🏫 Guides</h2><div class='card'>" + (ST.staff.length ? itable(["Guide", "Rides", "Riders"], ST.staff.map(function (x) { return [esc(x.name), nfmt(x.rides), nfmt(x.riders)]; })) : "<p class='meta'>No guides assigned in this period.</p>") +
+      (ST.unassigned.bookings ? "<p class='meta' style='margin:8px 0 0'>" + ST.unassigned.bookings + " booking" + (ST.unassigned.bookings === 1 ? "" : "s") + " (" + ST.unassigned.riders + " riders) had no guide in the app.</p>" : "") + "</div>";
+    if (!ride) h += "<p class='meta' style='margin:6px 0 0'>Switch to <b>By ride date</b> for revenue by trip date and guide workload.</p>";
+
+    // 8. every booking
+    if (SL.items.length) h += "<button class='linkbtn dark' id='nCsv' type='button'>⬇ Download these bookings (CSV)</button>";
+    var shown = SL.items.slice(0, 150);
+    if (shown.length) h += "<h2>Every booking" + (shown.length < T.bookings ? " (latest " + shown.length + " of " + T.bookings + "; the download has them all)" : "") + "</h2>" + more("Show " + shown.length, shown.map(function (x, i) {
+      return "<button class='card' data-ni='" + i + "'><div class='nrow'><span class='meta'>" + (ride ? esc(dayName(x.ride_date)) : "Booked " + esc(ago(x.created_at))) + "</span><b>" + money(x.total_cents) + "</b>" +
+        "<span class='time' style='font-size:17px'>" + esc(x.name || "Guest") + "</span><span>" + (x.due_cents ? "<span class='pill bad'>OWES " + money(x.due_cents) + "</span>" : "<span class='pill good'>PAID</span>") + "</span></div>" +
+        "<div class='meta' style='margin-top:4px'>" + esc(x.label || "") + (ride ? "" : " · rides " + esc(x.ride_date ? dayName(x.ride_date) : "")) + (x.location ? " · " + esc(locLabel(x.location)) : "") + " · " + x.pax + " rider" + (x.pax === 1 ? "" : "s") + "</div>" +
+        "<div style='margin-top:6px'><span class='bt bt-" + (x.brand || "csr") + "'>" + (x.brand === "rea" ? "REA" : "CSR") + "</span> <span class='src'>" + esc(srcLabel(x.source)) + "</span>" + ((x.codes || []).length ? " <span class='meta'>" + esc(x.codes.join(", ")) + "</span>" : "") + "</div></button>"; }).join(""));
+
+    if (G.connected) h += "<p class='meta' style='margin:16px 0'>Google: " + esc(G.email || "") + (G.ga_name ? " · " + esc(G.ga_name) : "") + " · <a href='#' id='gChange'>change</a> · <a href='#' id='gOff'>disconnect</a></p>";
+    var errs = Object.keys(N.errors || {}).filter(function (k) { return k !== "reconnect"; });
+    if (errs.length) h += "<div class='card err'>Some numbers couldn't load: " + errs.map(function (k) { return esc(k); }).join(", ") + ". Tap Refresh.</div>";
     $("main").innerHTML = h;
+
+    each("[data-ni]", function (b) { b.onclick = function () {
+      var it = SL.items[Number(b.getAttribute("data-ni"))]; if (!it || !it.ride_date) return;
+      S.tab = "bookings"; S.open = null;
+      load(it.ride_date).then(function () { if (it.availability_pk && dep(it.availability_pk)) enter(function () { S.open = String(it.availability_pk); }); else scrollTo(0, 0); });
+    }; });
+    if ($("nCsv")) $("nCsv").onclick = function () {
+      var q = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+      var c = function (n) { return ((Number(n) || 0) / 100).toFixed(2); };
+      var lines = [["Company", "Booked", "Ride date", "Guest", "Item", "Location", "Riders", "Subtotal", "Tax", "Total", "Paid", "Owed", "Source", "Discount codes", "Booking"].join(",")].concat(SL.items.map(function (x) {
+        return [x.brand === "rea" ? "REA" : "CSR", (x.created_at || "").slice(0, 10), x.ride_date, x.name, x.label, locLabel(x.location) || x.location, x.pax, c(x.subtotal_cents), c(x.tax_cents), c(x.total_cents), c(x.paid_cents), c(x.due_cents), srcLabel(x.source), (x.codes || []).join(" "), x.pk].map(q).join(","); }));
+      var blob = new Blob([lines.join("\n")], { type: "text/csv" }), a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = "numbers-" + N.window.cur.start + "-to-" + N.window.cur.end + "-" + N.brand + ".csv"; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    };
+    each("[data-actday]", function (b) { b.style.cursor = "pointer"; b.onclick = function () { S.tab = "bookings"; S.open = null; load(b.getAttribute("data-actday")).then(function () { scrollTo(0, 0); }); }; });
     if ($("gConnect")) $("gConnect").onclick = function () { api("GET", "/guide/api/google/connect").then(function (j) { location.href = j.url; }).catch(function (e) { toast(e.message); }); };
-    if ($("gOff")) $("gOff").onclick = function (e) { e.preventDefault(); if (!confirm("Disconnect Google? The website numbers disappear until someone connects again.")) return; api("POST", "/guide/api/google/settings", { disconnect: true }).then(function () { S.ins = null; renderInsights(); }).catch(function (er) { toast(er.message); }); };
+    if ($("gOff")) $("gOff").onclick = function (e) { e.preventDefault(); if (!confirm("Disconnect Google? The website numbers disappear until someone connects again.")) return; api("POST", "/guide/api/google/settings", { disconnect: true }).then(function () { S.num = null; renderNumbers(); }).catch(function (er) { toast(er.message); }); };
     if ($("gChange")) $("gChange").onclick = function (e) { e.preventDefault(); api("POST", "/guide/api/google/settings", { list: true }).then(function (j) {
-      var p = j.properties.map(function (x, i) { return (i + 1) + ". " + x.name + " (" + x.account + ")"; }).join("\n");
-      var pick = prompt("Which Google Analytics property?\n" + p, String(Math.max(1, j.properties.findIndex(function (x) { return x.id === j.ga_property; }) + 1)));
+      var pick = prompt("Which Google Analytics property?\n" + j.properties.map(function (x, i) { return (i + 1) + ". " + x.name + " (" + x.account + ")"; }).join("\n"), String(Math.max(1, j.properties.findIndex(function (x) { return x.id === j.ga_property; }) + 1)));
       var body = {};
       if (pick && j.properties[Number(pick) - 1]) body.ga_property = j.properties[Number(pick) - 1].id;
       if (j.sites.length > 1) { var sp = prompt("Which Search Console site?\n" + j.sites.map(function (x, i) { return (i + 1) + ". " + x; }).join("\n"), String(Math.max(1, j.sites.indexOf(j.gsc_site) + 1))); if (sp && j.sites[Number(sp) - 1]) body.gsc_site = j.sites[Number(sp) - 1]; }
       if (!Object.keys(body).length) return;
-      return api("POST", "/guide/api/google/settings", body).then(function () { S.ins = null; renderInsights(); });
+      return api("POST", "/guide/api/google/settings", body).then(function () { S.num = null; renderNumbers(); });
     }).catch(function (er) { toast(er.message); }); };
   }
+  function renderNumbersHeaderOnly() { S.num = null; renderNumbers(); }
+
   // ── fresh data: "Updated 3:42 PM · Refresh", auto-refresh when you come back to the app or every 2 minutes ──
   function clock(ms) { return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
   function freshLine(at) { at = at || S.loadedAt; return "<div class='fresh'><span>Updated " + (at ? clock(at) : "just now") + "</span><button id='refreshB' type='button'>↻ Refresh</button></div>"; }
   function topLevel() { return S.view && S.day && !S.open && !S.editRun && !S.editTour && !S.editStaff && $("bar").hidden && !document.querySelector(".sheet"); }
   function refreshNow(force) {
-    if (S.tab === "new") { S.newData = null; return renderNew(); }
-    if (S.tab === "insights") return loadInsights(!!force);
+    if (S.tab === "numbers") return loadNumbers(!!force);
     if (S.tab === "snow") return loadSnow(!!force);
     if (S.tab === "season") { S.seasonData = null; return renderSeason(); }
     if (S.tab === "bookings") { DAYC = {}; return load(S.date, true).then(function () { if (force) toast("Up to date"); }); }
@@ -992,7 +1056,7 @@
     if ($("avyB")) $("avyB").onclick = function () { S.snowAvy = !S.snowAvy; renderSnow(); };
   }
 
-  // ── managers: New bookings (made in the last day / week / month), with revenue ──
+  // when a booking was made, in words (Numbers → Every booking)
   function ago(iso) {
     var t = new Date(iso).getTime(), m = Math.round((Date.now() - t) / 60000);
     if (m < 1) return "just now"; if (m < 60) return m + " min ago";
@@ -1000,53 +1064,6 @@
     var y = new Date(td.getTime() - 864e5).toDateString() === d.toDateString();
     return same ? "today " + clock(t) : y ? "yesterday " + clock(t) : d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + " " + clock(t);
   }
-  function renderNew() {
-    $("hd").innerHTML = headerTop("New bookings") + "<div class='seg ndays'>" + [[1, "24 hours"], [7, "7 days"], [30, "30 days"]].map(function (x) {
-      return "<button data-nd='" + x[0] + "' aria-pressed='" + (S.newDays === x[0]) + "'>" + x[1] + "</button>"; }).join("") + "</div>";
-    wireHeader();
-    each("[data-nd]", function (b) { b.onclick = function () { S.newDays = Number(b.getAttribute("data-nd")); S.newData = null; renderNew(); }; });
-    $("bar").hidden = true;
-    var nd = S.newData;
-    if (!nd || nd.days !== S.newDays) {
-      $("main").innerHTML = "<div class='empty'><span class='spin'></span>Loading new bookings…</div>";
-      var want = S.newDays;
-      api("GET", "/guide/api/new?days=" + want).then(function (j) { j.loadedAt = Date.now(); S.newData = j; if (S.tab === "new" && S.newDays === want) renderNew(); })
-        .catch(function (e) { $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
-      return;
-    }
-    var T0 = nd.totals, span = { 1: "the last 24 hours", 7: "the last 7 days", 30: "the last 30 days" }[nd.days];
-    var bars = function (list, label) {
-      var max = Math.max.apply(null, list.map(function (x) { return x.total_cents; }).concat([1]));
-      return list.map(function (x) { return "<div class='rrow'><span><b>" + esc(label(x)) + "</b></span><span><b>" + money(x.total_cents) + "</b> <span class='meta'>· " + x.bookings + " · " + x.riders + " riders</span></span>" +
-        "<i style='width:" + Math.max(2, Math.round(100 * x.total_cents / max)) + "%'></i></div>"; }).join("");
-    };
-    var dayName2 = function (k) { return k === S.today ? "Today" : k === addD(S.today, -1) ? "Yesterday" : dayName(k); };
-    var h = freshLine(nd.loadedAt) + "<div class='card'><div class='stat'><div><b class='big'>" + T0.bookings + "</b><span>new booking" + (T0.bookings === 1 ? "" : "s") + "</span></div>" +
-      "<div><b class='big'>" + money(T0.total_cents) + "</b><span>booked</span></div><div><b class='big'>" + T0.riders + "</b><span>riders</span></div></div>" +
-      "<p class='meta' style='margin:10px 0 0'>Made in " + span + " · " + money(T0.paid_cents) + " paid · " + (T0.due_cents ? "<span class='owe'>" + money(T0.due_cents) + " owed</span>" : "nothing owed") +
-      (nd.cancelled ? " · " + nd.cancelled + " cancelled" : "") + "</p></div>";
-    if (!T0.bookings) h += "<div class='empty'>No new bookings in " + span + ".</div>";
-    else {
-      if (nd.days > 1 && nd.by_day.length > 1) h += "<h2>By day booked</h2><div class='card'>" + bars(nd.by_day, function (x) { return dayName2(x.key); }) + "</div>";
-      h += "<h2>Where they came from</h2><div class='card'>" + bars(nd.by_source, function (x) { return x.key; }) + "</div>";
-      h += "<h2>Where they ride</h2><div class='card'>" + bars(nd.by_location, function (x) { return (S.day.locations || []).filter(function (l) { return l.key === x.key; }).map(function (l) { return l.label; })[0] || "Other"; }) + "</div>";
-      h += "<h2>Every booking</h2>" + nd.items.filter(function (x) { return x.status === "booked"; }).map(function (x, i) {
-        return "<button class='card' data-ni='" + i + "'><div class='nrow'><span class='meta'>Booked " + esc(ago(x.created_at)) + "</span><b>" + money(x.total_cents) + "</b>" +
-          "<span class='time' style='font-size:17px'>" + esc(x.name || "Guest") + "</span><span>" + (x.due_cents ? "<span class='pill bad'>OWES " + money(x.due_cents) + "</span>" : "<span class='pill good'>PAID</span>") + "</span></div>" +
-          "<div class='meta' style='margin-top:4px'>" + esc(x.label || "") + " · " + esc(x.ride_date ? dayName(x.ride_date) : "") + (x.start_at ? " " + esc(time(x.start_at)) : "") +
-          (x.location ? " · " + esc(locLabel(x.location)) : "") + " · " + x.pax + " rider" + (x.pax === 1 ? "" : "s") + "</div>" +
-          "<div style='margin-top:6px'><span class='src'>" + esc(srcLabel(x.source)) + "</span> <span class='meta'>" + esc(x.system) + "</span></div></button>";
-      }).join("");
-    }
-    $("main").innerHTML = h;
-    var live = nd.items.filter(function (x) { return x.status === "booked"; });
-    each("[data-ni]", function (b) { b.onclick = function () {
-      var it = live[Number(b.getAttribute("data-ni"))]; if (!it || !it.ride_date) return;
-      S.tab = "bookings"; S.open = null;
-      load(it.ride_date).then(function () { if (it.availability_pk && dep(it.availability_pk)) enter(function () { S.open = String(it.availability_pk); }); else scrollTo(0, 0); });
-    }; });
-  }
-
   // ── one ride: claim, manifest, photos, ride log ──
   // what was rented / booked, added up across the sleds (riders) on the booking
   function rentalHtml(d, r) {

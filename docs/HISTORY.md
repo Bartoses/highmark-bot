@@ -1147,3 +1147,21 @@ per client, per the locked design decision in the Roadmap.
   BUSINESS (booked last 7 days vs prior + yesterday, next 7 days + busiest day + main location, discounts / top web button / lead time,
   website visits once Google is connected, recap clicks) · snow · 4-item reply menu. Replaces the cards + BOOKED + INSIGHTS sections
   for those phones (other roles keep the cards). Parts are now sent 4 s apart (1.1 s let them arrive out of order).
+- 2026-12-19 — Guide app **Numbers** tab (`numbersReport.js`, GET /guide/api/numbers, managers only) replaces the New tab, the Insights tab and
+  Season → Report, which overlapped (Sean: "one source"). One date picker (Yesterday · 7 days · 28 days · Season so far · Custom), always
+  compared with the same time last year (rolling ranges 364 days back = same weekdays; season/custom = same dates), counted by day booked
+  or (switch) ride date. Sections: Act on (money owed in the next 14 days, tours with no guide in the next 7, weak landing page, page-2
+  Google search, recap photos) · Sales · Where bookings come from (source, website buttons, partners, discount codes) · On the books (next
+  7 days, rest of season, owed) · Website & Google (GA4 + Search Console for the same window) · Emails · Guides (ride date) · Every booking.
+  Our own CSR/REA FareHarbor "affiliate" shows as "Booked by staff". The Season tab is the day-by-day calendar with a link to Season numbers.
+- 2026-12-19 — Numbers: **company switch** Both · CSR · Rabbit Ears (FareHarbor `company` = rabbitearsadventures → REA; everything else incl.
+  Polaris rentals = CSR). "Both" adds a By company card (each company + its change vs last year + the grand total); every booking carries a
+  CSR/REA tag (blue/orange). Google search shows both sites (coloradosledrentals.com + rabbitearsadventures.com from Search Console);
+  Google Analytics only covers coloradosledrentals.com (no REA property on the account). Morning text: booked line splits CSR/REA, and
+  managers' app link opens Numbers (`📊 Numbers + today's rides: …&tab=numbers`).
+- 2026-12-19 — Numbers, from Sean's FareHarbor reports (Overview / Customers / Daily Bookings): **Money in** = payments by the day they were
+  paid (+ refunds, net, card/cash) from `payments` in the FH payload — CSR last 7 days $25,203.36, the same as FareHarbor's "Gross transaction
+  collected"; **new vs returning customers** (a customer with a booking made before the period); sources renamed to FareHarbor's
+  online / offline split ("Online (website)" = a website reference, "Staff (phone / in person)" = none / our own affiliate / Polaris walk-in);
+  **This year** range; ride-date **day-by-item table** (subtotal / tax / total, like Daily Bookings); **CSV download** of the bookings.
+  Reads only the payload keys the numbers use (`slimRow`) in 400-row pages with retries; long ranges cached 30 min (a year takes ~25 s cold).

@@ -147,7 +147,9 @@ export function guideLinkUrl(baseUrl, { phone, now = new Date(), secret = linkSe
 export function guideBriefingLine({ baseUrl, phone, role, timeOfDay = "morning", now = new Date(), enabled = process.env.GUIDE_APP_LINKS === "true" }) {
   if (!enabled || timeOfDay !== "morning" || !accessFor(role)) return null;
   const url = guideLinkUrl(baseUrl, { phone, now });
-  return url ? `📸 Log today's rides + photos: ${url}` : null;
+  if (!url) return null;
+  // managers land on Numbers (Today is one tap away); everyone else on today's rides
+  return accessFor(role) === "manager" ? `📊 Numbers + today's rides: ${url}&tab=numbers` : `📸 Log today's rides + photos: ${url}`;
 }
 
 // ── FareHarbor guide field (if they start using it): a custom field named guide/staff, else the headline ──
@@ -478,7 +480,7 @@ async function loadBookingRows(crm, fromIso, toIso, { max = 6000 } = {}) {
 const dayStartIso = (date, tz = GUIDE_TZ) => { const x = new Date(`${date}T00:00:00Z`); x.setUTCHours(x.getUTCHours() - 12); return x.toISOString(); };
 
 // Group many days of booking rows into { date: departures[] } with assignees resolved (one assignments read).
-async function loadDays(crm, db1, { from, to, clientId = "csr_rea", tz = GUIDE_TZ, staff = null }) {
+export async function loadDays(crm, db1, { from, to, clientId = "csr_rea", tz = GUIDE_TZ, staff = null }) {
   const end = new Date(`${addDays(to, 1)}T00:00:00Z`); end.setUTCHours(end.getUTCHours() + 12);
   const [rows, tours, st] = await Promise.all([
     loadBookingRows(crm, dayStartIso(from, tz), end.toISOString()),

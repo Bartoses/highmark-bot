@@ -3267,6 +3267,7 @@ async function main() {
     await testWaiverImport();         // Smartwaiver → waivers + contacts: email-match dedupe, consent only from verified+ticked, never downgrade, no DOB/DL
     await testOutboundMessaging();    // send API + queue + Resend webhook + suppression: consent enforced server-side, idempotent, fail-closed
     await testRideRecap();            // Ride Recap: item mapping, eligibility, missing-data rules, links/UTM, settings, referral hook, Gmail contract, snapshots
+    await testNumbers();              // Guide app Numbers tab: one date picker, same time last year, sales + sources + website + guides
     await testGoogleInsights();       // Guide app Insights: Google Analytics + Search Console + bookings + emails
     await testSnowReport();           // Snow tab: SNOTEL + NWS + CAIC + alerts, and the bot's snow knowledge
     await testGuideApp();             // Guide Ride Log slice 1: signed links, departures, claim/split, log, photos, recap uses them
@@ -19168,6 +19169,66 @@ async function testRideMedia() {
     JSON.stringify(Array.from(ctx.HM_EMAIL_IMAGE_TYPES)) === JSON.stringify(M.EMAIL_IMAGE_TYPES));
 }
 
+async function testNumbers() {
+  const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, detail || "expected truthy");
+  const N = await import("./numbersReport.js");
+  const today = "2026-12-19";
+  const w7 = N.numbersWindow({ range: "7", today }), wy = N.numbersWindow({ range: "yesterday", today }), ws = N.numbersWindow({ range: "season", today });
+  chk("numbers: 7 days = Dec 12–18, compared with the same weekdays last year (364 days back)", w7.cur.start === "2026-12-12" && w7.cur.end === "2026-12-18" && w7.prev.start === "2025-12-13" && w7.prev.end === "2025-12-19", JSON.stringify(w7));
+  chk("numbers: yesterday = Dec 18 vs the same weekday last year", wy.cur.start === "2026-12-18" && wy.cur.end === "2026-12-18" && wy.prev.start === "2025-12-19", JSON.stringify(wy));
+  chk("numbers: season = Nov 1 → yesterday vs the same dates last season", ws.cur.start === "2026-11-01" && ws.cur.end === "2026-12-18" && ws.prev.start === "2025-11-01" && ws.prev.end === "2025-12-18" && /Season 2026\/27/.test(ws.label), JSON.stringify(ws));
+  const wc = N.numbersWindow({ range: "custom", from: "2026-12-01", to: "2026-12-10", today });
+  chk("numbers: custom dates vs the same dates last year; bad custom dates fall back to 7 days", wc.cur.start === "2026-12-01" && wc.prev.start === "2025-12-01" && wc.prev.end === "2025-12-10"
+    && N.numbersWindow({ range: "custom", from: "2026-12-10", to: "2026-12-01", today }).range === "7" && N.numbersWindow({ range: "junk", today }).range === "7");
+  // sales summary
+  const fh = (pk, booked, start, cents, extra = {}) => ({ fareharbor_pk: pk, status: extra.status ?? "booked", booked_at: booked, start_at: start, customer_count: 2, location: null, total_cents: null,
+    raw_payload: { booking: { receipt_total: cents, amount_paid: extra.paid ?? cents, online_booking_references: extra.ref ?? "", affiliate_company: extra.aff ? { name: extra.aff } : null,
+      line_items: extra.code ? [{ offset: -1000, discount_code: extra.code }] : [], availability: { item: { name: "Polaris 850 Khaos 155\" Slash • Steamboat" }, pk: 1 }, contact: { name: "Ann Lee" } } } });
+  const rows = [fh("#1", "2026-12-13T17:00:00Z", "2026-12-20T15:00:00Z", 50000, { ref: "homepage", code: "sendit10", paid: 20000 }), fh("#2", "2026-12-14T17:00:00Z", "2026-12-21T15:00:00Z", 30000, { aff: "Colorado Sled Rentals" }),
+    fh("#3", "2026-12-14T18:00:00Z", "2026-12-22T15:00:00Z", 40000, { status: "cancelled" }), fh("#4", "2026-12-14T19:00:00Z", "2026-12-22T15:00:00Z", 99999, { status: "rebooked" }),
+    { fareharbor_pk: "CO-AB1-XYZ", status: "booked", booked_at: "2026-12-15T17:00:00Z", start_at: "2026-12-30T15:00:00Z", customer_count: 1, total_cents: 40000, total_paid_cents: 40000, booking_source: "online", location: "kremmling", product_title: "RZR", raw_payload: {} }];
+  const S1 = N.summarizeSales(rows, [], { basis: "made" });
+  chk("numbers: sales count booked rows only (cancelled counted apart, rebooked halves left out), owed from FareHarbor payments",
+    S1.totals.bookings === 3 && S1.totals.total_cents === 120000 && S1.totals.due_cents === 30000 && S1.cancelled.bookings === 1 && S1.cancelled.total_cents === 40000, JSON.stringify([S1.totals, S1.cancelled]));
+  chk("numbers: our own CSR/REA 'affiliate' shows as staff-booked, not a partner; codes + website button kept",
+    S1.by_source.some(x => x.key === "Staff (phone / in person)") && !S1.partners.length && S1.discounts.by_code[0]?.key === "SENDIT10" && S1.website_buttons[0]?.key === "homepage", JSON.stringify([S1.by_source, S1.partners]));
+  chk("numbers: by-day uses the booked date, or the ride date with the switch", S1.by_day.map(d => d.key).join() === "2026-12-13,2026-12-14,2026-12-15"
+    && N.summarizeSales(rows, [], { basis: "ride" }).by_day.map(d => d.key).join() === "2026-12-20,2026-12-21,2026-12-30");
+  const cmp = N.compareTotals(S1.totals, { bookings: 2, riders: 4, total_cents: 100000, due_cents: 0, discount_cents: 0 });
+  chk("numbers: compare gives % vs last year, null when there's nothing to compare", cmp.total_cents.change_pct === 20 && cmp.due_cents.change_pct === null && N.compareTotals(S1.totals, null).bookings.change_pct === null);
+  // act on
+  const days = new Map([["2026-12-20", [{ type: "rea", label: "Grand Tour", start_at: "2026-12-20T10:00:00", bookings: [{ pk: "#a", pax: 2 }, { pk: "#b", pax: 3 }], assignees: [{ name: "God", booking_pks: ["#a"] }] },
+    { type: "rental", label: "Rental", start_at: "2026-12-20T08:00:00", bookings: [{ pk: "#c", pax: 1 }], assignees: [] }]],
+    ["2026-12-21", [{ type: "backcountry", label: "Backcountry", start_at: "2026-12-21T08:00:00", bookings: [{ pk: "#d", pax: 2 }], assignees: [{ name: "Turbo" }] }]]]);
+  const open = N.toursWithoutGuide(days);
+  chk("numbers: tours with no guide skip rentals and count a split ride with an uncovered booking", open.length === 1 && open[0].label === "Grand Tour" && open[0].riders === 3, JSON.stringify(open));
+  const acts = N.actOn({ owed: [{ name: "Austin", due_cents: 231900, ride_date: "2026-12-20" }], unassigned: open, ga: { purchases_tracked: true, landing: [{ path: "/k", sessions: 90, engaged_pct: 30 }] },
+    gsc: { queries: [{ key: "colorado sled rentals", position: 6, impressions: 900 }, { key: "steamboat snowmobile", position: 7.2, impressions: 400 }] }, email: { kinds: [{ kind: "Ride recaps", sent: 6, clicked: 0 }] } });
+  const at = acts.map(a => a.text).join(" | ");
+  chk("numbers: Act on = money owed, tours without a guide, weak page, page-2 search (not our own name), recap photos; max 5",
+    acts.length === 5 && /Collect \$2,319 from 1 booking/.test(at) && /1 tour in the next 7 days has no guide/.test(at) && /\/k gets 90 visits/.test(at) && /"steamboat snowmobile"/.test(at) && /6 ride recap emails/.test(at), at);
+  rows[1].company = "rabbitearsadventures";
+  const bs = N.brandSplit(rows, [], [], { basis: "made" });
+  chk("numbers: CSR vs REA split adds up to the grand total; Polaris rentals count as CSR", N.brandOf({ company: "rabbitearsadventures" }) === "rea" && N.brandOf({ company: null }) === "csr"
+    && bs.rea.totals.total_cents === 30000 && bs.csr.totals.total_cents === 90000 && bs.csr.totals.total_cents + bs.rea.totals.total_cents === S1.totals.total_cents && bs.rea.compare.bookings.change_pct === null, JSON.stringify(bs));
+  const wyr = N.numbersWindow({ range: "year", today });
+  chk("numbers: this year = Jan 1 → yesterday vs the same dates last year", wyr.cur.start === "2026-01-01" && wyr.cur.end === "2026-12-18" && wyr.prev.start === "2025-01-01" && wyr.prev.end === "2025-12-18", JSON.stringify(wyr));
+  const pay = N.summarizePayments([{ raw_payload: { booking: { payments: [
+      { pk: 1, status: "succeeded", type: "card", created_at: "2026-12-14T10:00:00-0700", initial_amount_paid: 50000, amount_paid: 30000, refunds: [{ created_at: "2026-12-15T10:00:00-0700", amount_refunded: 20000, is_cancelled: false }] },
+      { pk: 2, status: "succeeded", type: "in-store", in_store_payment_type: "{\"pk\": 1, \"name\": \"Cash\"}", created_at: "2026-12-16T10:00:00-0700", initial_amount_paid: 10000 },
+      { pk: 3, status: "succeeded", type: "card", created_at: "2026-11-01T10:00:00-0700", initial_amount_paid: 99999 }] } } },
+    { payments_old: [{ pk: 1, status: "succeeded", type: "card", created_at: "2026-12-14T10:00:00-0700", initial_amount_paid: 50000 }] }], w7.cur);
+  chk("numbers: money in = payments by their own date (full charge, refunds separate), cash named, outside the window and repeats skipped",
+    pay.collected_cents === 60000 && pay.refunds_cents === 20000 && pay.net_cents === 40000 && pay.by_type.map(x => x.key).join() === "Card,Cash", JSON.stringify(pay));
+  chk("numbers: sources in FareHarbor's words (online = website, staff = phone / in person), Polaris walk-ins merge in",
+    N.sourceLike({ kind: "website", label: "Website" }).label === "Online (website)" && N.sourceLike({ kind: "direct", label: "Direct" }).label === "Staff (phone / in person)"
+    && N.sourceLike({ kind: "mpwr", label: "Phone / walk-in" }).label === "Staff (phone / in person)" && N.sourceLike({ kind: "partner", label: "Moving Mountains" }).label === "Moving Mountains");
+  const slim = N.slimRow({ w_receipt_total: 100, o_receipt_total: null, w_pk: null, o_pk: 7, other: 1 });
+  chk("numbers: slim rows rebuild the booking from either payload shape", slim.raw_payload.booking.receipt_total === 100 && slim.raw_payload.booking.pk === 7 && slim.other === 1 && !("w_pk" in slim));
+  const no = await N.handleNumbers({ requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });
+  chk("numbers: guides and shop staff get 403", no.status === 403);
+}
+
 async function testGoogleInsights() {
   const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, detail || "expected truthy");
   const G = await import("./googleInsights.js");
@@ -19471,6 +19532,7 @@ async function testGuideApp() {
     chk("briefing: morning text gets the ride-log link for ride-log roles only, and only when GUIDE_APP_LINKS is on",
       /^📸 Log today's rides \+ photos: https:\/\/app\.test\/guide\?t=/.test(line() ?? "") && line({ timeOfDay: "evening" }) === null
       && line({ role: "mechanic" }) === null && line({ enabled: false }) === null);
+    chk("briefing: managers' link opens the Numbers tab", /^📊 Numbers \+ today's rides: https:\/\/app\.test\/guide\?t=.*&tab=numbers$/.test(line({ role: "owner" }) ?? ""), line({ role: "owner" }));
     // ── FareHarbor guide field (either place) + staff match ──
     const fhRow = (av) => ({ raw_payload: { booking: { availability: av } } });
     chk("FareHarbor guide: read from a custom field named guide/staff, else the headline",
