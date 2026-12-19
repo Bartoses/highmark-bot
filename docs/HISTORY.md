@@ -1170,3 +1170,10 @@ per client, per the locked design decision in the Roadmap.
   a 2×2 headline card (Booked, Bookings, Money in, Still owed, each ▲▼ vs last year) sits above Act on; a scrollable "jump to" row
   (Act on · Sales · Sources · On the books · Website · Emails · Bookings); tappable Act-on rows show a ›; "turn on FareHarbor's GA
   setting" only shows when a busy period (300+ visits) has no purchase events at all (it was firing on quiet days).
+- 2026-12-19 — Numbers speed (Sean: "improve performance and response times"; cold opens took 3–9 s): three server caches — date-independent
+  data (next 14 days, next 7 days' tours, rest of season, Google connection) 5 min; one entry per date range + count-by holding BOTH
+  companies (bookings, last year, payments, Google, returning customers) 10 min / 30 min for long ranges, so switching Both / CSR / REA
+  needs no read; finished answers per view. All reads in a step run at once (REA Search Console no longer waits for the rest).
+  `warmNumbers` refills 7 days / yesterday / season / 28 days every 8 min, 6 am – 10 pm MT (web process, not in TEST_MODE). The phone keeps
+  the last answer for its 6 most recent views and opens them instantly with "Updating…" while it refreshes. Local: cold 2 s, other
+  ranges ~1 s, company switch < 0.1 s.

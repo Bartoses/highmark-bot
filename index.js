@@ -98,7 +98,7 @@ import { handleTrackClick, handleTrackOpen } from "./emailTracking.js";
 import { renderSharePage, renderRidePage, renderPhotosPage, loadShareContext } from "./rideRecap.js";
 import { handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew, handleGuideSnow, requireManager as guideRequireManager } from "./guideApp.js";
 import { handleInsights, handleGoogleConnect, handleGoogleCallback, handleGoogleSettings } from "./googleInsights.js";
-import { handleNumbers } from "./numbersReport.js";
+import { handleNumbers, warmNumbers } from "./numbersReport.js";
 
 const app = express();
 app.set("trust proxy", 1); // Railway sits behind a proxy — required for express-rate-limit + req.ip to work correctly
@@ -2471,6 +2471,12 @@ async function main() {
   initCRM(app, crmSupabase).catch(console.error);
   initKnowledgeBase(supabase, anthropic).catch(console.error);
   initClients(supabase).catch(console.error);
+  // Guide app Numbers: keep the common views ready (6 am – 10 pm MT) so managers rarely wait. Never in TEST_MODE.
+  if (crmSupabase && process.env.TEST_MODE !== "true") {
+    const warm = () => warmNumbers(guideDeps()).catch((e) => console.warn("[NUMBERS] warm-up:", e.message));
+    setTimeout(warm, 45e3);
+    setInterval(warm, 8 * 60e3).unref?.();
+  }
 }
 
 // Safety net — log unhandled rejections without crashing the process.
