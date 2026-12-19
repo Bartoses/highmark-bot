@@ -1080,7 +1080,7 @@ export function groupTours(rows) {
   return [...by.values()].sort((a, b) => (order[a.type] - order[b.type]) || a.label.localeCompare(b.label));
 }
 
-async function requireManager(deps, t) {
+export async function requireManager(deps, t) {
   const a = await authed(deps, t); if (a.error) return a;
   if (a.me.access !== "manager") return { error: { status: 403, body: { error: "Managers only" } } };
   return a;

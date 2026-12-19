@@ -24,7 +24,7 @@
   .chips.scroll .chip { flex:none; }
   #nav { position:fixed; left:0; right:0; bottom:0; z-index:8; background:#fff; border-top:1px solid var(--line); display:flex; padding:4px 4px calc(4px + env(safe-area-inset-bottom)); box-shadow:0 -2px 12px rgba(6,18,31,.06); }
   #nav[hidden] { display:none; }
-  #nav button { flex:1; border:0; background:none; font-family:inherit; color:var(--muted); padding:6px 2px 4px; min-height:56px; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; font-weight:700; }
+  #nav button { flex:1; min-width:0; border:0; background:none; font-family:inherit; color:var(--muted); padding:6px 2px 4px; min-height:56px; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; font-weight:700; }
   #nav button .i { font-size:22px; line-height:1; }
   #nav button[aria-current="page"] { color:var(--acc); }
   #nav button[aria-current="page"] .i { transform:scale(1.08); }
@@ -137,6 +137,12 @@
   .bguide select { padding:8px 10px; font-size:15px; }
   .stat { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
   .stat div { background:#F4F6F8; border-radius:10px; padding:8px; } .stat b { display:block; font-size:18px; } .stat span { font-size:12px; color:var(--muted); }
+  .ins-f { display:flex; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:15px; line-height:1.35; } .ins-f:first-child { border-top:0; }
+  .ins-f b { flex:none; width:22px; text-align:center; }
+  .chg { font-size:12px; font-weight:800; } .chg.up { color:var(--ok); } .chg.down { color:var(--warn); }
+  .spark { display:flex; align-items:flex-end; gap:2px; height:56px; margin-top:10px; } .spark i { flex:1; background:var(--acc); border-radius:2px 2px 0 0; min-height:2px; opacity:.85; }
+  .itab { width:100%; border-collapse:collapse; font-size:14px; } .itab td, .itab th { padding:7px 4px; border-top:1px solid var(--line); text-align:right; } .itab th { font-size:12px; color:var(--muted); font-weight:700; border-top:0; }
+  .itab td:first-child, .itab th:first-child { text-align:left; word-break:break-word; } .ins-steps li { margin:6px 0; }
   .rrow { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
   .rrow:first-of-type { border-top:0; } .rrow i { grid-column:1 / -1; height:6px; border-radius:3px; background:var(--acc); display:block; }
   .unit { display:inline-flex; align-items:center; gap:4px; font-size:14px; font-weight:700; background:#FFF3DF; color:#7A4E0F; border-radius:8px; padding:4px 8px; margin:6px 6px 0 0; }
@@ -229,7 +235,7 @@
   var TEAM = null;
   try { TEAM = JSON.parse(localStorage.getItem("guideTeam") || "null"); } catch (e) { TEAM = null; }
   if (!T && TEAM && TEAM.code && TEAM.phone) T = "team:" + TEAM.code + ":" + TEAM.phone;
-  var S = { day: null, date: null, today: null, open: null, tab: "bookings", sub: "tours", admin: null, editTour: null, editStaff: null, uploading: 0, queue: [], drafts: {}, view: null, loc: null, season: false, seasonData: null, seasonTab: "days", editRun: null, newData: null, newDays: 7, loadedAt: 0, snow: null, snowAt: 0, snowMetric: "next7", snowPick: null, snowMore: false, snowAvy: false };
+  var S = { day: null, date: null, today: null, open: null, tab: "bookings", sub: "tours", admin: null, editTour: null, editStaff: null, uploading: 0, queue: [], drafts: {}, view: null, loc: null, season: false, seasonData: null, seasonTab: "days", editRun: null, newData: null, newDays: 7, ins: null, insDays: 7, loadedAt: 0, snow: null, snowAt: 0, snowMetric: "next7", snowPick: null, snowMore: false, snowAvy: false };
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var COND = [["fresh_snow", "Fresh snow"], ["bluebird", "Bluebird"], ["snowing", "Snowing"], ["windy", "Windy"], ["cold", "Cold"]];
@@ -373,7 +379,7 @@
   })();
   // ── bottom tab bar (Today · Season · New · Snow · Settings for managers; Today · Upcoming · Snow for everyone else) ──
   function navItems() {
-    return S.view === "manager" ? [["bookings", "📅", "Today"], ["season", "🗓️", "Season"], ["new", "✨", "New"], ["snow", "❄️", "Snow"], ["settings", "⚙️", "Settings"]]
+    return S.view === "manager" ? [["bookings", "📅", "Today"], ["season", "🗓️", "Season"], ["new", "✨", "New"], ["insights", "📈", "Insights"], ["snow", "❄️", "Snow"], ["settings", "⚙️", "Settings"]]
       : [["bookings", "📅", "Today"], ["season", "🗓️", "Upcoming"], ["snow", "❄️", "Snow"]];
   }
   function renderNav() {
@@ -405,6 +411,7 @@
     if (S.editRun) return renderRunEdit();
     if (S.tab === "season") return renderSeason();
     if (S.tab === "new" && S.view === "manager") return renderNew();
+    if (S.tab === "insights" && S.view === "manager") return renderInsights();
     if (S.tab === "snow") return renderSnow();
     if (S.open && dep(S.open)) renderRide(dep(S.open)); else { S.open = null; renderList(); }
   }
@@ -734,12 +741,108 @@
     $("main").innerHTML = h;
   }
 
+
+  // ── Insights (managers): website (Google Analytics), Google search (Search Console), bookings + emails ──
+  function loadInsights(force) {
+    var want = S.insDays;
+    if (!S.ins) $("main").innerHTML = "<div class='empty'><span class='spin'></span>Loading insights… (Google can take a few seconds)</div>";
+    return api("GET", "/guide/api/insights?days=" + want + (force ? "&fresh=1" : "")).then(function (j) { j.loadedAt = Date.now(); S.ins = j; if (S.tab === "insights" && S.insDays === want) renderInsights(); if (force) toast("Up to date"); })
+      .catch(function (e) { if (S.tab === "insights") $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
+  }
+  function nfmt(x) { return Math.round(Number(x) || 0).toLocaleString("en-US"); }
+  function chgHtml(p) { if (p == null) return ""; var r = Math.round(p); return "<span class='chg " + (r > 0 ? "up" : r < 0 ? "down" : "") + "'>" + (r > 0 ? "▲ " + r : r < 0 ? "▼ " + Math.abs(r) : "–") + "%</span>"; }
+  function tile(v, label, p) { return "<div><b>" + v + "</b><span>" + esc(label) + " " + chgHtml(p) + "</span></div>"; }
+  function barRows(list, val, label, right) {
+    var max = Math.max.apply(null, list.map(val).concat([1]));
+    return list.map(function (x) { return "<div class='rrow'><span><b>" + esc(label(x)) + "</b></span><span>" + right(x) + "</span><i style='width:" + Math.max(2, Math.round(100 * val(x) / max)) + "%'></i></div>"; }).join("");
+  }
+  function itable(head, rows) { return "<table class='itab'><tr>" + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</table>"; }
+  var ICON = { good: "✅", watch: "⚠️", info: "💡", idea: "🎯" };
+  function renderInsights() {
+    $("hd").innerHTML = headerTop("Insights") + "<div class='seg idays'>" + [[7, "7 days"], [28, "28 days"], [90, "90 days"]].map(function (x) {
+      return "<button data-id='" + x[0] + "' aria-pressed='" + (S.insDays === x[0]) + "'>" + x[1] + "</button>"; }).join("") + "</div>";
+    wireHeader();
+    each("[data-id]", function (b) { b.onclick = function () { S.insDays = Number(b.getAttribute("data-id")); S.ins = null; renderInsights(); }; });
+    $("bar").hidden = true;
+    var I = S.ins;
+    if (!I || I.days !== S.insDays) { S.ins = null; return loadInsights(false); }
+    var G = I.google || {}, h = freshLine(I.loadedAt);
+    var w = I.window && I.window.cur, span = w ? dayName(w.start) + " – " + dayName(w.end) : "";
+    h += "<p class='meta' style='margin:0 0 8px'>" + esc(span) + " vs the " + I.days + " days before</p>";
+    // connect card
+    if (!G.connected) {
+      h += "<div class='card'><b>Connect Google to see website traffic</b>";
+      if (G.missing_table) h += "<p class='meta'>Waiting on a one-time database step (google_connections table).</p>";
+      else if (!G.configured) h += "<p class='meta'>Google sign-in isn't switched on yet. Steps (one time, about 10 minutes):</p><ol class='ins-steps meta'>" +
+        "<li>Open console.cloud.google.com signed in as sean@coloradosledrentals.com → create a project “CSR Insights”.</li>" +
+        "<li>APIs &amp; Services → Enable: <b>Google Analytics Data API</b>, <b>Google Analytics Admin API</b>, <b>Google Search Console API</b>.</li>" +
+        "<li>OAuth consent screen → User type <b>Internal</b> → app name “CSR Insights”.</li>" +
+        "<li>Credentials → Create OAuth client ID → <b>Web application</b> → Authorized redirect URI:<br><code style='word-break:break-all'>" + esc(G.redirect_uri || "") + "</code></li>" +
+        "<li>In Railway (highmark-bot service → Variables) add <b>GOOGLE_OAUTH_CLIENT_ID</b> and <b>GOOGLE_OAUTH_CLIENT_SECRET</b>.</li></ol>";
+      else h += "<p class='meta'>Sign in once with the Google account that owns Analytics and Search Console. Read-only: nothing on Google is changed.</p><button class='btn primary' id='gConnect' type='button'>Connect Google</button>";
+      h += "</div>";
+    } else if (I.errors && I.errors.reconnect) h += "<div class='card err'>Google access expired. <button class='btn primary' id='gConnect' type='button'>Connect Google again</button></div>";
+    // findings
+    if ((I.findings || []).length) h += "<h2>What stands out</h2><div class='card'>" + I.findings.map(function (f) { return "<div class='ins-f'><b>" + (ICON[f.tone] || "•") + "</b><span>" + esc(f.text) + "</span></div>"; }).join("") + "</div>";
+    var errs = Object.keys(I.errors || {}).filter(function (k) { return k !== "reconnect"; });
+    if (errs.length) h += "<div class='card err'>" + errs.map(function (k) { return esc(k) + ": " + esc(I.errors[k]); }).join("<br>") + "</div>";
+    // bookings (always)
+    var B = I.bookings;
+    if (B) {
+      var T = B.totals;
+      h += "<h2>Bookings made</h2><div class='card'><div class='stat'>" + tile(nfmt(T.bookings.cur), "bookings", T.bookings.change_pct) + tile(money(T.revenue_cents.cur), "booked", T.revenue_cents.change_pct) + tile(nfmt(T.riders), "riders") + "</div>";
+      if (B.daily.length > 1) { var bm = Math.max.apply(null, B.daily.map(function (d) { return d.bookings; }).concat([1])); h += "<div class='spark' aria-label='bookings per day'>" + B.daily.map(function (d) { return "<i title='" + esc(d.date) + "' style='height:" + Math.round(100 * d.bookings / bm) + "%'></i>"; }).join("") + "</div>"; }
+      h += "</div>";
+      if (B.by_source.length) h += "<h2>How they booked</h2><div class='card'>" + barRows(B.by_source, function (x) { return x.revenue_cents; }, function (x) { return x.key; }, function (x) { return "<b>" + money(x.revenue_cents) + "</b> <span class='meta'>· " + x.bookings + "</span>"; }) + "</div>";
+      if (B.website_buttons.length) h += "<h2>Website buttons that booked</h2><div class='card'><p class='meta' style='margin:0 0 4px'>The FareHarbor link on your site the guest clicked to book.</p>" + barRows(B.website_buttons.slice(0, 8), function (x) { return x.revenue_cents; }, function (x) { return x.key; }, function (x) { return "<b>" + money(x.revenue_cents) + "</b> <span class='meta'>· " + x.bookings + "</span>"; }) + "</div>";
+      if (B.codes.length) h += "<h2>Discounts used</h2><div class='card'>" + barRows(B.codes.slice(0, 8), function (x) { return x.bookings; }, function (x) { return x.key; }, function (x) { return "<b>" + x.bookings + "</b> <span class='meta'>· " + money(x.revenue_cents) + " booked</span>"; }) + "</div>";
+      if (B.partners.length) h += "<h2>Partners &amp; agencies</h2><div class='card'>" + barRows(B.partners, function (x) { return x.revenue_cents; }, function (x) { return x.key; }, function (x) { return "<b>" + money(x.revenue_cents) + "</b> <span class='meta'>· " + x.bookings + "</span>"; }) + "</div>";
+    }
+    // website
+    var A = I.ga;
+    if (A) {
+      var t = A.totals;
+      h += "<h2>Website" + (A.active_now != null ? " <span class='meta'>· " + A.active_now + " on the site now</span>" : "") + "</h2><div class='card'><div class='stat'>" + tile(nfmt(t.sessions.cur), "visits", t.sessions.change_pct) + tile(nfmt(t.totalUsers.cur), "people", t.totalUsers.change_pct) + tile((t.engagementRate.cur == null ? "–" : t.engagementRate.cur + "%"), "engaged") + "</div>";
+      if (A.purchases_tracked) h += "<div class='stat' style='margin-top:8px'>" + tile(nfmt(t.ecommercePurchases.cur), "bookings (GA)", t.ecommercePurchases.change_pct) + tile("$" + nfmt(t.purchaseRevenue.cur), "revenue (GA)", t.purchaseRevenue.change_pct) + tile(nfmt(t.newUsers.cur), "new people", t.newUsers.change_pct) + "</div>";
+      if (A.daily.length > 1) { var am = Math.max.apply(null, A.daily.map(function (d) { return d.sessions; }).concat([1])); h += "<div class='spark' aria-label='visits per day'>" + A.daily.map(function (d) { return "<i title='" + esc(d.date) + ": " + d.sessions + "' style='height:" + Math.round(100 * d.sessions / am) + "%'></i>"; }).join("") + "</div>"; }
+      h += "</div>";
+      h += "<h2>Where visitors come from</h2><div class='card'>" + barRows(A.channels, function (x) { return x.sessions; }, function (x) { return x.name; }, function (x) { return "<b>" + nfmt(x.sessions) + "</b> " + chgHtml(x.change_pct) + (A.purchases_tracked ? " <span class='meta'>· " + nfmt(x.purchases) + " booked</span>" : ""); }) + "</div>";
+      h += "<h2>Top sources</h2><div class='card'>" + itable(["Source", "Visits", "Engaged", A.purchases_tracked ? "Booked" : "Key events"], A.sources.map(function (x) { return [esc(x.name), nfmt(x.sessions), x.engaged_pct + "%", nfmt(A.purchases_tracked ? x.purchases : x.key_events)]; })) + "</div>";
+      if (A.campaigns.length) h += "<h2>Campaigns (ads + emails)</h2><div class='card'>" + itable(["Campaign", "Visits", A.purchases_tracked ? "Booked" : "Key events"], A.campaigns.map(function (x) { return [esc(x.name) + "<div class='meta'>" + esc(x.source) + "</div>", nfmt(x.sessions), nfmt(A.purchases_tracked ? x.purchases : x.key_events)]; })) + "</div>";
+      h += "<h2>Pages people land on</h2><div class='card'>" + itable(["Page", "Visits", "Engaged"], A.landing.map(function (x) { return [esc(x.path), nfmt(x.sessions), (x.engaged_pct < 40 ? "<span class='owe'>" + x.engaged_pct + "%</span>" : x.engaged_pct + "%")]; })) + "</div>";
+      var dv = A.devices.reduce(function (n, d) { return n + d.sessions; }, 0);
+      if (dv) h += "<h2>Devices</h2><div class='card'>" + barRows(A.devices, function (x) { return x.sessions; }, function (x) { return x.name.charAt(0).toUpperCase() + x.name.slice(1); }, function (x) { return "<b>" + Math.round(100 * x.sessions / dv) + "%</b>"; }) + "</div>";
+      if (A.places.length) h += "<h2>Where they're from</h2><div class='card'>" + barRows(A.places.slice(0, 10), function (x) { return x.sessions; }, function (x) { return x.name; }, function (x) { return "<b>" + nfmt(x.sessions) + "</b>"; }) + "</div>";
+    }
+    var Q = I.gsc;
+    if (Q) {
+      h += "<h2>Google search</h2><div class='card'><div class='stat'>" + tile(nfmt(Q.totals.clicks.cur), "clicks", Q.totals.clicks.change_pct) + tile(nfmt(Q.totals.impressions.cur), "times seen", Q.totals.impressions.change_pct) + tile(Q.totals.position || "–", "avg position") + "</div><p class='meta' style='margin:8px 0 0'>Google's numbers run 2–3 days behind.</p></div>";
+      if (Q.queries.length) h += "<h2>What people search</h2><div class='card'>" + itable(["Search", "Clicks", "Seen", "Pos."], Q.queries.slice(0, 20).map(function (x) { return [esc(x.key), nfmt(x.clicks), nfmt(x.impressions), x.position]; })) + "</div>";
+    }
+    var E = I.email;
+    if (E && E.kinds.length) h += "<h2>Emails</h2><div class='card'>" + itable(["Email", "Sent", "Clicked", "Bounced"], E.kinds.map(function (k) { return [esc(k.kind), nfmt(k.sent), nfmt(k.clicked) + (k.sent >= 5 ? " <span class='meta'>(" + k.click_pct + "%)</span>" : ""), nfmt(k.bounced)]; })) +
+      "<p class='meta' style='margin:8px 0 0'>Clicks are the number to trust. Opens are left out: Apple and Gmail open emails automatically.</p></div>";
+    if (G.connected) h += "<p class='meta' style='margin:16px 0'>Google: " + esc(G.email || "") + (G.ga_name ? " · Analytics: " + esc(G.ga_name) : "") + (G.gsc_site ? " · Search: " + esc(G.gsc_site) : "") + " · <a href='#' id='gChange'>change</a> · <a href='#' id='gOff'>disconnect</a></p>";
+    $("main").innerHTML = h;
+    if ($("gConnect")) $("gConnect").onclick = function () { api("GET", "/guide/api/google/connect").then(function (j) { location.href = j.url; }).catch(function (e) { toast(e.message); }); };
+    if ($("gOff")) $("gOff").onclick = function (e) { e.preventDefault(); if (!confirm("Disconnect Google? The website numbers disappear until someone connects again.")) return; api("POST", "/guide/api/google/settings", { disconnect: true }).then(function () { S.ins = null; renderInsights(); }).catch(function (er) { toast(er.message); }); };
+    if ($("gChange")) $("gChange").onclick = function (e) { e.preventDefault(); api("POST", "/guide/api/google/settings", { list: true }).then(function (j) {
+      var p = j.properties.map(function (x, i) { return (i + 1) + ". " + x.name + " (" + x.account + ")"; }).join("\n");
+      var pick = prompt("Which Google Analytics property?\n" + p, String(Math.max(1, j.properties.findIndex(function (x) { return x.id === j.ga_property; }) + 1)));
+      var body = {};
+      if (pick && j.properties[Number(pick) - 1]) body.ga_property = j.properties[Number(pick) - 1].id;
+      if (j.sites.length > 1) { var sp = prompt("Which Search Console site?\n" + j.sites.map(function (x, i) { return (i + 1) + ". " + x; }).join("\n"), String(Math.max(1, j.sites.indexOf(j.gsc_site) + 1))); if (sp && j.sites[Number(sp) - 1]) body.gsc_site = j.sites[Number(sp) - 1]; }
+      if (!Object.keys(body).length) return;
+      return api("POST", "/guide/api/google/settings", body).then(function () { S.ins = null; renderInsights(); });
+    }).catch(function (er) { toast(er.message); }); };
+  }
   // ── fresh data: "Updated 3:42 PM · Refresh", auto-refresh when you come back to the app or every 2 minutes ──
   function clock(ms) { return new Date(ms).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }); }
   function freshLine(at) { at = at || S.loadedAt; return "<div class='fresh'><span>Updated " + (at ? clock(at) : "just now") + "</span><button id='refreshB' type='button'>↻ Refresh</button></div>"; }
   function topLevel() { return S.view && S.day && !S.open && !S.editRun && !S.editTour && !S.editStaff && $("bar").hidden && !document.querySelector(".sheet"); }
   function refreshNow(force) {
     if (S.tab === "new") { S.newData = null; return renderNew(); }
+    if (S.tab === "insights") return loadInsights(!!force);
     if (S.tab === "snow") return loadSnow(!!force);
     if (S.tab === "season") { S.seasonData = null; return renderSeason(); }
     if (S.tab === "bookings") { DAYC = {}; return load(S.date, true).then(function () { if (force) toast("Up to date"); }); }

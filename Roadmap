@@ -1052,6 +1052,13 @@ recaps are real and real-time, and the CRM fills up with useful detail.
     never as marketing. Templates plus free text, with a preview before send. Marketing texts stay in Campaigns,
     explicit-consent only.
 
+## Insights — Google Analytics, ads, email, weekly management email (added 2026-12-19)
+Phase 1 BUILT 2026-12-19 (googleInsights.js, Guide app 📈 Insights tab, managers only): GA4 + Search Console (one Sign in with Google) +
+bookings made / website buttons / discount codes / partners + email results. Needs Sean's Google Cloud OAuth client + db2_google_analytics.sql.
+Next, in order: (2) weekly management email — business performance, insights, ops look-ahead (test copies to Sean first);
+(3) Google Ads (developer token → spend, cost per booking, best campaigns); (4) Meta ads (system-user token); (5) Business Profile
+(Google API access approval: calls, directions, reviews).
+
 ## NEXT 5 BUILDS (STRICT ORDER)
 
 1. Sprint 3C — Conversations upgrade (search, filter by phone, bulk pause)

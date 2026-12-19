@@ -137,6 +137,7 @@ emailSender.js — email queue → Resend batches → delivery tracking; claim-b
 rideMedia.js — ride photo/video Drive naming contract (Tour Photos/<YYYY-MM-DD>/"<Label> <time> - <Guide> - <NN>.jpg"), buildPhotoHint for recaps, pickRidePhotoName == Apps Script hmPickPhotoName_ (parity-tested)
 rideRecap.js — Ride Recap: daily same-evening recap per finished FH ride (recap_settings/recap_tours/recap_log/recap_review/recap_rewards in DB2), renders branded HTML, queues transport='gmail' category='recap' rows (from_name + photo_hint for the Apps Script); referral-reward hook (off until reward_code); CLI previews by default
 guideApp.js            — Guide Ride Log slice 1: signed briefing links (GUIDE_APP_LINKS, GUIDE_LINK_SECRET), today's FH departures by availability_pk, claim/split, ride_logs, photo upload → ride_media (hosted), handlers for /guide/api/*; public/guide.html = the phone page; open access via team code (GUIDE_TEAM_CODE, t='team:<code>:<staff phone>', any role) until Google sign-in; any-day browsing (‹ ›), "next booking" on an empty day, and GET /guide/api/season = every day of the season (Nov 1–Apr 30) with bookings/riders by location (managers past + future; guides upcoming + their own); managers also get per-booking price/paid/owed/source, a guide picker per booking (POST /guide/api/assign-booking) and Season → Report; bottom tab bar Today · Season · New · Settings; New = bookings made in the last 24 h/7 d/30 d with revenue (GET /guide/api/new); short-lived caches cleared on every save (`written()`), `?fresh=1` refresh. Railway services run in **US East (us-east4-eqdc4a)** since 2026-11-24, next to both Supabase DBs (were in Singapore)
+googleInsights.js — Guide app Insights tab (managers): GA4 + Search Console via one "Sign in with Google" (refresh token AES-GCM encrypted in DB2 `google_connections`, db2_google_analytics.sql), plus bookings made (source, website button = FH `online_booking_references`, discount codes, partners) and email results from DB2, with plain-English findings; GET /guide/api/insights, /guide/api/google/connect, POST /guide/api/google/settings, GET /google/oauth/callback
 snowReport.js — live snow report (Guide app Snow tab GET /guide/api/snow + the bot's snow_conditions KB): NRCS SNOTEL hourly (AWDB REST API; verified stations Rabbit Ears 709, Tower 825 + Dry Lake 457 = Buff Pass, Elk River 467 = Steamboat Lake/Hahns Peak, Elkhead Divide 1252 = California Park, Lynx Pass 607), NWS gridded forecast (Open-Meteo only as fallback — its free tier is non-commercial), CAIC avalanche danger matched by POLYGON (areaIds change daily), NWS alerts; per-source cache + failure isolation
 recapSimple.js — Ride Recap "simple" template (recap_settings.template='simple'; default v1): renderSimpleRecap, hosted photos (POST /api/v1/recaps/photo → sharp → Supabase Storage recap-photos), route-map hero (recap_tours.map_url), live "Next storm"; preview: npm run recap:preview
 emailTracking.js — marketing email opens + clicks: signed /e/c/ click links + /e/o/ open pixel (HMAC, EMAIL_TRACKING_SECRET), bot filter, DB2 `email_events`, per-campaign engagement stats
@@ -897,6 +898,24 @@ by description; **"Credit to <booking>" excluded** — that's money moved from a
 {cents given away, bookings, revenue_cents booked on them, by_code[]}; Season → Report shows a **Discounts** card; managers also see
 "Discount: BUDDY40 −$520" on each booking. Live 2026-12-18: $15,445 given on 44 bookings (BLACKFRIDAY $7,585 / 19, SNOW15 $5,119 / 16…).
 FareHarbor only — MPWR/RZR discounts aren't in the data. Tests: `testGuideApp` ("discounts: …").
+
+### Guide app — Insights tab: Google Analytics + Search Console + bookings + emails (2026-12-19, Phase 1)
+Sean: "connect Google Analytics … website traffic, ad performance, email performance, useful website data" for the CSR team. His
+answers: managers only; sources GA + Google Ads + Meta + Search Console + Business Profile (phased); questions = which ads make bookings,
+where visitors come from, email results, plus a **weekly management email** (overall business performance + insights + ops info);
+access = **Sign in with Google** as sean@coloradosledrentals.com. **Phase 1 (this):** `googleInsights.js` + a 📈 Insights tab (managers)
+with 7/28/90-day windows (last full Mountain days vs the same span before): What stands out (findings), Bookings made (vs before, daily
+bars, How they booked, **Website buttons that booked** = FH `online_booking_references`, Discounts used, Partners — our own CSR/REA
+"affiliate" is staff-made, not a partner), Website (visits/people/engaged, active now, channels with change, top sources, campaigns incl.
+`utm_source=ride_recap`, landing pages with low-engagement flag, devices, cities), Google search (clicks, impressions, position, top
+searches; data lags 2–3 days), Emails (sent/clicked/bounced per kind; `[TEST]` copies excluded; opens not shown — Apple/Gmail auto-open).
+Bookings + emails work without Google. **Setup (Sean, one time):** Google Cloud project → enable Analytics Data API, Analytics Admin API,
+Search Console API → OAuth consent **Internal** → OAuth client (Web) with redirect `<PUBLIC_BASE_URL>/google/oauth/callback` → Railway web
+vars `GOOGLE_OAUTH_CLIENT_ID` / `GOOGLE_OAUTH_CLIENT_SECRET` → Insights → Connect Google (`db2_google_analytics.sql` **applied 2026-12-19**). Sean: "set up Google later" — not done yet. Scopes asked
+now (one sign-in): analytics.readonly, webmasters.readonly, adwords, business.manage. The GA property / Search Console site are auto-picked
+(name contains "coloradosled"), changeable under the tab. If GA has no `purchase` events, a finding says to turn on FareHarbor's GA4
+integration. 30-min cache; Refresh forces. **Next:** weekly management email (test copies to Sean first), Google Ads (needs a developer
+token), Meta ads, Business Profile (Google API access approval). Tests: `testGoogleInsights`.
 
 ### Snow report (snowReport.js, 2026-11-29)
 Sean: "real time and live snow amounts and weather and snow forecast at main places + avalanche forecast" for every employee.
