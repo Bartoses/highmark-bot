@@ -3267,6 +3267,7 @@ async function main() {
     await testWaiverImport();         // Smartwaiver → waivers + contacts: email-match dedupe, consent only from verified+ticked, never downgrade, no DOB/DL
     await testOutboundMessaging();    // send API + queue + Resend webhook + suppression: consent enforced server-side, idempotent, fail-closed
     await testRideRecap();            // Ride Recap: item mapping, eligibility, missing-data rules, links/UTM, settings, referral hook, Gmail contract, snapshots
+    await testGoogleInsights();       // Guide app Insights: Google Analytics + Search Console + bookings + emails
     await testSnowReport();           // Snow tab: SNOTEL + NWS + CAIC + alerts, and the bot's snow knowledge
     await testGuideApp();             // Guide Ride Log slice 1: signed links, departures, claim/split, log, photos, recap uses them
     await testEmailTracking();        // opens + clicks: signed links (no open redirect), footer/unsubscribe untouched, bot filter, stats, public routes
@@ -19164,6 +19165,77 @@ async function testRideMedia() {
   chk("ridemedia: Apps Script hmPickPhotoName_ == rideMedia.pickRidePhotoName on every case", mismatches.length === 0, JSON.stringify(mismatches.map(c => c[1])));
   chk("ridemedia: Apps Script only accepts JPEG/PNG/GIF (same list as rideMedia)",
     JSON.stringify(Array.from(ctx.HM_EMAIL_IMAGE_TYPES)) === JSON.stringify(M.EMAIL_IMAGE_TYPES));
+}
+
+async function testGoogleInsights() {
+  const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, detail || "expected truthy");
+  const G = await import("./googleInsights.js");
+  const sec = "insights-secret-0123456789";
+  // token box: round trip, wrong key fails, tamper fails
+  const box = G.encryptToken("1//refresh-abc", sec);
+  chk("insights: refresh token is encrypted (not readable) and decrypts back", box.startsWith("v1.") && !box.includes("refresh-abc") && G.decryptToken(box, sec) === "1//refresh-abc");
+  chk("insights: wrong key or a tampered box decrypts to null", G.decryptToken(box, sec + "x") === null && G.decryptToken(box.slice(0, -3) + "AAA", sec) === null && G.decryptToken("junk", sec) === null);
+  const st = G.signState({ phone: "+17205550101", now: 1_000_000, s: sec });
+  chk("insights: signed OAuth state verifies, expires after 15 min, rejects tampering",
+    G.verifyState(st, { now: 1_000_000 + 60e3, s: sec })?.phone === "+17205550101" && G.verifyState(st, { now: 1_000_000 + 16 * 60e3, s: sec }) === null
+    && G.verifyState(st.replace(/.$/, c => (c === "A" ? "B" : "A")), { now: 1_000_000, s: sec }) === null && G.verifyState(st, { now: 1_000_000, s: "other-secret-xxxxxxxx" }) === null);
+  // windows: last N full Mountain days + the N before
+  const w = G.windows(7, new Date("2026-12-19T06:00:00Z"));       // Dec 18, 11 pm Mountain
+  chk("insights: 7-day window = yesterday back 7 days (Mountain), compared with the 7 before", w.cur.end === "2026-12-17" && w.cur.start === "2026-12-11" && w.prev.end === "2026-12-10" && w.prev.start === "2026-12-04", JSON.stringify(w));
+  // GA shaping
+  const rep = (dims, mets, rows) => ({ dimensionHeaders: dims.map(name => ({ name })), metricHeaders: mets.map(name => ({ name })), rows: rows.map(r => ({ dimensionValues: r.slice(0, dims.length).map(value => ({ value })), metricValues: r.slice(dims.length).map(v => ({ value: String(v) })) })) });
+  const core = ["sessions", "totalUsers", "newUsers", "engagedSessions", "keyEvents", "ecommercePurchases", "purchaseRevenue"];
+  const b1 = { reports: [
+    rep(["dateRange"], core, [["date_range_0", 1200, 900, 700, 720, 30, 0, 0], ["date_range_1", 1000, 800, 600, 500, 20, 0, 0]]),
+    rep(["date"], ["sessions", "totalUsers", "ecommercePurchases"], [["20261211", 150, 120, 0], ["20261212", 200, 160, 0]]),
+    rep(["sessionDefaultChannelGroup", "dateRange"], ["sessions", "engagedSessions", "keyEvents", "ecommercePurchases", "purchaseRevenue"], [["Organic Search", "date_range_0", 600, 400, 10, 0, 0], ["Organic Search", "date_range_1", 400, 250, 8, 0, 0], ["Paid Social", "date_range_0", 100, 30, 1, 0, 0], ["Paid Social", "date_range_1", 300, 90, 3, 0, 0]]),
+    rep(["sessionSourceMedium"], ["sessions", "engagedSessions", "keyEvents", "ecommercePurchases", "purchaseRevenue"], [["google / organic", 600, 400, 10, 0, 0]]),
+    rep(["landingPage"], ["sessions", "engagedSessions", "keyEvents", "ecommercePurchases"], [["/", 500, 350, 9, 0], ["/kremmling", 80, 20, 0, 0]]),
+  ] };
+  const b2 = { reports: [
+    rep(["deviceCategory"], ["sessions", "ecommercePurchases"], [["mobile", 900, 0], ["desktop", 300, 0]]),
+    rep(["region", "city"], ["sessions", "ecommercePurchases"], [["Colorado", "Denver", 300, 0], ["Colorado", "(not set)", 50, 0]]),
+    rep(["sessionCampaignName", "sessionSourceMedium"], ["sessions", "keyEvents", "ecommercePurchases", "purchaseRevenue"], [["(organic)", "google / organic", 600, 0, 0, 0], ["rea", "ride_recap / email", 12, 0, 0, 0]]),
+    rep(["eventName"], ["eventCount"], [["page_view", 4000]]),
+    rep(["pagePath"], ["screenPageViews", "totalUsers"], [["/", 2000, 800]]),
+  ] };
+  const ga = G.shapeGa(b1, b2);
+  chk("insights: GA totals split this period vs before, with % change and engagement rate",
+    ga.totals.sessions.cur === 1200 && ga.totals.sessions.prev === 1000 && ga.totals.sessions.change_pct === 20 && ga.totals.engagementRate.cur === 60, JSON.stringify(ga.totals.sessions));
+  chk("insights: channels carry last period + change; campaigns drop (organic); places drop (not set); dates formatted",
+    ga.channels[0].name === "Organic Search" && ga.channels[0].change_pct === 50 && ga.channels.find(c => c.name === "Paid Social").change_pct < -60
+    && ga.campaigns.length === 1 && ga.campaigns[0].name === "rea" && ga.places.length === 1 && ga.daily[0].date === "2026-12-11");
+  chk("insights: no purchase events → purchases_tracked false", ga.purchases_tracked === false);
+  // bookings + email summaries
+  const mk = (pk, booked, cents, extra = {}) => ({ fareharbor_pk: pk, status: "booked", booked_at: booked, customer_count: 2, total_cents: null, booking_source: null,
+    raw_payload: { booking: { receipt_total: cents, online_booking_references: extra.ref ?? "", affiliate_company: extra.aff ? { name: extra.aff } : null,
+      line_items: extra.code ? [{ offset: -1000, discount_code: extra.code }, { offset: -500, description: "Credit to #123" }] : [] } } });
+  const rows = [mk("#1", "2026-12-12T17:00:00Z", 50000, { ref: "homepage", code: "sendit10" }), mk("#2", "2026-12-13T17:00:00Z", 30000, { ref: "https://coloradosledrentals.com" }),
+    mk("#3", "2026-12-14T17:00:00Z", 20000, { aff: "Moving Mountains" }), mk("#4", "2026-12-05T17:00:00Z", 10000), { ...mk("#5", "2026-12-12T17:00:00Z", 99999), status: "cancelled" },
+    { fareharbor_pk: "CO-AB1-XYZ", status: "booked", booked_at: "2026-12-15T17:00:00Z", customer_count: 1, total_cents: 40000, booking_source: "online", raw_payload: {} }];
+  const B = G.summarizeBookings(rows, w);
+  chk("insights: bookings this window vs before (cancelled left out), revenue from FareHarbor receipt + Polaris total",
+    B.totals.bookings.cur === 4 && B.totals.bookings.prev === 1 && B.totals.revenue_cents.cur === 140000, JSON.stringify(B.totals));
+  chk("insights: website buttons strip https://, codes upper-cased, rebooking credits aren't codes, partners grouped",
+    B.website_buttons.map(x => x.key).sort().join() === "coloradosledrentals.com,homepage" && B.codes.length === 1 && B.codes[0].key === "SENDIT10"
+    && B.partners[0].key === "Moving Mountains" && B.by_source.some(x => x.key === "Polaris (online)"), JSON.stringify([B.codes, B.website_buttons]));
+  const E = G.summarizeEmail([{ category: "recap", status: "sent", sent_at: "2026-12-16T01:00:00Z", clicked_at: "x" }, { category: "recap", status: "sent", sent_at: "2026-12-16T01:00:00Z", subject: "[TEST] Your recap" },
+    { category: "marketing", status: "sent", sent_at: "2026-12-14T16:00:00Z", campaign_id: "c1" }, { category: "marketing", status: "queued", sent_at: null }], w);
+  chk("insights: email results skip [TEST] copies + unsent rows, count clicks per kind", E.sent === 2 && E.kinds.find(k => k.kind === "Ride recaps").clicked === 1 && E.kinds.find(k => k.kind === "Newsletters").campaigns === 1, JSON.stringify(E));
+  const F = G.buildFindings({ ga, gsc: G.shapeGsc({ rows: [{ clicks: 100, impressions: 5000, ctr: 0.02, position: 8 }] }, { rows: [{ clicks: 80, impressions: 4000 }] },
+    { rows: [{ keys: ["colorado sled rentals"], clicks: 60, impressions: 300, ctr: 0.2, position: 1 }, { keys: ["steamboat snowmobile tours"], clicks: 10, impressions: 900, ctr: 0.01, position: 7.4 }] }, { rows: [] }), bookings: B, email: E, days: 7 });
+  const txt = F.map(f => f.text).join(" | ");
+  chk("insights: findings name the traffic change, the biggest channel mover, the phone share, a weak landing page, the GA booking-tracking gap",
+    /1,200 website visits this week, up 20%/.test(txt) && /Organic Search traffic is up 50% \(400 → 600/.test(txt) && /75% of visitors are on a phone/.test(txt) && /\/kremmling gets 80 visits/.test(txt) && /FareHarbor's Google Analytics 4 setting/.test(txt), txt);
+  chk("insights: search findings skip your own name and flag a page-2 search worth a page", /"steamboat snowmobile tours" — 10 clicks/.test(txt) && (txt.match(/steamboat snowmobile tours/g) || []).length === 1, txt);
+  chk("insights: no Google connected → bookings + email still work (buildFindings with ga/gsc null)", G.buildFindings({ ga: null, gsc: null, bookings: B, email: E, days: 28 }).some(f => /in the last 28 days/.test(f.text)));
+  // handler: managers only, setup info without Google config
+  const mgrDeps = { crm: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: "42P01", message: "relation google_connections does not exist" } }) }), gte: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) } };
+  const no = await G.handleInsights({ ...mgrDeps, requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });
+  const ok = await G.handleInsights({ ...mgrDeps, requireManager: async () => ({ me: { phone: "+17205550101", access: "manager" } }) }, { t: "x", days: 28 });
+  chk("insights: guides get 403; managers get the report + Google setup status (table missing flagged)", no.status === 403 && ok.status === 200 && ok.body.days === 28 && ok.body.google.missing_table === true && ok.body.google.connected === false, JSON.stringify(ok.body.google));
+  chk("insights: OAuth asks read-only Analytics + Search Console, offline access, redirect to /google/oauth/callback",
+    G.GOOGLE_SCOPES.includes("https://www.googleapis.com/auth/analytics.readonly") && G.GOOGLE_SCOPES.includes("https://www.googleapis.com/auth/webmasters.readonly") && G.redirectUri().endsWith("/google/oauth/callback"));
 }
 
 async function testSnowReport() {

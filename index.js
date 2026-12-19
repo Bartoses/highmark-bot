@@ -96,7 +96,8 @@ import {
 } from "./adminEmailCampaigns.js";
 import { handleTrackClick, handleTrackOpen } from "./emailTracking.js";
 import { renderSharePage, renderRidePage, renderPhotosPage, loadShareContext } from "./rideRecap.js";
-import { handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew, handleGuideSnow } from "./guideApp.js";
+import { handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew, handleGuideSnow, requireManager as guideRequireManager } from "./guideApp.js";
+import { handleInsights, handleGoogleConnect, handleGoogleCallback, handleGoogleSettings } from "./googleInsights.js";
 
 const app = express();
 app.set("trust proxy", 1); // Railway sits behind a proxy — required for express-rate-limit + req.ip to work correctly
@@ -2289,6 +2290,14 @@ app.get("/guide", (_req, res) => res.set("Cache-Control", "no-store").sendFile(p
 app.get("/guide/api/day", guideWrap((req) => handleGuideDay(guideDeps(), { t: req.query.t, d: req.query.d, as: req.query.as, fresh: req.query.fresh === "1" })));
 app.get("/guide/api/snow", guideWrap((req) => handleGuideSnow(guideDeps(), { t: req.query.t, fresh: req.query.fresh === "1" })));
 app.get("/guide/api/new", guideWrap((req) => handleGuideNew(guideDeps(), { t: req.query.t, as: req.query.as, days: req.query.days })));
+app.get("/guide/api/insights", guideWrap((req) => handleInsights({ ...guideDeps(), requireManager: guideRequireManager }, { t: req.query.t, days: req.query.days, fresh: req.query.fresh === "1" })));
+app.get("/guide/api/google/connect", guideWrap((req) => handleGoogleConnect({ ...guideDeps(), requireManager: guideRequireManager }, { t: req.query.t })));
+app.post("/guide/api/google/settings", guideWrap((req) => handleGoogleSettings({ ...guideDeps(), requireManager: guideRequireManager }, req.body ?? {})));
+app.get("/google/oauth/callback", async (req, res) => {
+  if (!crmSupabase) return res.status(503).send("CRM not configured");
+  const r = await handleGoogleCallback(guideDeps(), { code: req.query.code, state: req.query.state, error: req.query.error });
+  res.status(r.status).set("Cache-Control", "no-store").type("html").send(r.html);
+});
 app.get("/guide/api/season", guideWrap((req) => handleGuideSeason(guideDeps(), { t: req.query.t, as: req.query.as })));
 app.get("/guide/api/team", guideWrap((req) => handleGuideTeam(guideDeps(), { code: req.query.code })));
 app.get("/guide/api/admin", guideWrap((req) => handleGuideAdmin(guideDeps(), { t: req.query.t })));
