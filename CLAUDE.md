@@ -63,5 +63,6 @@ per-feature notes) is in `docs/HISTORY.md` — search it before changing a featu
   degrades.
 - **Numbers tab** (Guide app, managers) is the one place for sales/marketing numbers, compared with the same time last year. Google
   (GA4 + Search Console) is connected as sean@coloradosledrentals.com via an OAuth client in the `highmark-polaris-ingest` Cloud project.
+  Rabbit Ears has its own GA4 property ("Rabbit Ears Adventures", tag since 2026-12-21), found by name on the same account.
 - Railway services run in US East next to both databases. The system clock is UTC; Sean's dates are Mountain time.
 - This repo is public — keep personal details and anything sensitive out of committed files.

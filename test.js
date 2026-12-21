@@ -19206,7 +19206,11 @@ async function testNumbers() {
     gsc: { queries: [{ key: "colorado sled rentals", position: 6, impressions: 900 }, { key: "steamboat snowmobile", position: 7.2, impressions: 400 }] }, email: { kinds: [{ kind: "Ride recaps", sent: 6, clicked: 0 }] } });
   const at = acts.map(a => a.text).join(" | ");
   chk("numbers: Act on = money owed, tours without a guide, weak page, page-2 search (not our own name), recap photos; max 5",
-    acts.length === 5 && /Collect \$2,319 from 1 booking/.test(at) && /1 tour in the next 7 days has no guide/.test(at) && /\/k gets 90 visits/.test(at) && /"steamboat snowmobile"/.test(at) && /6 ride recap emails/.test(at), at);
+    acts.length === 5 && /Collect \$2,319 from 1 booking/.test(at) && /1 tour in the next 7 days has no guide/.test(at) && /The \/k page gets 90 visits/.test(at) && /"steamboat snowmobile"/.test(at) && /6 ride recap emails/.test(at), at);
+  const two = N.actOn({ ga: { purchases_tracked: true, landing: [{ path: "/", sessions: 90, engaged_pct: 30 }] }, gaRea: { landing: [{ path: "/tours", sessions: 40, engaged_pct: 20 }] },
+    gsc: { queries: [{ key: "steamboat snowmobile", position: 7.2, impressions: 400 }] }, email: { kinds: [{ kind: "Ride recaps", sent: 6, clicked: 0 }] } }).map(a => a.text);
+  chk("numbers: with both sites, website tips name the site, max 2 of them, and the recap tip still shows",
+    /home page on coloradosledrentals\.com/.test(two[0]) && /\/tours page on rabbitearsadventures\.com/.test(two[1]) && two.length === 3 && /ride recap/.test(two[2]), two.join(" | "));
   rows[1].company = "rabbitearsadventures";
   const bs = N.brandSplit(rows, [], [], { basis: "made" });
   chk("numbers: CSR vs REA split adds up to the grand total; Polaris rentals count as CSR", N.brandOf({ company: "rabbitearsadventures" }) === "rea" && N.brandOf({ company: null }) === "csr"
@@ -19316,6 +19320,15 @@ async function testGoogleInsights() {
   chk("summary: TO DO has the unpaid balance but no waiver task (waiver data isn't real yet)", /Collect/.test(sum) && !/waiver/i.test(sum), sum);
   chk("summary: short enough for one or two texts", sum.length < 1000, String(sum.length));
   const ops = OB.buildMorningSummary({ id: "csr_rea" }, { today: "2026-12-19", manifest: man, insightsReport: insRep }, { role: "operations_manager", displayName: "Marco" });
+  // Rabbit Ears website (Sean, 2026-12-21: Google tag added to rabbitearsadventures.com)
+  chk("insights: Rabbit Ears GA property is found by name and never the main CSR property",
+    G.pickReaProperty([{ id: "1", name: "ColoradoSledRentals.com - GA4" }, { id: "2", name: "Rabbit Ears Adventures" }], "1")?.id === "2"
+    && G.pickReaProperty([{ id: "2", name: "Rabbit Ears Adventures" }], "2") === null && G.pickReaProperty([{ id: "1", name: "CSR" }], "1") === null && G.pickReaProperty(null, "1") === null);
+  const gaT = (cur, prev) => ({ totals: { sessions: { cur, prev, change_pct: prev ? Math.round(100 * (cur - prev) / prev) : null } } });
+  const both = OB.buildMorningSummary({ id: "csr_rea" }, { today: "2026-12-19", manifest: man, insightsReport: { ...insRep, ga: gaT(1143, 860), ga_rea: gaT(212, 0) } }, { role: "owner", displayName: "Sean" });
+  const csrOnly = OB.buildMorningSummary({ id: "csr_rea" }, { today: "2026-12-19", manifest: man, insightsReport: { ...insRep, ga: gaT(1143, 860), ga_rea: { error: "x" } } }, { role: "owner", displayName: "Sean" });
+  chk("summary: website line splits CSR and Rabbit Ears visits; no REA % while there's no last year; a failed REA read leaves the CSR line alone",
+    /Website: 1,143 visits \(▲33%\) \(CSR\) · REA 212\n/.test(both + "\n") && /Website: 1,143 visits \(▲33%\)\n/.test(csrOnly + "\n") && !/REA 212/.test(csrOnly), both);
   chk("summary: ops manager also gets today's bookings one per line", /8 AM Austin Smith · .* · Steamboat · 1p/.test(ops) && /Reply 1 Schedule · 3 Waivers · 5 Work orders · 8 Ask AI/.test(ops), ops);
   // handler: managers only, setup info without Google config
   const mgrDeps = { crm: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: "42P01", message: "relation google_connections does not exist" } }) }), gte: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) } };

@@ -365,6 +365,19 @@ export async function insightsForBriefing(crm, opts = {}) {
   return formatInsightsForSms(await insightsReportForBriefing(crm, opts));
 }
 
+// Rabbit Ears' GA4 property: the one on the connected account named "Rabbit Ears…" that isn't the main (CSR) property. Cached 6 h.
+const reaProps = new Map();
+export function pickReaProperty(props, mainId) {
+  return (props ?? []).find((p) => /rabbit\s*ears/i.test(`${p.name}`) && String(p.id) !== String(mainId ?? "")) ?? null;
+}
+async function reaProperty(token, conn, fetchImpl) {
+  const k = `${conn?.client_id ?? "-"}|${conn?.ga_property ?? ""}`, hit = reaProps.get(k);
+  if (hit && Date.now() - hit.at < 6 * 3600e3) return hit.p;
+  const p = pickReaProperty(await listProperties(token, fetchImpl), conn?.ga_property);
+  reaProps.set(k, { at: Date.now(), p });
+  return p;
+}
+
 // ── the report (cached 30 min per window) ────────────────────────────────────
 const cache = new Map();
 // w (optional): { cur:{start,end}, prev:{start,end}, days } — any window + comparison (the Numbers tab passes same-time-last-year).
@@ -386,24 +399,27 @@ export async function buildInsights({ crm, conn, days = 7, w = null, now = new D
   if (em.error) errors.email = "could not read email results";
   const bookings = bk.error || bk.skipped ? null : summarizeBookings(bk.data, w);
   const email = em.error ? null : summarizeEmail(em.data, w);
-  let ga = null, gsc = null;
+  let ga = null, gsc = null, gaRea = null;
   if (conn && googleConfigured()) {
     let token = null;
     try { token = await accessToken(conn, fetchImpl); } catch (e) { errors.google = e.message; if (e.reconnect) errors.reconnect = true; }
     if (token) {
-      const [g, s] = await Promise.allSettled([
+      const [g, s, r] = await Promise.allSettled([
         conn.ga_property ? fetchGa(token, conn.ga_property, w, fetchImpl) : Promise.resolve(null),
         conn.gsc_site ? fetchGsc(token, conn.gsc_site, w, fetchImpl) : Promise.resolve(null),
+        // Rabbit Ears' own GA4 property (tag added 2026-12-21) — found by name on the same Google account
+        reaProperty(token, conn, fetchImpl).then((p) => (p ? fetchGa(token, p.id, w, fetchImpl).then((x) => ({ ...x, property: p.id, name: p.name })) : null)),
       ]);
       if (g.status === "fulfilled") ga = g.value; else errors.analytics = g.reason?.message ?? "Google Analytics failed";
       if (s.status === "fulfilled") gsc = s.value; else errors.search = s.reason?.message ?? "Search Console failed";
+      if (r.status === "fulfilled") gaRea = r.value; else gaRea = { error: r.reason?.message ?? "Rabbit Ears Google Analytics failed" };   // never blocks the rest
     }
   }
-  const data = { days, window: w, generated_at: new Date().toISOString(), ga, gsc, bookings, email, findings: buildFindings({ ga, gsc, bookings, email, days }), errors };
+  const data = { days, window: w, generated_at: new Date().toISOString(), ga, ga_rea: gaRea, gsc, bookings, email, findings: buildFindings({ ga, gsc, bookings, email, days }), errors };
   if (!Object.keys(errors).length) cache.set(key, { at: Date.now(), data });
   return data;
 }
-export const clearInsightsCache = () => { cache.clear(); tokenCache.clear(); };
+export const clearInsightsCache = () => { cache.clear(); tokenCache.clear(); reaProps.clear(); };
 
 // ── Guide app handlers (managers only; deps.requireManager does the auth) ────
 export async function handleInsights(deps, { t, days = 7, fresh = false }) {
