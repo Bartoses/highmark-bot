@@ -1144,6 +1144,8 @@ per client, per the locked design decision in the Roadmap.
   finds it by name (`pickReaProperty`, cached 6 h) and returns `ga_rea`; a failed REA read never blocks the rest. Numbers shows a REA
   website card next to CSR (orange), with a "tracking started Dec 21" note while there's no last year; the morning Website line adds
   "· REA n". Before this the REA site had no Google tag at all (only Wix stats + FareHarbor ref= buttons).
+  On "Both" the Website section is one side-by-side card (visits / booked online / on site now per site) with each site's details
+  folded; Act on names the site and shows at most 2 website tips; search rank reads "#10 average Google rank".
 - 2026-12-19 — CLAUDE.md slimmed to rules + hidden facts (this file is the old one); `.claude/settings.json` deny rules for `.env`
   reads and commands that throw away work, force-push or push to `main`; `REVIEW.md` for Claude code reviews.
 - 2026-12-19 — Morning text rewritten as one summary for owner / GM / ops / reservations / marketing on company-wide phones

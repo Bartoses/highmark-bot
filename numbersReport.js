@@ -208,7 +208,7 @@ export function brandSplit(curRows, prevRows, tours, { basis = "made" } = {}) {
 
 // ── what to act on (pure) ────────────────────────────────────────────────────
 const money = (c) => `$${Math.round((c || 0) / 100).toLocaleString("en-US")}`;
-export function actOn({ owed = [], unassigned = [], ga = null, gsc = null, email = null }) {
+export function actOn({ owed = [], unassigned = [], ga = null, gsc = null, email = null, gaRea = null, gscRea = null }) {
   const out = [];
   if (owed.length) {
     const total = owed.reduce((n, x) => n + x.due_cents, 0);
@@ -218,10 +218,19 @@ export function actOn({ owed = [], unassigned = [], ga = null, gsc = null, email
   if (unassigned.length) out.push({ tone: "staff", text: `${unassigned.length} tour${unassigned.length === 1 ? "" : "s"} in the next 7 days ${unassigned.length === 1 ? "has" : "have"} no guide yet`,
     detail: unassigned.slice(0, 4).map((x) => `${fmtShort(x.date)} ${x.label}`).join(" · "), date: unassigned[0].date });
   if (ga && !ga.purchases_tracked && (ga.totals?.sessions?.cur ?? 0) >= 300 && !(ga.events ?? []).some((e) => e.name === "purchase")) out.push({ tone: "web", text: "Turn on FareHarbor's Google Analytics setting so the website numbers show which traffic books", detail: "FareHarbor dashboard → Settings → Integrations → Google Analytics" });
-  const weak = ga?.landing?.filter((l) => l.sessions >= 30 && l.engaged_pct < 40).sort((a, b) => b.sessions - a.sessions)[0];
-  if (weak) out.push({ tone: "web", text: `${weak.path} gets ${weak.sessions.toLocaleString("en-US")} visits but only ${weak.engaged_pct}% stay — check it on a phone`, detail: "Slow, unclear, or the wrong people landing there" });
-  const near = gsc?.queries?.filter((q) => q.position > 4 && q.position <= 12 && q.impressions >= 50 && !/colorado sled|rabbit ears adv/i.test(q.key)).sort((a, b) => b.impressions - a.impressions)[0];
-  if (near) out.push({ tone: "web", text: `"${near.key}" is searched ${near.impressions.toLocaleString("en-US")} times but you're at position ${near.position}`, detail: "A page or section that answers it well could move you into the top 3" });
+  // website tips for each site we have numbers for; named by site when both companies are on screen
+  const sites = [{ name: "coloradosledrentals.com", ga, gsc }, { name: "rabbitearsadventures.com", ga: gaRea, gsc: gscRea }].filter((x) => x.ga || x.gsc);
+  const on = (x) => (sites.length > 1 ? ` on ${x.name}` : "");
+  const web = [];
+  for (const x of sites) {
+    const weak = x.ga?.landing?.filter((l) => l.sessions >= 30 && l.engaged_pct < 40).sort((a, b) => b.sessions - a.sessions)[0];
+    if (weak) web.push({ tone: "web", text: `The ${weak.path === "/" ? "home page" : `${weak.path} page`}${on(x)} gets ${weak.sessions.toLocaleString("en-US")} visits but only ${weak.engaged_pct}% stay — open it on a phone and check it`, detail: "Usually slow to load, unclear what to book, or the wrong people landing there" });
+  }
+  for (const x of sites) {
+    const near = x.gsc?.queries?.filter((q) => q.position > 4 && q.position <= 12 && q.impressions >= 50 && !/colorado sled|rabbit ears adv/i.test(q.key)).sort((a, b) => b.impressions - a.impressions)[0];
+    if (near) web.push({ tone: "web", text: `People search "${near.key}" ${near.impressions.toLocaleString("en-US")} times but find you at #${Math.round(near.position)}${on(x)}`, detail: "A page or section that answers it well could move you into the top 3, where most clicks go" });
+  }
+  out.push(...web.slice(0, 2));        // at most 2 website tips, so money / staffing / email stay on the list
   const rc = email?.kinds?.find((k) => k.kind === "Ride recaps");
   if (rc && rc.sent >= 3 && !rc.clicked) out.push({ tone: "email", text: `${rc.sent} ride recap emails, nobody clicked — add a group photo in the Guide app before 6 pm`, detail: "The email shows the photo the guide picks" });
   return out.slice(0, 5);
@@ -331,7 +340,9 @@ export async function computeNumbers(deps, { range = "7", from = null, to = null
   const body = {
     window: w, basis, brand, today, brands: BRANDS, brand_split: brandSplit(curRows, prevRows, tours, { basis }),
     google: { configured: googleConfigured(), connected: !!S.conn, email: S.conn?.google_email ?? null, ga_name: S.conn?.ga_name ?? null, gsc_site: S.conn?.gsc_site ?? null, missing_table: !!S.missingTable, redirect_uri: redirectUri() },
-    act_on: actOn({ owed, unassigned: upcomingUnassigned, ga: brand === "rea" ? (mkt.ga_rea ?? null) : mkt.ga, gsc: brand === "rea" ? gscRea : mkt.gsc, email: mkt.email }),
+    act_on: actOn({ owed, unassigned: upcomingUnassigned, email: mkt.email,
+      ga: brand === "rea" ? null : mkt.ga, gsc: brand === "rea" ? null : mkt.gsc,
+      gaRea: brand === "csr" || mkt.ga_rea?.error ? null : (mkt.ga_rea ?? null), gscRea: brand === "csr" ? null : gscRea }),
     payments, customers,
     sales: { ...sales, customer_ids: undefined, compare: compareTotals(sales.totals, prevRows.length ? last.totals : null), last_year_bookings: last.totals.bookings },
     upcoming, ga: brand === "rea" ? null : (mkt.ga ?? null), ga_rea: brand === "csr" ? null : (mkt.ga_rea ?? null), gsc: brand === "rea" ? null : (mkt.gsc ?? null), gsc_rea: brand === "csr" ? null : gscRea,

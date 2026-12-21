@@ -19206,7 +19206,11 @@ async function testNumbers() {
     gsc: { queries: [{ key: "colorado sled rentals", position: 6, impressions: 900 }, { key: "steamboat snowmobile", position: 7.2, impressions: 400 }] }, email: { kinds: [{ kind: "Ride recaps", sent: 6, clicked: 0 }] } });
   const at = acts.map(a => a.text).join(" | ");
   chk("numbers: Act on = money owed, tours without a guide, weak page, page-2 search (not our own name), recap photos; max 5",
-    acts.length === 5 && /Collect \$2,319 from 1 booking/.test(at) && /1 tour in the next 7 days has no guide/.test(at) && /\/k gets 90 visits/.test(at) && /"steamboat snowmobile"/.test(at) && /6 ride recap emails/.test(at), at);
+    acts.length === 5 && /Collect \$2,319 from 1 booking/.test(at) && /1 tour in the next 7 days has no guide/.test(at) && /The \/k page gets 90 visits/.test(at) && /"steamboat snowmobile"/.test(at) && /6 ride recap emails/.test(at), at);
+  const two = N.actOn({ ga: { purchases_tracked: true, landing: [{ path: "/", sessions: 90, engaged_pct: 30 }] }, gaRea: { landing: [{ path: "/tours", sessions: 40, engaged_pct: 20 }] },
+    gsc: { queries: [{ key: "steamboat snowmobile", position: 7.2, impressions: 400 }] }, email: { kinds: [{ kind: "Ride recaps", sent: 6, clicked: 0 }] } }).map(a => a.text);
+  chk("numbers: with both sites, website tips name the site, max 2 of them, and the recap tip still shows",
+    /home page on coloradosledrentals\.com/.test(two[0]) && /\/tours page on rabbitearsadventures\.com/.test(two[1]) && two.length === 3 && /ride recap/.test(two[2]), two.join(" | "));
   rows[1].company = "rabbitearsadventures";
   const bs = N.brandSplit(rows, [], [], { basis: "made" });
   chk("numbers: CSR vs REA split adds up to the grand total; Polaris rentals count as CSR", N.brandOf({ company: "rabbitearsadventures" }) === "rea" && N.brandOf({ company: null }) === "csr"
