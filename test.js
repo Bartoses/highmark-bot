@@ -19316,6 +19316,15 @@ async function testGoogleInsights() {
   chk("summary: TO DO has the unpaid balance but no waiver task (waiver data isn't real yet)", /Collect/.test(sum) && !/waiver/i.test(sum), sum);
   chk("summary: short enough for one or two texts", sum.length < 1000, String(sum.length));
   const ops = OB.buildMorningSummary({ id: "csr_rea" }, { today: "2026-12-19", manifest: man, insightsReport: insRep }, { role: "operations_manager", displayName: "Marco" });
+  // Rabbit Ears website (Sean, 2026-12-21: Google tag added to rabbitearsadventures.com)
+  chk("insights: Rabbit Ears GA property is found by name and never the main CSR property",
+    G.pickReaProperty([{ id: "1", name: "ColoradoSledRentals.com - GA4" }, { id: "2", name: "Rabbit Ears Adventures" }], "1")?.id === "2"
+    && G.pickReaProperty([{ id: "2", name: "Rabbit Ears Adventures" }], "2") === null && G.pickReaProperty([{ id: "1", name: "CSR" }], "1") === null && G.pickReaProperty(null, "1") === null);
+  const gaT = (cur, prev) => ({ totals: { sessions: { cur, prev, change_pct: prev ? Math.round(100 * (cur - prev) / prev) : null } } });
+  const both = OB.buildMorningSummary({ id: "csr_rea" }, { today: "2026-12-19", manifest: man, insightsReport: { ...insRep, ga: gaT(1143, 860), ga_rea: gaT(212, 0) } }, { role: "owner", displayName: "Sean" });
+  const csrOnly = OB.buildMorningSummary({ id: "csr_rea" }, { today: "2026-12-19", manifest: man, insightsReport: { ...insRep, ga: gaT(1143, 860), ga_rea: { error: "x" } } }, { role: "owner", displayName: "Sean" });
+  chk("summary: website line splits CSR and Rabbit Ears visits; no REA % while there's no last year; a failed REA read leaves the CSR line alone",
+    /Website: 1,143 visits \(▲33%\) \(CSR\) · REA 212\n/.test(both + "\n") && /Website: 1,143 visits \(▲33%\)\n/.test(csrOnly + "\n") && !/REA 212/.test(csrOnly), both);
   chk("summary: ops manager also gets today's bookings one per line", /8 AM Austin Smith · .* · Steamboat · 1p/.test(ops) && /Reply 1 Schedule · 3 Waivers · 5 Work orders · 8 Ask AI/.test(ops), ops);
   // handler: managers only, setup info without Google config
   const mgrDeps = { crm: { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null, error: { code: "42P01", message: "relation google_connections does not exist" } }) }), gte: () => ({ limit: async () => ({ data: [], error: null }) }) }) }) } };

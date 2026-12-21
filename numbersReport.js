@@ -270,7 +270,7 @@ function loadWindow(deps, w, basis, conn, today, fresh) {
       retry(() => loadPaymentRows(deps.crm, w.cur)).catch(() => null),
       retry(() => loadPaymentRows(deps.crm, w.prev)).catch(() => null),
       buildInsights({ crm: deps.crm, conn, w: { cur: w.cur, prev: w.prev, days: w.days }, fresh, fetchImpl: fx }).catch((e) => ({ errors: { insights: e.message } })),
-      // Google search for Rabbit Ears' own site (Search Console has it; there's no REA Google Analytics on this account)
+      // Google search for Rabbit Ears' own site (its Google Analytics comes with buildInsights as ga_rea)
       (async () => {
         if (!conn || !googleConfigured()) return { site: null, gsc: null };
         try {
@@ -331,10 +331,10 @@ export async function computeNumbers(deps, { range = "7", from = null, to = null
   const body = {
     window: w, basis, brand, today, brands: BRANDS, brand_split: brandSplit(curRows, prevRows, tours, { basis }),
     google: { configured: googleConfigured(), connected: !!S.conn, email: S.conn?.google_email ?? null, ga_name: S.conn?.ga_name ?? null, gsc_site: S.conn?.gsc_site ?? null, missing_table: !!S.missingTable, redirect_uri: redirectUri() },
-    act_on: actOn({ owed, unassigned: upcomingUnassigned, ga: brand === "rea" ? null : mkt.ga, gsc: brand === "rea" ? gscRea : mkt.gsc, email: mkt.email }),
+    act_on: actOn({ owed, unassigned: upcomingUnassigned, ga: brand === "rea" ? (mkt.ga_rea ?? null) : mkt.ga, gsc: brand === "rea" ? gscRea : mkt.gsc, email: mkt.email }),
     payments, customers,
     sales: { ...sales, customer_ids: undefined, compare: compareTotals(sales.totals, prevRows.length ? last.totals : null), last_year_bookings: last.totals.bookings },
-    upcoming, ga: brand === "rea" ? null : (mkt.ga ?? null), gsc: brand === "rea" ? null : (mkt.gsc ?? null), gsc_rea: brand === "csr" ? null : gscRea,
+    upcoming, ga: brand === "rea" ? null : (mkt.ga ?? null), ga_rea: brand === "csr" ? null : (mkt.ga_rea ?? null), gsc: brand === "rea" ? null : (mkt.gsc ?? null), gsc_rea: brand === "csr" ? null : gscRea,
     sites: { csr: S.conn?.gsc_site ?? null, rea: D.rea?.site ?? null }, email: mkt.email ?? null, staffing, errors, generated_at: new Date().toISOString(),
   };
   if (!Object.keys(errors).length) cache.set(key, { at: Date.now(), body });

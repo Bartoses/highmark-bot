@@ -2216,8 +2216,9 @@ export function buildMorningSummary(client, ctx = {}, opts = {}) {
       btn ? `top web button "${btn.key}"` : null, B.totals?.lead_days_median != null ? `booked ~${B.totals.lead_days_median} days ahead` : null].filter(Boolean);
     if (bits.length) biz.push(bits.join(" · "));
   }
-  const A = R?.ga;
-  if (A?.totals?.sessions?.cur) biz.push(`Website: ${A.totals.sessions.cur.toLocaleString("en-US")} visits${pctTxt(A.totals.sessions.change_pct)}`);
+  const A = R?.ga, AR = R?.ga_rea;
+  if (A?.totals?.sessions?.cur) biz.push(`Website: ${A.totals.sessions.cur.toLocaleString("en-US")} visits${pctTxt(A.totals.sessions.change_pct)}` +
+    (AR?.totals?.sessions?.cur ? ` (CSR) · REA ${AR.totals.sessions.cur.toLocaleString("en-US")}${AR.totals.sessions.prev ? pctTxt(AR.totals.sessions.change_pct) : ""}` : ""));
   const rc = listOf(R?.email?.kinds).find((k) => k.kind === "Ride recaps");
   if (rc?.sent) biz.push(`Recap emails: ${rc.sent} sent, ${rc.clicked} clicked${rc.clicked ? "" : " — add a group photo in the Guide app"}`);
   if (biz.length) out.push("", "📈 BUSINESS", ...biz.map((b) => `• ${b}`));

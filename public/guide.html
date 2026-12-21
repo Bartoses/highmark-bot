@@ -160,7 +160,7 @@
   .ins-f { display:flex; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:15px; line-height:1.35; } .ins-f:first-child { border-top:0; }
   .ins-f b { flex:none; width:22px; text-align:center; }
   .chg { font-size:12px; font-weight:800; } .chg.up { color:var(--ok); } .chg.down { color:var(--warn); }
-  .spark { display:flex; align-items:flex-end; gap:2px; height:56px; margin-top:10px; } .spark i { flex:1; background:var(--acc); border-radius:2px 2px 0 0; min-height:2px; opacity:.85; }
+  .spark { display:flex; align-items:flex-end; gap:2px; height:56px; margin-top:10px; } .spark i { flex:1; background:var(--acc); border-radius:2px 2px 0 0; min-height:2px; opacity:.85; } .spark.rea i { background:#B4542D; }
   .itab { width:100%; border-collapse:collapse; font-size:14px; } .itab td, .itab th { padding:7px 4px; border-top:1px solid var(--line); text-align:right; } .itab th { font-size:12px; color:var(--muted); font-weight:700; border-top:0; }
   .itab td:first-child, .itab th:first-child { text-align:left; word-break:break-word; } .ins-steps li { margin:6px 0; }
   .rrow { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
@@ -885,22 +885,27 @@
     h += "<h2 id='s-web'>🌐 Website &amp; Google</h2>";
     if (!G.connected) h += "<div class='card'>" + (G.configured ? "<p class='meta'>Sign in once with the Google account that owns Analytics. Read-only.</p><button class='btn primary' id='gConnect' type='button'>Connect Google</button>" : "<p class='meta'>Google sign-in isn't set up yet.</p>") + "</div>";
     else if (N.errors && N.errors.reconnect) h += "<div class='card err'>Google access expired. <button class='btn primary' id='gConnect' type='button'>Connect Google again</button></div>";
-    if (N.brand === "rea") h += "<div class='card'><p class='meta' style='margin:0'>Rabbit Ears' website (rabbitearsadventures.com) has no Google Analytics on this Google account, so there are no visit numbers for it. Google search numbers for it are below.</p></div>";
-    if (A) {
+    function gaBlock(A, tag, site, both) {
+      var h = "";
       var t = A.totals;
-      h += "<div class='card'><div class='label'><span class='bt bt-csr'>CSR</span> coloradosledrentals.com</div><div class='stat'>" + tile(nfmt(t.sessions.cur), "visits", t.sessions.change_pct) + tile(nfmt(t.totalUsers.cur), "people", t.totalUsers.change_pct) +
+      h += "<div class='card'><div class='label'><span class='bt bt-" + tag + "'>" + tag.toUpperCase() + "</span> " + esc(site) + "</div><div class='stat'>" + tile(nfmt(t.sessions.cur), "visits", t.sessions.change_pct) + tile(nfmt(t.totalUsers.cur), "people", t.totalUsers.change_pct) +
         (A.purchases_tracked ? tile(nfmt(t.ecommercePurchases.cur), "online bookings", t.ecommercePurchases.change_pct) : tile((t.engagementRate.cur == null ? "–" : t.engagementRate.cur + "%"), "stayed (engaged)")) + "</div>" +
         (A.active_now != null ? "<p class='meta' style='margin:8px 0 0'>" + A.active_now + " on the site right now</p>" : "") +
-        (A.daily.length > 1 ? "<div class='spark'>" + (function () { var m = Math.max.apply(null, A.daily.map(function (d) { return d.sessions; }).concat([1])); return A.daily.map(function (d) { return "<i title='" + esc(d.date) + ": " + d.sessions + "' style='height:" + Math.max(3, Math.round(100 * d.sessions / m)) + "%'></i>"; }).join(""); })() + "</div>" : "") + "</div>";
-      h += "<div class='card'><div class='label'>Where visitors come from</div>" + barRows(A.channels, function (x) { return x.sessions; }, function (x) { return x.name; },
+        (A.daily.length > 1 ? "<div class='spark" + (tag === "rea" ? " rea" : "") + "'>" + (function () { var m = Math.max.apply(null, A.daily.map(function (d) { return d.sessions; }).concat([1])); return A.daily.map(function (d) { return "<i title='" + esc(d.date) + ": " + d.sessions + "' style='height:" + Math.max(3, Math.round(100 * d.sessions / m)) + "%'></i>"; }).join(""); })() + "</div>" : "") + (tag === "rea" && !t.sessions.prev ? "<p class='meta' style='margin:8px 0 0'>Tracking started Dec 21, 2026, so there's no last-year comparison yet.</p>" : "") + "</div>";
+      h += "<div class='card'><div class='label'>" + (both ? "<span class='bt bt-" + tag + "'>" + tag.toUpperCase() + "</span> " : "") + "Where visitors come from</div>" + barRows(A.channels, function (x) { return x.sessions; }, function (x) { return x.name; },
         function (x) { return "<b>" + nfmt(x.sessions) + "</b> " + chgHtml(x.change_pct) + (A.purchases_tracked && x.purchases ? " <span class='meta'>· " + nfmt(x.purchases) + " booked</span>" : ""); }) +
         more("Sources, campaigns, pages, devices, cities",
           "<div class='label'>Top sources</div>" + itable(["Source", "Visits", "Stayed", A.purchases_tracked ? "Booked" : "Actions"], A.sources.map(function (x) { return [esc(x.name), nfmt(x.sessions), x.engaged_pct + "%", nfmt(A.purchases_tracked ? x.purchases : x.key_events)]; })) +
-          (A.campaigns.length ? "<div class='label' style='margin-top:12px'>Campaigns (ads + emails)</div>" + itable(["Campaign", "Visits", A.purchases_tracked ? "Booked" : "Actions"], A.campaigns.map(function (x) { return [esc(x.name) + "<div class='meta'>" + esc(x.source) + "</div>", nfmt(x.sessions), nfmt(A.purchases_tracked ? x.purchases : x.key_events)]; })) : "") +
+          ((A.campaigns || []).length ? "<div class='label' style='margin-top:12px'>Campaigns (ads + emails)</div>" + itable(["Campaign", "Visits", A.purchases_tracked ? "Booked" : "Actions"], A.campaigns.map(function (x) { return [esc(x.name) + "<div class='meta'>" + esc(x.source) + "</div>", nfmt(x.sessions), nfmt(A.purchases_tracked ? x.purchases : x.key_events)]; })) : "") +
           "<div class='label' style='margin-top:12px'>Pages people land on</div>" + itable(["Page", "Visits", "Stayed"], A.landing.map(function (x) { return [esc(x.path), nfmt(x.sessions), (x.engaged_pct < 40 ? "<span class='owe'>" + x.engaged_pct + "%</span>" : x.engaged_pct + "%")]; })) +
           "<div class='label' style='margin-top:12px'>Devices</div>" + barRows(A.devices, function (x) { return x.sessions; }, function (x) { return x.name.charAt(0).toUpperCase() + x.name.slice(1); }, function (x) { return "<b>" + nfmt(x.sessions) + "</b>"; }) +
-          (A.places.length ? "<div class='label' style='margin-top:12px'>Cities</div>" + barRows(A.places.slice(0, 10), function (x) { return x.sessions; }, function (x) { return x.name; }, function (x) { return "<b>" + nfmt(x.sessions) + "</b>"; }) : "")) + "</div>";
+          ((A.places || []).length ? "<div class='label' style='margin-top:12px'>Cities</div>" + barRows(A.places.slice(0, 10), function (x) { return x.sessions; }, function (x) { return x.name; }, function (x) { return "<b>" + nfmt(x.sessions) + "</b>"; }) : "")) + "</div>";
+      return h;
     }
+    var AR = N.ga_rea && N.ga_rea.totals ? N.ga_rea : null;
+    if (A) h += gaBlock(A, "csr", "coloradosledrentals.com", !!AR);
+    if (AR) h += gaBlock(AR, "rea", "rabbitearsadventures.com", !!A);
+    else if (N.brand === "rea" && G.connected) h += "<div class='card'><p class='meta' style='margin:0'>Rabbit Ears website visits will show here once Google has a day of data from the new tag.</p></div>";
     function searchCard(Q, tag, site) { return "<div class='card'><div class='label'><span class='bt bt-" + tag + "'>" + tag.toUpperCase() + "</span> Google search · " + esc(site) + "</div><div class='stat'>" + tile(nfmt(Q.totals.clicks.cur), "clicks", Q.totals.clicks.change_pct) + tile(nfmt(Q.totals.impressions.cur), "times seen", Q.totals.impressions.change_pct) + tile(Q.totals.position || "–", "avg position") + "</div>" +
       (Q.queries.length ? more("What people search (" + Q.queries.length + ")", itable(["Search", "Clicks", "Seen", "Pos."], Q.queries.map(function (x) { return [esc(x.key), nfmt(x.clicks), nfmt(x.impressions), x.position]; }))) : "") + "</div>"; }
     if (Q) h += searchCard(Q, "csr", "coloradosledrentals.com");

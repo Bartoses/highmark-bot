@@ -1139,6 +1139,11 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-21 — Rabbit Ears website in Numbers + morning text. Sean added a GA4 property "Rabbit Ears Adventures" (G-H0YTZMPFM2) on the
+  same Google account, put the tag on the Wix site (Marketing Integrations) and in REA FareHarbor (Settings → Analytics). `buildInsights`
+  finds it by name (`pickReaProperty`, cached 6 h) and returns `ga_rea`; a failed REA read never blocks the rest. Numbers shows a REA
+  website card next to CSR (orange), with a "tracking started Dec 21" note while there's no last year; the morning Website line adds
+  "· REA n". Before this the REA site had no Google tag at all (only Wix stats + FareHarbor ref= buttons).
 - 2026-12-19 — CLAUDE.md slimmed to rules + hidden facts (this file is the old one); `.claude/settings.json` deny rules for `.env`
   reads and commands that throw away work, force-push or push to `main`; `REVIEW.md` for Claude code reviews.
 - 2026-12-19 — Morning text rewritten as one summary for owner / GM / ops / reservations / marketing on company-wide phones
