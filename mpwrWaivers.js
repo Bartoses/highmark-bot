@@ -1,7 +1,7 @@
 // mpwrWaivers.js — signed rider waivers live in MPWR under Customers → (person) → Waivers (Sean, 2026-12-22).
 // Step 1 only: log the FIELD NAMES of those two pages so the real sync can be built. Reads, never writes; no names, emails,
 // addresses or other values are logged or stored.
-import { getToken, decodeMpwrStream } from './mpwrSync.js';
+import { getToken, decodeMpwrStream, mpwrTable } from './mpwrSync.js';
 
 const BASE = 'https://mpwr-hq.poladv.com';
 
@@ -25,7 +25,7 @@ export async function logWaiverPageFields({ fetchImpl = globalThis.fetch, log = 
   const only = (root, re) => Object.fromEntries(Object.entries(root ?? {}).filter(([k]) => re.test(k)));
   const list = only(await page('/customers'), /customers/);
   log(`[mpwrWaivers] customers page: ${fieldNames(list).slice(0, 3000)}`);
-  const rows = Object.values(list).map((r) => r?.data?.tableState?.rows ?? r?.data?.tableServerState?.rows).find((r) => Array.isArray(r) && r.length);
+  const rows = Object.values(list).map((r) => mpwrTable(r?.data)?.rows).find((r) => Array.isArray(r) && r.length);
   const id = rows?.[0]?.id ?? rows?.[0]?.customerId;
   if (!/^[0-9a-f-]{36}$/i.test(String(id))) { log('[mpwrWaivers] no customer id where expected'); return false; }
   log(`[mpwrWaivers] waivers page: ${fieldNames(only(await page(`/customers/${id}/waivers`), /customers/)).slice(0, 3000)}`);

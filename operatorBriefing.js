@@ -1214,9 +1214,9 @@ export function buildTodayLoadSnapshot(manifest) {
 // LOCATION SCOPING + SECTION GATING (per-operator briefings)
 // An operator phone can be assigned to one or more of the 4 logical locations.
 // Assigned operators get a STRICT-FILTERED briefing (only their location[s]);
-// owners / unassigned phones see everything. MPWR work orders live under 2
-// fleets, so location → fleet maps Kremmling to its own fleet and Steamboat /
-// North Routt / Rabbit Ears all to the Steamboat fleet.
+// owners / unassigned phones see everything. MPWR work orders live under 3
+// accounts: Kremmling, Steamboat (also North Routt and the Rabbit Ears RZRs) and
+// Rabbit Ears (its sleds) — so a Rabbit Ears phone sees both of the last two.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export const OPERATOR_LOCATIONS = ["steamboat", "north_routt", "kremmling", "rabbit_ears"];
@@ -1240,7 +1240,7 @@ export function normalizeLocations(locations) {
 export function locationsToFleets(locations) {
   const locs = normalizeLocations(locations);
   if (!locs) return null;
-  return [...new Set(locs.map(fleetForLocation))];
+  return [...new Set(locs.flatMap((l) => (l === "rabbit_ears" ? ["rabbit_ears", fleetForLocation(l)] : [fleetForLocation(l)])))];
 }
 
 // Filter manifest-style rows (anything with `.location`) to the scoped

@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-22 — Polaris work orders fixed + Rabbit Ears added. Around Dec 2 MPWR renamed the list inside its pages (tableState →
+  workOrdersTable, customersTable…); `mpwrTable` accepts any "…Table", also for reservations. All pages of a list are read, and orders are
+  only marked closed when the whole list was read. Rabbit Ears (own MPWR account → fleet `rabbit_ears`) is found from the account list on
+  the page, or `MPWR_OUTFITTER_RABBIT_EARS`. A Rabbit Ears phone sees both the Rabbit Ears and Steamboat fleets. K42 stays retired (Sean).
 - 2026-12-22 — FareHarbor backup sync (`fareharborBackup.js`, cron :00 / :30): compares FareHarbor's bookings by create date (last 3 days;
   30 days once a day at 11:00 UTC) with DB2 and adds missing bookings / fixes missed status changes. csr-webhook's own 15-min sync calls an
   address FareHarbor doesn't have (404) and never worked. FareHarbor's booking lookup has no `payments`, so updates merge into the stored

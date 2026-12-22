@@ -16,7 +16,8 @@
 // from the vehicle's rentability (rentabilityStatus / dispositionStatus), so we
 // enrich each OPEN work order from its detail route.
 
-import { getToken, decodeMpwrStream } from './mpwrSync.js';
+import { getToken, decodeMpwrStream, mpwrTable, allMpwrRows } from './mpwrSync.js';
+import { fieldNames } from './mpwrWaivers.js';
 
 const MPWR_BASE = 'https://mpwr-hq.poladv.com';
 
@@ -24,6 +25,7 @@ const MPWR_BASE = 'https://mpwr-hq.poladv.com';
 function fleetForOutfitter(outfitterId) {
   if (Number(outfitterId) === Number(process.env.MPWR_OUTFITTER_KREMMLING)) return 'kremmling';
   if (Number(outfitterId) === Number(process.env.MPWR_OUTFITTER_STEAMBOAT)) return 'steamboat';
+  if (Number(outfitterId) === Number(process.env.MPWR_OUTFITTER_RABBIT_EARS)) return 'rabbit_ears';
   return null;
 }
 
@@ -77,7 +79,7 @@ export function normalizeWorkOrderRow(row, { fleet, outfitterId, detail = null }
     outfitter_id:              outfitterId ?? null,
     fleet:                     fleet ?? null,
     work_type:                 row.workType ?? null,
-    is_closed:                 !!row.isClosed,
+    is_closed:                 isClosedRow(row),
     is_safety_issue:           !!row.isSafetyIssue,
     out_of_service:            vehicle ? deriveOutOfService(vehicle) : null,
     retired:                   vehicle ? isVehicleRetired(vehicle) : null,
@@ -93,7 +95,7 @@ export function normalizeWorkOrderRow(row, { fleet, outfitterId, detail = null }
     notes:                     row.notes ?? null,
     created_date:              row.createdDate ?? null,
     estimated_completion_date: row.estimatedCompletionDate ?? null,
-    closed_date:               row.isClosed ? (row.closedDate ?? null) : null,
+    closed_date:               isClosedRow(row) ? (row.closedDate ?? null) : null,
     url:                       buildWorkOrderUrl(row.shortId),
     synced_at:                 new Date().toISOString(),
   };
@@ -101,8 +103,8 @@ export function normalizeWorkOrderRow(row, { fleet, outfitterId, detail = null }
 
 // ── Fetchers ──────────────────────────────────────────────────────────────────
 
-async function fetchWorkOrders(outfitterId, token) {
-  const res = await fetch(`${MPWR_BASE}/work-orders.data`, {
+async function fetchWorkOrderPage(outfitterId, token, query = '') {
+  const res = await fetch(`${MPWR_BASE}/work-orders.data${query}`, {
     headers: {
       'Accept':  '*/*',
       'Cookie':  `__xauth=Bearer ${token}; __outfitter_session=${outfitterId}`,
@@ -110,23 +112,30 @@ async function fetchWorkOrders(outfitterId, token) {
     },
   });
   if (!res.ok) throw new Error(`MPWR work-orders list returned ${res.status}`);
-  const root = decodeMpwrStream(await res.text());
-  let rows;
-  try { rows = workOrderRows(root); }
-  finally {
-    // Nothing readable: say what the page holds and which of our Polaris accounts it lists (Railway logs only; no guest or vehicle data).
-    if (!rows?.length) console.warn(`[mpwrWorkOrders] account ${outfitterId}: no work orders read. ${describePage(root)} Accounts: ${findOutfitters(root).map((o) => `${o.id}=${o.name}`).join('; ') || 'none listed'}`);
-  }
-  return rows;
+  return decodeMpwrStream(await res.text());
+}
+
+async function fetchWorkOrders(outfitterId, token) {
+  let accounts = [], layout = null;
+  const out = await allMpwrRows(async (query) => {
+    const root = await fetchWorkOrderPage(outfitterId, token, query);
+    if (!query) { accounts = findOutfitters(root); layout = root?.['routes/_authenticated/_layout']; }
+    return workOrderTable(root);
+  });
+  return { ...out, accounts, layout };
 }
 
 // The list rows, or an error naming what the page holds instead. An empty list is a real answer; a page without a list is not
 // (from 2026-12-02 a changed page read as "0 work orders" for weeks). Field names only, never values. Pure.
-export function workOrderRows(root) {
-  const rows = root?.['routes/_authenticated/work-orders/_layout']?.data?.tableState?.rows;
-  if (Array.isArray(rows)) return rows;
-  throw new Error(`MPWR work-orders page has no list where expected. ${describePage(root)}`);
+export function workOrderTable(root) {
+  const table = mpwrTable(root?.['routes/_authenticated/work-orders/_layout']?.data);
+  if (!table) throw new Error(`MPWR work-orders page has no list where expected. ${describePage(root)}`);
+  if (table.rows.length && !table.rows.some((r) => r?.shortId)) throw new Error(`MPWR work-order rows have changed: ${fieldNames(table.rows[0]).slice(0, 900)}`);
+  return table;
 }
+
+// Closed? Newer rows may carry a status or closed date instead of isClosed. Pure.
+export const isClosedRow = (r) => (typeof r?.isClosed === 'boolean' ? r.isClosed : /clos|complete/i.test(String(r?.status ?? '')) || !!r?.closedDate);
 
 // Our own Polaris accounts named anywhere in the page (Rabbit Ears is a third one, first seen 2026-12-22). Pure.
 export function findOutfitters(root) {
@@ -134,8 +143,10 @@ export function findOutfitters(root) {
   const walk = (o) => {
     if (!o || typeof o !== 'object' || seen.has(o)) return;
     seen.add(o);
-    const id = o.outfitterId ?? o.id, name = o.outfitterName ?? o.name ?? o.displayName;
-    if (/^\d{1,6}$/.test(String(id)) && /^Colorado Sled Rentals|^Rabbit Ears Adventures/i.test(String(name))) found.set(String(id), String(name).slice(0, 60));
+    const own = Object.entries(o).filter(([, v]) => typeof v === 'string' || typeof v === 'number');
+    const name = own.map(([, v]) => v).find((v) => /^Colorado Sled Rentals|^Rabbit Ears Adventures/i.test(String(v)));
+    const id = own.find(([k, v]) => /^(id|value|outfitterId|legacyId|outfitterNumber)$/i.test(k) && /^\d{1,6}$/.test(String(v)))?.[1];
+    if (name && id !== undefined) found.set(String(id), String(name).slice(0, 60));
     for (const v of Object.values(o)) walk(v);
   };
   walk(root);
@@ -160,14 +171,17 @@ async function fetchWorkOrderDetail(shortId, outfitterId, token) {
   });
   if (!res.ok) throw new Error(`MPWR work-order detail ${shortId} returned ${res.status}`);
   const root = decodeMpwrStream(await res.text());
-  return root?.['routes/_authenticated/work-orders.$workOrderId/_layout']?.data ?? null;
+  const data = root?.['routes/_authenticated/work-orders.$workOrderId/_layout']?.data ?? Object.entries(root ?? {}).find(([k, v]) => /work-order/i.test(k) && v?.data?.vehicle)?.[1]?.data ?? null;
+  const vehicle = data?.vehicle ?? data?.workOrder?.vehicle ?? null;
+  if (!vehicle) throw new Error(`no vehicle on the page: ${fieldNames(Object.fromEntries(Object.entries(root ?? {}).filter(([k]) => /work-order/i.test(k)))).slice(0, 700)}`);
+  return { ...data, vehicle };
 }
 
 // ── Sync one outfitter ──────────────────────────────────────────────────────
 
 async function syncWorkOrdersForOutfitter(outfitterId, fleet, db2, token) {
-  const all  = await fetchWorkOrders(outfitterId, token);
-  const open = all.filter((r) => r?.shortId && !r.isClosed);
+  const { rows: all, complete, accounts, layout } = await fetchWorkOrders(outfitterId, token);
+  const open = all.filter((r) => r?.shortId && !isClosedRow(r));
 
   let upserted = 0, errors = 0;
   const openIds = [];
@@ -196,8 +210,8 @@ async function syncWorkOrdersForOutfitter(outfitterId, fleet, db2, token) {
   // Stale-close: any row still marked open for this fleet that's no longer in
   // the current open set has been completed/closed in MPWR — flag it so it
   // drops out of the briefing. Skip when the open set is empty to avoid wiping
-  // everything on a transient fetch hiccup.
-  if (openIds.length) {
+  // everything on a transient fetch hiccup, or when Polaris has more rows than we read.
+  if (openIds.length && complete) {
     try {
       let q = db2.from('work_orders').update({ is_closed: true, synced_at: new Date().toISOString() })
         .eq('fleet', fleet).eq('is_closed', false);
@@ -209,7 +223,7 @@ async function syncWorkOrdersForOutfitter(outfitterId, fleet, db2, token) {
     }
   }
 
-  return { fleet, outfitterId, total: all.length, open: open.length, upserted, errors };
+  return { fleet, outfitterId, total: all.length, open: open.length, upserted, errors, accounts, layout };
 }
 
 // ── Public entry point ────────────────────────────────────────────────────────
@@ -227,6 +241,7 @@ export async function runWorkOrderSync(db2) {
   const outfitters = [
     { id: Number(process.env.MPWR_OUTFITTER_KREMMLING), fleet: 'kremmling' },
     { id: Number(process.env.MPWR_OUTFITTER_STEAMBOAT), fleet: 'steamboat' },
+    { id: Number(process.env.MPWR_OUTFITTER_RABBIT_EARS), fleet: 'rabbit_ears' },     // optional: otherwise found on the page below
   ].filter((o) => o.id && !Number.isNaN(o.id));
 
   if (!outfitters.length) {
@@ -253,6 +268,12 @@ export async function runWorkOrderSync(db2) {
       const r = await syncWorkOrdersForOutfitter(o.id, o.fleet, db2, token);
       console.log(`[mpwrWorkOrders] ${o.fleet}: total=${r.total} open=${r.open} upserted=${r.upserted} errors=${r.errors}`);
       results.push(r);
+      // Rabbit Ears is its own Polaris account; use its id from the account list on the page when no env var gives it.
+      if (!outfitters.some((x) => x.fleet === 'rabbit_ears')) {
+        const rea = r.accounts.find((x) => /rabbit ears/i.test(x.name) && !outfitters.some((y) => String(y.id) === x.id));
+        if (rea) { outfitters.push({ id: Number(rea.id), fleet: 'rabbit_ears' }); console.log(`[mpwrWorkOrders] Rabbit Ears account found: ${rea.id}`); }
+        else if (o === outfitters[outfitters.length - 1]) console.warn(`[mpwrWorkOrders] Rabbit Ears account not found. Accounts: ${r.accounts.map((x) => `${x.id}=${x.name}`).join('; ') || 'none'}. Layout: ${fieldNames(r.layout).slice(0, 2500)}`);
+      }
     } catch (err) {
       console.error(`[mpwrWorkOrders] ${o.fleet} failed: ${err.message}`);
       results.push({ fleet: o.fleet, error: err.message });

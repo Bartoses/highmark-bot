@@ -14618,7 +14618,7 @@ async function testLocationFleetBriefing() {
   chk("wo: locationsToFleets unscoped = null", locationsToFleets([]) === null);
   {
     const f = locationsToFleets(["north_routt", "rabbit_ears", "kremmling"]);
-    chk("wo: locationsToFleets has both", f.includes("steamboat") && f.includes("kremmling") && f.length === 2, JSON.stringify(f));
+    chk("wo: locationsToFleets has all three accounts (Rabbit Ears has its own + shares Steamboat)", f.includes("steamboat") && f.includes("kremmling") && f.includes("rabbit_ears") && f.length === 3, JSON.stringify(f));
   }
 
   // ── filterManifestByLocations — strict filter; unscoped passes through ─────
@@ -19194,8 +19194,35 @@ async function testFareHarborBackup() {
   chk("fhbackup: writes nothing when the database can't be read, or on a dry run", w.length === 0 && down.errors.length === 1 && down.missing.length === 0 && dry.missing.length === 1 && dry.changed.length === 1);
   chk("fhbackup: 3 days each run, 30 days once a day", B.backupDays(new Date("2026-12-22T11:01:00Z")) === 30 && B.backupDays(new Date("2026-12-22T11:30:00Z")) === 3);
   const W = await import("./mpwrWorkOrders.js"), at = "routes/_authenticated/work-orders/_layout";
-  let msg = ""; try { W.workOrderRows({ [at]: { data: { table: { rows: [{ notes: "SECRET" }] } } } }); } catch (e) { msg = e.message; }
-  chk("mpwr work orders: an empty list is fine, a page without a list is an error naming fields only", W.workOrderRows({ [at]: { data: { tableState: { rows: [] } } } }).length === 0 && /data \{table\}/.test(msg) && !/SECRET/.test(msg), msg);
+  let msg = ""; try { W.workOrderTable({ [at]: { data: { table: { rows: [{ notes: "SECRET" }] } } } }); } catch (e) { msg = e.message; }
+  chk("mpwr work orders: an empty list is fine, a page without a list is an error naming fields only", W.workOrderTable({ [at]: { data: { tableState: { rows: [] } } } }).rows.length === 0 && /data \{table\}/.test(msg) && !/SECRET/.test(msg), msg);
+  chk("mpwr work orders: reads the renamed table (Dec 2026) and refuses rows it no longer recognises", W.workOrderTable({ [at]: { data: { workOrdersTable: { rows: [{ shortId: "WO-1" }], totalRows: 1 } } } }).rows[0].shortId === "WO-1"
+    && (() => { try { W.workOrderTable({ [at]: { data: { workOrdersTable: { rows: [{ code: "WO-SECRET" }] } } } }); return false; } catch (e) { return /code:string/.test(e.message) && !/SECRET/.test(e.message); } })());
+  chk("mpwr work orders: closed from isClosed, else status or closed date", W.isClosedRow({ isClosed: true }) && !W.isClosedRow({ isClosed: false, status: "Closed" }) && W.isClosedRow({ status: "Closed" }) && !W.isClosedRow({ status: "Open" }));
+  const M = await import("./mpwrSync.js"), pages = [];
+  const all30 = Array.from({ length: 30 }, (_, i) => ({ shortId: "WO-" + i }));
+  const paged = await M.allMpwrRows(async (q) => { pages.push(q); const s = Number(q.split("=")[1] || 0); return { rows: all30.slice(s, s + 25), totalRows: 30, pagination: { skip: { name: "skip" } } }; });
+  const short = await M.allMpwrRows(async () => ({ rows: all30.slice(0, 25), totalRows: 30 }));
+  chk("mpwr: reads every page, and says so when it couldn't", paged.rows.length === 30 && paged.complete && pages.join() === ",?skip=25" && short.complete === false);
+  // whole sync against fake Polaris pages: Rabbit Ears is found on the page and synced as its own fleet
+  {
+    const enc = (v) => { const arr = [], put = (x) => { const i = arr.push(null) - 1; arr[i] = Array.isArray(x) ? x.map(put) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => ["_" + put(k), put(y)])) : x; return i; }; put(v); return JSON.stringify(arr); };
+    const keep = { f: globalThis.fetch, t: process.env.MPWR_TOKEN, k: process.env.MPWR_OUTFITTER_KREMMLING, s: process.env.MPWR_OUTFITTER_STEAMBOAT, r: process.env.MPWR_OUTFITTER_RABBIT_EARS };
+    const saved = [], closed = [];
+    const db = { from: () => ({ upsert: async (r) => { saved.push(r); return { error: null }; }, update: () => { const c = { eq: (k, v) => { if (k === "fleet") closed.push(v); return c; }, not: () => c, then: (ok) => ok({}) }; return c; } }) };
+    let rep;
+    try {
+      Object.assign(process.env, { MPWR_TOKEN: "x.y.z", MPWR_OUTFITTER_KREMMLING: "541", MPWR_OUTFITTER_STEAMBOAT: "58" }); delete process.env.MPWR_OUTFITTER_RABBIT_EARS;
+      globalThis.fetch = async (url, o) => {
+        const acc = /__outfitter_session=(\d+)/.exec(o.headers.Cookie)[1];
+        const body = /work-orders\/WO/.test(url) ? { "routes/_authenticated/work-orders.$workOrderId/_layout": { data: { vehicle: { isActive: true, dispositionStatus: "none", rentabilityStatus: "Not Rentable", unitNumber: "19" } } } }
+          : { "routes/_authenticated/_layout": { data: { outfitters: [{ value: 541, label: "Colorado Sled Rentals - Kremmling" }, { value: 902, label: "Colorado Sled Rentals - Rabbit Ears Adventures" }] } }, [at]: { data: { workOrdersTable: { rows: [{ shortId: "WO-" + acc, isClosed: false }], totalRows: 1 } } } };
+        return { ok: true, text: async () => enc(body) };
+      };
+      rep = await W.runWorkOrderSync(db);
+    } finally { globalThis.fetch = keep.f; for (const [k, v] of [["MPWR_TOKEN", keep.t], ["MPWR_OUTFITTER_KREMMLING", keep.k], ["MPWR_OUTFITTER_STEAMBOAT", keep.s], ["MPWR_OUTFITTER_RABBIT_EARS", keep.r]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
+    chk("mpwr work orders: all three accounts sync; Rabbit Ears is found on the page", saved.map((r) => `${r.fleet}:${r.id}:${r.out_of_service}`).join() === "kremmling:WO-541:true,steamboat:WO-58:true,rabbit_ears:WO-902:true" && closed.join() === "kremmling,steamboat,rabbit_ears", JSON.stringify([rep, saved.length, closed]));
+  }
   const V = await import("./mpwrWaivers.js");
   const names = V.fieldNames({ "routes/_authenticated/customers/index": { data: { rows: [{ id: "d55b", email: "guest@example.com", "Jane Guest": 1, "12345": { phone: "9705550100" } }] } } });
   chk("mpwr waivers: the page log has field names only, no guest values or odd keys", /email:string/.test(names) && /:key/.test(names) && !/guest@|Jane|12345|970555|d55b/.test(names), names);
