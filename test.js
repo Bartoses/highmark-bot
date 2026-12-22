@@ -19241,9 +19241,18 @@ async function testNumbers() {
   N.clearNumbersCache();
   const noon = { now: new Date("2026-12-19T19:00:00Z") };
   const warmed = await N.warmNumbers({ crm: fake, db1: fake, ...noon }, noon), first = heavy;
-  await N.warmNumbers({ crm: fake, db1: fake, ...noon }, noon); const second = heavy - first;
-  await N.computeNumbers({ crm: fake, db1: fake, ...noon }, { range: "7", brand: "rea" }); const tap = heavy - first - second;
-  chk("numbers: warm-up covers 2 views, the next one skips last year's rows (4 fewer heavy reads), and opening a warmed view reads nothing", warmed === 2 && first - second === 4 && tap === 0, JSON.stringify({ warmed, first, second, tap }));
+  const warmed2 = await N.warmNumbers({ crm: fake, db1: fake, ...noon }, noon), second = heavy - first;
+  await N.computeNumbers({ crm: fake, db1: fake, ...noon }, { range: "season", brand: "rea" }); const tap = heavy - first - second;
+  const realNow = Date.now; let later;
+  try {
+    Date.now = () => realNow() + 2 * 3600e3;                       // 2 h later: season is past 35 min but was prepared this morning
+    const a = heavy, old = await N.computeNumbers({ crm: fake, db1: fake, ...noon }, { range: "season" });
+    await new Promise((ok) => setTimeout(ok, 50));                 // the refresh behind it lands
+    const now2 = await N.computeNumbers({ crm: fake, db1: fake, ...noon }, { range: "season" });
+    later = { old: old.refreshing, now: now2.refreshing, newer: now2.generated_at > old.generated_at, reads: heavy - a };
+  } finally { Date.now = realNow; }
+  chk("numbers: an older prepared view shows at once with its real time, refreshes behind, and the next look has the new copy", later.old === true && later.now === false && later.newer && later.reads > 0, JSON.stringify(later));
+  chk("numbers: the first warm-up of the day prepares 4 views, the next only 2; opening a prepared view reads nothing", warmed === 4 && warmed2 === 2 && second < first / 2 && tap === 0, JSON.stringify({ warmed, warmed2, first, second, tap }));
   N.clearNumbersCache();
   const no = await N.handleNumbers({ requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });
   chk("numbers: guides and shop staff get 403", no.status === 403);
