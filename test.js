@@ -19196,6 +19196,9 @@ async function testFareHarborBackup() {
   const W = await import("./mpwrWorkOrders.js"), at = "routes/_authenticated/work-orders/_layout";
   let msg = ""; try { W.workOrderRows({ [at]: { data: { table: { rows: [{ notes: "SECRET" }] } } } }); } catch (e) { msg = e.message; }
   chk("mpwr work orders: an empty list is fine, a page without a list is an error naming fields only", W.workOrderRows({ [at]: { data: { tableState: { rows: [] } } } }).length === 0 && /data \{table\}/.test(msg) && !/SECRET/.test(msg), msg);
+  const loop = { outfitters: [{ id: 541, name: "Colorado Sled Rentals - Kremmling" }, { id: 777, name: "Colorado Sled Rentals - Rabbit Ears Adventures" }], customers: [{ id: 5, name: "Jane Guest" }] }; loop.self = loop;
+  const of = W.findOutfitters(loop);
+  chk("mpwr work orders: finds our Polaris accounts on the page, never a guest", of.length === 2 && of[1].id === "777" && !JSON.stringify(of).includes("Jane"), JSON.stringify(of));
 }
 
 async function testNumbers() {

@@ -1143,6 +1143,7 @@ per client, per the locked design decision in the Roadmap.
   30 days once a day at 11:00 UTC) with DB2 and adds missing bookings / fixes missed status changes. csr-webhook's own 15-min sync calls an
   address FareHarbor doesn't have (404) and never worked. FareHarbor's booking lookup has no `payments`, so updates merge into the stored
   payload. MPWR work orders (stale since 2026-12-02): a page without the expected list is now an error naming its fields, not "0 orders".
+  Rabbit Ears is a third MPWR account (seen in Sean's screenshots, 5+ open orders) that was never synced; the log lists our accounts' ids.
 - 2026-12-22 — Numbers: season + 28 days are prepared about every 4 h (6 am – 10 pm; a cold open took 6–9 s). A view older than 35 min
   but under 8 h shows at once with its real time and refreshes behind (`refreshing`); the phone picks up the new copy. "Updated" now shows
   when the numbers were read, not when the phone loaded them. A failed refresh keeps the last good numbers on screen.
