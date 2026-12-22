@@ -2475,7 +2475,7 @@ async function main() {
   if (crmSupabase && process.env.TEST_MODE !== "true") {
     const warm = () => warmNumbers(guideDeps()).catch((e) => console.warn("[NUMBERS] warm-up:", e.message));
     setTimeout(warm, 45e3);
-    setInterval(warm, 8 * 60e3).unref?.();
+    setInterval(warm, 30 * 60e3).unref?.();
   }
 }
 
