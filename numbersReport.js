@@ -238,16 +238,18 @@ export function actOn({ owed = [], unassigned = [], ga = null, gsc = null, email
 
 // ── GET /guide/api/numbers ───────────────────────────────────────────────────
 // Speed (Sean, 2026-12-19: "anything to improve performance"): three caches so most taps never wait on the database —
-//  1. "shared": everything that doesn't depend on the dates (next 14 days, next 7 days' tours, rest of season, tours) — 5 min;
-//  2. "window": everything for one date range + count-by (bookings, payments, Google, returning customers) — 35 min —
-//     and it holds BOTH companies, so switching Both / CSR / Rabbit Ears never reads again;
+//  1. "shared": everything that doesn't depend on the dates (next 14 days, next 7 days' tours, rest of season, tours) — 35 min;
+//  2. "window": everything for one date range + count-by (bookings, payments, Google, returning customers) — 35 min, then
+//     up to 8 h it is still shown at once (with its real time) while a new copy loads behind it — and it holds BOTH companies, so switching Both / CSR / Rabbit Ears never reads again;
 //  3. every read inside a step runs at the same time. warmNumbers() fills the common views in the background.
 // Load (Supabase disk/memory warning, 2026-12-22): the CRM database is a small server, so last year's rows, which don't change, are
-// kept for a day ("lastYear"), and the warm-up runs every 30 min for the two everyday views only.
+// kept for a day ("lastYear"), and the warm-up runs every 30 min for the two everyday views; season + 28 days are prepared about every 4 h.
 const cache = new Map();              // final bodies: key = window|basis|brand
 const shared = { at: 0, p: null };
 const windows = new Map();            // window|basis → { at, p }
 const TTL = 35 * 60e3;                // a little longer than the 30-min warm-up, so warmed views never lapse between runs
+const SHOW_OLD = 8 * 3600e3;          // older than TTL but under this: show it, refresh behind
+const loading = new Map();            // window|basis → the refresh in progress (never two at once)
 const lastYear = new Map();           // "rows|field|start|end" / "pay|start|end" → { at, p }
 function keepDay(key, load) {
   const hit = lastYear.get(key);
@@ -262,7 +264,7 @@ const seasonEndFor = (today) => { const y = Number(today.slice(0, 4)), m = Numbe
 const retry = (fn) => fn().catch(() => fn());
 
 function loadShared(deps, today, fresh) {
-  if (!fresh && shared.p && shared.today === today && Date.now() - shared.at < 5 * 60e3) return shared.p;
+  if (!fresh && shared.p && shared.today === today && Date.now() - shared.at < TTL) return shared.p;
   const seasonEnd = seasonEndFor(today);
   shared.at = Date.now(); shared.today = today;
   shared.p = Promise.all([
@@ -279,7 +281,9 @@ function loadShared(deps, today, fresh) {
 function loadWindow(deps, w, basis, conn, today, fresh) {
   const key = `${w.cur.start}|${w.cur.end}|${basis}`;
   const hit = windows.get(key);
-  if (!fresh && hit && Date.now() - hit.at < TTL) return hit.p;
+  const age = hit ? Date.now() - hit.at : Infinity;
+  if (!fresh && age < TTL) return hit.p;
+  if (loading.has(key)) return !fresh && age < SHOW_OLD ? hit.p : loading.get(key);
   const field = basis === "ride" ? "start_at" : "booked_at";
   const fx = deps.fetchImpl ?? globalThis.fetch;
   const errors = {};
@@ -309,11 +313,14 @@ function loadWindow(deps, w, basis, conn, today, fresh) {
       returning = ids.length ? await returningIds(deps.crm, ids, w.cur.start).catch(() => null) : new Set();
     }
     Object.assign(errors, mkt.errors ?? {});
-    return { curRows, prevRows, payCur, payPrev, mkt, rea, staffDays, returning, errors };
+    return { at: Date.now(), curRows, prevRows, payCur, payPrev, mkt, rea, staffDays, returning, errors };
   })();
-  windows.set(key, { at: Date.now(), p });
-  p.then((d) => { if (Object.keys(d.errors).length) windows.delete(key); }, () => windows.delete(key));
-  return p;
+  loading.set(key, p);
+  // Only a clean read replaces what we have; a failed one leaves the last good numbers in place.
+  p.then((d) => { if (!Object.keys(d.errors).length) windows.set(key, { at: d.at, p }); }, () => {}).finally(() => loading.delete(key));
+  for (const [k, v] of windows) if (Date.now() - v.at >= SHOW_OLD) windows.delete(k);
+  if (!fresh && age < SHOW_OLD) return hit.p;
+  return age < SHOW_OLD ? p.then((d) => (d.errors.sales ? hit.p : d), () => hit.p) : p;   // a failed refresh shows the last good copy
 }
 
 export async function computeNumbers(deps, { range = "7", from = null, to = null, basis = "made", brand = "all", fresh = false, freshShared = fresh }) {
@@ -349,7 +356,7 @@ export async function computeNumbers(deps, { range = "7", from = null, to = null
     const rep = seasonReport(days, today); staffing = { staff: rep.staff, unassigned: rep.unassigned, by_month: rep.by_month };
   }
   const gscRea = D.rea?.gsc ?? null;
-  const errors = { ...D.errors };
+  const errors = { ...D.errors }, old = Date.now() - D.at >= TTL;
   const body = {
     window: w, basis, brand, today, brands: BRANDS, brand_split: brandSplit(curRows, prevRows, tours, { basis }),
     google: { configured: googleConfigured(), connected: !!S.conn, email: S.conn?.google_email ?? null, ga_name: S.conn?.ga_name ?? null, gsc_site: S.conn?.gsc_site ?? null, missing_table: !!S.missingTable, redirect_uri: redirectUri() },
@@ -359,9 +366,9 @@ export async function computeNumbers(deps, { range = "7", from = null, to = null
     payments, customers,
     sales: { ...sales, customer_ids: undefined, compare: compareTotals(sales.totals, prevRows.length ? last.totals : null), last_year_bookings: last.totals.bookings },
     upcoming, ga: brand === "rea" ? null : (mkt.ga ?? null), ga_rea: brand === "csr" ? null : (mkt.ga_rea ?? null), gsc: brand === "rea" ? null : (mkt.gsc ?? null), gsc_rea: brand === "csr" ? null : gscRea,
-    sites: { csr: S.conn?.gsc_site ?? null, rea: D.rea?.site ?? null }, email: mkt.email ?? null, staffing, errors, generated_at: new Date().toISOString(),
+    sites: { csr: S.conn?.gsc_site ?? null, rea: D.rea?.site ?? null }, email: mkt.email ?? null, staffing, errors, refreshing: old, generated_at: new Date(D.at).toISOString(),
   };
-  if (!Object.keys(errors).length) cache.set(key, { at: Date.now(), body });
+  if (!Object.keys(errors).length && !old) cache.set(key, { at: D.at, body });
   return body;
 }
 
@@ -371,13 +378,16 @@ export async function handleNumbers(deps, args) {
 }
 
 // Background warm-up (web process): the views people open most are ready before anyone taps. 6 am – 10 pm Mountain only.
+let bigAt = 0;
 export async function warmNumbers(deps, { now = new Date() } = {}) {
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: GUIDE_TZ, hour: "numeric", hour12: false }).format(now));
   if (hour < 6 || hour >= 22) return 0;
   let n = 0;
-  for (const range of ["7", "yesterday"]) {
+  const big = Date.now() - bigAt >= 3.75 * 3600e3;      // season + 28 days: first run of the day, then about every 4 h
+  if (big) bigAt = Date.now();
+  for (const range of big ? ["7", "yesterday", "28", "season"] : ["7", "yesterday"]) {
     try { await computeNumbers(deps, { range, basis: "made", brand: "all", fresh: true, freshShared: range === "7" }); n++; } catch { /* next time */ }
   }
   return n;
 }
-export const clearNumbersCache = () => { cache.clear(); windows.clear(); lastYear.clear(); shared.p = null; };
+export const clearNumbersCache = () => { cache.clear(); windows.clear(); loading.clear(); lastYear.clear(); bigAt = 0; shared.p = null; };

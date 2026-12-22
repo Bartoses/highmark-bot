@@ -1139,6 +1139,9 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-22 — Numbers: season + 28 days are prepared about every 4 h (6 am – 10 pm; a cold open took 6–9 s). A view older than 35 min
+  but under 8 h shows at once with its real time and refreshes behind (`refreshing`); the phone picks up the new copy. "Updated" now shows
+  when the numbers were read, not when the phone loaded them. A failed refresh keeps the last good numbers on screen.
 - 2026-12-22 — Numbers reads the CRM database far less (Supabase emailed a Disk IO warning; DB2 is on the Free plan's smallest server).
   Warm-up every 30 min (was 8) for 7 days + yesterday only (season / 28 days load on first open); results kept 35 min; last year's rows
   kept 24 h. Measured before: Numbers' booking reads were ~450 s of database time a day vs ~65 s for everything else. Postgres' own
