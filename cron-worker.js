@@ -21,6 +21,8 @@ import { runMpwrSync } from "./mpwrSync.js";
 import { runWorkOrderSync } from "./mpwrWorkOrders.js";
 import { runScheduledKnowledgeJobs } from "./knowledgeBase.js";
 import { pollNewBookings, isFareHarborPollDue } from "./bookingConfirmations.js";
+import { logWaiverPageFields } from "./mpwrWaivers.js";
+import { runFareHarborBackup, backupDays } from "./fareharborBackup.js";
 import { normalizeFareHarborBookings, buildNewActivityAlert } from "./fareharborNormalizer.js";
 import { mirrorFareHarborContacts } from "./fareharborContacts.js";
 import { drainEmailQueue, defaultQueueDeps } from "./emailSender.js";
@@ -97,8 +99,22 @@ try {
       await runMpwrSync(crmSupabase, { db1: supabase, twilioClient });
       // MPWR fleet work-order sync — same :00/:30 window (open WOs change slowly).
       await runWorkOrderSync(crmSupabase);
+      // Temporary, until the waiver sync is built: field names of the MPWR waiver pages (no guest data).
+      await logWaiverPageFields().catch((e) => console.warn(`[mpwrWaivers] ${e.message}`));
     } catch (err) {
       console.error(`[CRON-WORKER] MPWR sync window failed (non-fatal): ${err.message}`);
+    }
+  }
+
+  // FareHarbor backup sync (:00 / :30): adds bookings the webhook missed and fixes a missed cancellation. Runs before the
+  // normalizer so a repaired booking is linked in the same tick. Own try/catch; sends nothing.
+  if (crmSupabase && process.env.FAREHARBOR_ENABLED === "true" && isFareHarborPollDue()) {
+    try {
+      const b = await runFareHarborBackup(crmSupabase, { days: backupDays() });
+      console.log(`[CRON-WORKER] FH backup: checked=${b.listed} missing=${b.missing.length} changed=${b.changed.length} repaired=${b.repaired}` +
+        `${b.missing.length || b.changed.length ? ` ${[...b.missing, ...b.changed].slice(0, 10).join(" ")}` : ""}${b.errors.length ? ` errors: ${b.errors.slice(0, 3).join("; ")}` : ""}`);
+    } catch (err) {
+      console.error(`[CRON-WORKER] FH backup failed (non-fatal): ${err.message}`);
     }
   }
 

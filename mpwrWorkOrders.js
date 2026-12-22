@@ -111,8 +111,43 @@ async function fetchWorkOrders(outfitterId, token) {
   });
   if (!res.ok) throw new Error(`MPWR work-orders list returned ${res.status}`);
   const root = decodeMpwrStream(await res.text());
+  let rows;
+  try { rows = workOrderRows(root); }
+  finally {
+    // Nothing readable: say what the page holds and which of our Polaris accounts it lists (Railway logs only; no guest or vehicle data).
+    if (!rows?.length) console.warn(`[mpwrWorkOrders] account ${outfitterId}: no work orders read. ${describePage(root)} Accounts: ${findOutfitters(root).map((o) => `${o.id}=${o.name}`).join('; ') || 'none listed'}`);
+  }
+  return rows;
+}
+
+// The list rows, or an error naming what the page holds instead. An empty list is a real answer; a page without a list is not
+// (from 2026-12-02 a changed page read as "0 work orders" for weeks). Field names only, never values. Pure.
+export function workOrderRows(root) {
   const rows = root?.['routes/_authenticated/work-orders/_layout']?.data?.tableState?.rows;
-  return Array.isArray(rows) ? rows : [];
+  if (Array.isArray(rows)) return rows;
+  throw new Error(`MPWR work-orders page has no list where expected. ${describePage(root)}`);
+}
+
+// Our own Polaris accounts named anywhere in the page (Rabbit Ears is a third one, first seen 2026-12-22). Pure.
+export function findOutfitters(root) {
+  const found = new Map(), seen = new Set();
+  const walk = (o) => {
+    if (!o || typeof o !== 'object' || seen.has(o)) return;
+    seen.add(o);
+    const id = o.outfitterId ?? o.id, name = o.outfitterName ?? o.name ?? o.displayName;
+    if (/^\d{1,6}$/.test(String(id)) && /^Colorado Sled Rentals|^Rabbit Ears Adventures/i.test(String(name))) found.set(String(id), String(name).slice(0, 60));
+    for (const v of Object.values(o)) walk(v);
+  };
+  walk(root);
+  return [...found].map(([id, name]) => ({ id, name }));
+}
+
+// Field names (never values) of what the page holds. Pure.
+export function describePage(root) {
+  const keys = (o) => (o && typeof o === 'object' ? Object.keys(o).slice(0, 25).join(', ') : typeof o);
+  const inside = Object.entries(root ?? {}).filter(([k]) => /work-order/.test(k))
+    .map(([k, v]) => `${k} → data {${keys(v?.data)}} tableState {${keys(v?.data?.tableState)}}`).join(' | ');
+  return `Page holds: ${keys(root)}. ${inside}.`.slice(0, 900);
 }
 
 async function fetchWorkOrderDetail(shortId, outfitterId, token) {
