@@ -3267,6 +3267,7 @@ async function main() {
     await testWaiverImport();         // Smartwaiver → waivers + contacts: email-match dedupe, consent only from verified+ticked, never downgrade, no DOB/DL
     await testOutboundMessaging();    // send API + queue + Resend webhook + suppression: consent enforced server-side, idempotent, fail-closed
     await testRideRecap();            // Ride Recap: item mapping, eligibility, missing-data rules, links/UTM, settings, referral hook, Gmail contract, snapshots
+    await testFareHarborBackup();
     await testNumbers();              // Guide app Numbers tab: one date picker, same time last year, sales + sources + website + guides
     await testGoogleInsights();       // Guide app Insights: Google Analytics + Search Console + bookings + emails
     await testSnowReport();           // Snow tab: SNOTEL + NWS + CAIC + alerts, and the bot's snow knowledge
@@ -19167,6 +19168,34 @@ async function testRideMedia() {
   chk("ridemedia: Apps Script hmPickPhotoName_ == rideMedia.pickRidePhotoName on every case", mismatches.length === 0, JSON.stringify(mismatches.map(c => c[1])));
   chk("ridemedia: Apps Script only accepts JPEG/PNG/GIF (same list as rideMedia)",
     JSON.stringify(Array.from(ctx.HM_EMAIL_IMAGE_TYPES)) === JSON.stringify(M.EMAIL_IMAGE_TYPES));
+}
+
+async function testFareHarborBackup() {
+  const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, detail || "expected truthy");
+  const B = await import("./fareharborBackup.js");
+  const plan = B.planRepairs([{ pk: 1, uuid: "a", status: "booked" }, { pk: 1, uuid: "a", status: "booked" }, { pk: 2, uuid: "b", status: "cancelled" }, { pk: 3, uuid: "c", status: "booked" }], new Map([["#2", "booked"], ["#3", "booked"]]));
+  chk("fhbackup: finds missing bookings and changed statuses, each once", plan.missing.length === 1 && plan.missing[0].pk === 1 && plan.changed.length === 1 && plan.changed[0].pk === 2, JSON.stringify(plan));
+  const now = new Date("2026-12-22T12:00:00Z");
+  const full = (pk, status) => ({ pk, uuid: "u" + pk, status, created_at: "2026-12-22T10:00:00Z", receipt_total: 5000, amount_paid: 0, customers: [{}, {}], company: { shortname: "coloradosledrentals" },
+    line_items: [{ description: "Discount Code", offset: -500 }], availability: { start_at: "2026-12-24T08:00:00-0700", end_at: "2026-12-24T16:00:00-0700", item: { name: "Khaos" } } });
+  const row = B.bookingRow(full(9, "cancelled"), "x", now);
+  chk("fhbackup: row matches the webhook's columns", row.fareharbor_pk === "#9" && row.receipt_total_cents === 5000 && row.amount_paid_cents === 0 && row.discount_cents === -500 && row.customer_count === 2 && row.raw_payload.booking.pk === 9 && row.cancelled_at === now.toISOString());
+  chk("fhbackup: a reply without trip details never blanks the stored trip", !("start_at" in B.bookingRow({ pk: 9, status: "booked" }, "x", now)) && !("raw_payload" in B.bookingRow({ pk: 9 }, "x", now)));
+  const env = { FAREHARBOR_APP_KEY: "k", FAREHARBOR_USER_KEY_CSR: "k", FAREHARBOR_USER_KEY_REA: "k" };
+  const fetchImpl = async (url) => ({ ok: true, json: async () => (/by-create-date/.test(url) ? { bookings: /coloradosled/.test(url) ? [{ pk: 1, uuid: "u1", status: "booked" }, { pk: 2, uuid: "u2", status: "cancelled" }] : [] }
+    : { booking: /u1/.test(url) ? full(1, "booked") : full(2, "cancelled") }) });
+  const w = [], db = (error) => ({ from: () => ({ select: () => ({ in: async () => ({ data: error ? null : [{ fareharbor_pk: "#2", status: "booked" }], error }), eq: () => ({ maybeSingle: async () => ({ data: { raw_payload: { booking: { pk: 2, payments: [1] } } }, error: null }) }) }),
+    upsert: async (r, o) => { w.push(["new", r.fareharbor_pk, o.ignoreDuplicates]); return { error: null }; }, update: (r) => ({ eq: async (_c, pk) => { w.push(["fix", pk, r.status, r.raw_payload.booking.payments?.length, "agent" in r]); return { error: null }; } }) }) });
+  const run = await B.runFareHarborBackup(db(null), { env, fetchImpl, now, days: 1 });
+  chk("fhbackup: adds the missing booking without overwriting, updates the cancelled one and keeps its stored payments", run.repaired === 2 && JSON.stringify(w) === JSON.stringify([["new", "#1", true], ["fix", "#2", "cancelled", 1, false]]), JSON.stringify([run, w]));
+  w.length = 0;
+  const down = await B.runFareHarborBackup(db({ message: "timeout" }), { env, fetchImpl, now, days: 1 });
+  const dry = await B.runFareHarborBackup(db(null), { env, fetchImpl, now, days: 1, apply: false });
+  chk("fhbackup: writes nothing when the database can't be read, or on a dry run", w.length === 0 && down.errors.length === 1 && down.missing.length === 0 && dry.missing.length === 1 && dry.changed.length === 1);
+  chk("fhbackup: 3 days each run, 30 days once a day", B.backupDays(new Date("2026-12-22T11:01:00Z")) === 30 && B.backupDays(new Date("2026-12-22T11:30:00Z")) === 3);
+  const W = await import("./mpwrWorkOrders.js"), at = "routes/_authenticated/work-orders/_layout";
+  let msg = ""; try { W.workOrderRows({ [at]: { data: { table: { rows: [{ notes: "SECRET" }] } } } }); } catch (e) { msg = e.message; }
+  chk("mpwr work orders: an empty list is fine, a page without a list is an error naming fields only", W.workOrderRows({ [at]: { data: { tableState: { rows: [] } } } }).length === 0 && /data \{table\}/.test(msg) && !/SECRET/.test(msg), msg);
 }
 
 async function testNumbers() {

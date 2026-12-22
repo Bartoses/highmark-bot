@@ -110,9 +110,18 @@ async function fetchWorkOrders(outfitterId, token) {
     },
   });
   if (!res.ok) throw new Error(`MPWR work-orders list returned ${res.status}`);
-  const root = decodeMpwrStream(await res.text());
+  return workOrderRows(decodeMpwrStream(await res.text()));
+}
+
+// The list rows, or an error naming what the page holds instead. An empty list is a real answer; a page without a list is not
+// (from 2026-12-02 a changed page read as "0 work orders" for weeks). Field names only, never values. Pure.
+export function workOrderRows(root) {
   const rows = root?.['routes/_authenticated/work-orders/_layout']?.data?.tableState?.rows;
-  return Array.isArray(rows) ? rows : [];
+  if (Array.isArray(rows)) return rows;
+  const keys = (o) => (o && typeof o === 'object' ? Object.keys(o).slice(0, 25).join(', ') : typeof o);
+  const inside = Object.entries(root ?? {}).filter(([k]) => /work-order/.test(k))
+    .map(([k, v]) => `${k} → data {${keys(v?.data)}} tableState {${keys(v?.data?.tableState)}}`).join(' | ');
+  throw new Error(`MPWR work-orders page has no list where expected. Page holds: ${keys(root)}. ${inside}`.slice(0, 900));
 }
 
 async function fetchWorkOrderDetail(shortId, outfitterId, token) {
