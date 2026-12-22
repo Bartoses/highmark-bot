@@ -301,6 +301,27 @@ export function extractGuestContact(detail, order = {}) {
   return { email, affiliate };
 }
 
+// The table on an MPWR list page. Its name inside the page data changed in Dec 2026 (tableState / tableServerState →
+// workOrdersTable, customersTable, …), so any "…Table" holding rows counts. null = no table on the page. Pure.
+export function mpwrTable(data) {
+  for (const k of ['tableState', 'tableServerState', ...Object.keys(data ?? {}).filter((k) => /Table$/.test(k))]) if (Array.isArray(data?.[k]?.rows)) return data[k];
+  return null;
+}
+
+// Every row of a list page. getPage(query) returns that page's table; the page itself names its skip / limit parameters.
+// complete = false when Polaris says there are more rows than we could read, so callers never treat a missing row as gone.
+export async function allMpwrRows(getPage, maxPages = 20) {
+  const first = await getPage('');
+  const rows = [...first.rows], total = Number.isFinite(first.totalRows) ? first.totalRows : null, skip = first.pagination?.skip?.name;
+  for (let n = 1; total !== null && rows.length < total && skip && n < maxPages; n++) {
+    const more = (await getPage(`?${encodeURIComponent(skip)}=${rows.length}`)).rows;
+    const have = new Set(rows.map((r) => r?.id ?? r?.shortId)), fresh = more.filter((r) => !have.has(r?.id ?? r?.shortId));
+    if (!fresh.length) break;
+    rows.push(...fresh);
+  }
+  return { rows, complete: total === null || rows.length >= total };
+}
+
 async function fetchOrders(outfitterId, token, daysAhead = FETCH_DAYS_AHEAD) {
   const url = `${MPWR_BASE}/orders.data?dateRange=${buildDateRangeParam(daysAhead)}`;
   const res = await fetch(url, {
@@ -321,9 +342,9 @@ async function fetchOrders(outfitterId, token, daysAhead = FETCH_DAYS_AHEAD) {
   const raw     = await res.text();
   const decoded = decodeTurboStream(raw);
 
-  // Navigate: root → route key → data → tableServerState → rows
+  // Navigate: root → route key → data → the page's table → rows
   const routeKey = 'routes/_authenticated/_customer-orders/orders/index';
-  const rows     = decoded?.[routeKey]?.data?.tableServerState?.rows;
+  const rows     = mpwrTable(decoded?.[routeKey]?.data)?.rows;
 
   if (!Array.isArray(rows)) {
     console.warn(`[mpwrSync] No rows decoded for outfitter ${outfitterId} (rowCount may be 0)`);
