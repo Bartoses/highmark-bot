@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-22 — Numbers reads the CRM database far less (Supabase emailed a Disk IO warning; DB2 is on the Free plan's smallest server).
+  Warm-up every 30 min (was 8) for 7 days + yesterday only (season / 28 days load on first open); results kept 35 min; last year's rows
+  kept 24 h. Measured before: Numbers' booking reads were ~450 s of database time a day vs ~65 s for everything else. Postgres' own
+  disk reads were tiny (109 MB database, all in memory), so the disk use itself was not directly traced; needs the Supabase chart.
 - 2026-12-21 — Rabbit Ears website in Numbers + morning text. Sean added a GA4 property "Rabbit Ears Adventures" (G-H0YTZMPFM2) on the
   same Google account, put the tag on the Wix site (Marketing Integrations) and in REA FareHarbor (Settings → Analytics). `buildInsights`
   finds it by name (`pickReaProperty`, cached 6 h) and returns `ga_rea`; a failed REA read never blocks the rest. Numbers shows a REA

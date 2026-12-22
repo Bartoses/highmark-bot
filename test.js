@@ -19233,6 +19233,18 @@ async function testNumbers() {
     && N.actOn({ ga: { purchases_tracked: false, totals: { sessions: { cur: 900 } }, landing: [], events: [] } }).some(a => /Google Analytics setting/.test(a.text)));
   const quiet = await N.warmNumbers({}, { now: new Date("2026-12-19T09:00:00Z") });   // 2 am Mountain
   chk("numbers: background warm-up stays quiet at night (6 am – 10 pm Mountain only)", quiet === 0);
+  // Database load (Supabase warning, 2026-12-22): warm-ups re-read this year only; last year's rows are kept for a day
+  let heavy = 0;
+  const q = { then: (ok) => ok({ data: [], error: null }) };
+  const chain = new Proxy(q, { get: (t, k) => (k === "then" ? t.then : k === "maybeSingle" || k === "single" ? async () => ({ data: null, error: null }) : k === "select" ? (c) => { if (/raw_payload/.test(String(c))) heavy++; return chain; } : () => chain) });
+  const fake = { from: () => chain };
+  N.clearNumbersCache();
+  const noon = { now: new Date("2026-12-19T19:00:00Z") };
+  const warmed = await N.warmNumbers({ crm: fake, db1: fake, ...noon }, noon), first = heavy;
+  await N.warmNumbers({ crm: fake, db1: fake, ...noon }, noon); const second = heavy - first;
+  await N.computeNumbers({ crm: fake, db1: fake, ...noon }, { range: "7", brand: "rea" }); const tap = heavy - first - second;
+  chk("numbers: warm-up covers 2 views, the next one skips last year's rows (4 fewer heavy reads), and opening a warmed view reads nothing", warmed === 2 && first - second === 4 && tap === 0, JSON.stringify({ warmed, first, second, tap }));
+  N.clearNumbersCache();
   const no = await N.handleNumbers({ requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });
   chk("numbers: guides and shop staff get 403", no.status === 403);
 }

@@ -239,13 +239,25 @@ export function actOn({ owed = [], unassigned = [], ga = null, gsc = null, email
 // ── GET /guide/api/numbers ───────────────────────────────────────────────────
 // Speed (Sean, 2026-12-19: "anything to improve performance"): three caches so most taps never wait on the database —
 //  1. "shared": everything that doesn't depend on the dates (next 14 days, next 7 days' tours, rest of season, tours) — 5 min;
-//  2. "window": everything for one date range + count-by (bookings, last year, payments, Google, returning customers) — 10 min,
-//     30 min for long ranges — and it holds BOTH companies, so switching Both / CSR / Rabbit Ears never reads again;
+//  2. "window": everything for one date range + count-by (bookings, payments, Google, returning customers) — 35 min —
+//     and it holds BOTH companies, so switching Both / CSR / Rabbit Ears never reads again;
 //  3. every read inside a step runs at the same time. warmNumbers() fills the common views in the background.
+// Load (Supabase disk/memory warning, 2026-12-22): the CRM database is a small server, so last year's rows, which don't change, are
+// kept for a day ("lastYear"), and the warm-up runs every 30 min for the two everyday views only.
 const cache = new Map();              // final bodies: key = window|basis|brand
 const shared = { at: 0, p: null };
 const windows = new Map();            // window|basis → { at, p }
-const ttlFor = (w) => (w.days > 60 ? 30 : 10) * 60e3;
+const TTL = 35 * 60e3;                // a little longer than the 30-min warm-up, so warmed views never lapse between runs
+const lastYear = new Map();           // "rows|field|start|end" / "pay|start|end" → { at, p }
+function keepDay(key, load) {
+  const hit = lastYear.get(key);
+  if (hit && Date.now() - hit.at < 24 * 3600e3) return hit.p;
+  for (const [k, v] of lastYear) if (Date.now() - v.at >= 24 * 3600e3 || lastYear.size >= 12) lastYear.delete(k);
+  const p = load();
+  lastYear.set(key, { at: Date.now(), p });
+  p.catch(() => { if (lastYear.get(key)?.p === p) lastYear.delete(key); });
+  return p;
+}
 const seasonEndFor = (today) => { const y = Number(today.slice(0, 4)), m = Number(today.slice(5, 7)); return `${m >= 7 ? y + 1 : y}-04-30`; };
 const retry = (fn) => fn().catch(() => fn());
 
@@ -267,7 +279,7 @@ function loadShared(deps, today, fresh) {
 function loadWindow(deps, w, basis, conn, today, fresh) {
   const key = `${w.cur.start}|${w.cur.end}|${basis}`;
   const hit = windows.get(key);
-  if (!fresh && hit && Date.now() - hit.at < ttlFor(w)) return hit.p;
+  if (!fresh && hit && Date.now() - hit.at < TTL) return hit.p;
   const field = basis === "ride" ? "start_at" : "booked_at";
   const fx = deps.fetchImpl ?? globalThis.fetch;
   const errors = {};
@@ -275,9 +287,9 @@ function loadWindow(deps, w, basis, conn, today, fresh) {
     const curP = retry(() => loadRows(deps.crm, field, w.cur)).catch((e) => { errors.sales = e.message; return []; });
     const [curRows, prevRows, payCur, payPrev, mkt, rea, staffDays] = await Promise.all([
       curP,
-      retry(() => loadRows(deps.crm, field, w.prev)).catch(() => []),
+      keepDay(`rows|${field}|${w.prev.start}|${w.prev.end}`, () => retry(() => loadRows(deps.crm, field, w.prev))).catch(() => []),
       retry(() => loadPaymentRows(deps.crm, w.cur)).catch(() => null),
-      retry(() => loadPaymentRows(deps.crm, w.prev)).catch(() => null),
+      keepDay(`pay|${w.prev.start}|${w.prev.end}`, () => retry(() => loadPaymentRows(deps.crm, w.prev))).catch(() => null),
       buildInsights({ crm: deps.crm, conn, w: { cur: w.cur, prev: w.prev, days: w.days }, fresh, fetchImpl: fx }).catch((e) => ({ errors: { insights: e.message } })),
       // Google search for Rabbit Ears' own site (its Google Analytics comes with buildInsights as ga_rea)
       (async () => {
@@ -304,7 +316,7 @@ function loadWindow(deps, w, basis, conn, today, fresh) {
   return p;
 }
 
-export async function computeNumbers(deps, { range = "7", from = null, to = null, basis = "made", brand = "all", fresh = false }) {
+export async function computeNumbers(deps, { range = "7", from = null, to = null, basis = "made", brand = "all", fresh = false, freshShared = fresh }) {
   const now = deps.now ?? new Date();
   const today = localDate(now, GUIDE_TZ);
   const w = numbersWindow({ range, from, to, today });
@@ -312,9 +324,10 @@ export async function computeNumbers(deps, { range = "7", from = null, to = null
   brand = brand === "csr" || brand === "rea" ? brand : "all";
   const key = `${w.cur.start}|${w.cur.end}|${basis}|${brand}`;
   const hit = cache.get(key);
-  if (!fresh && hit && Date.now() - hit.at < ttlFor(w)) return hit.body;
+  if (!fresh && hit && Date.now() - hit.at < TTL) return hit.body;
 
-  const S = await loadShared(deps, today, fresh);
+  if (fresh) for (const b of ["all", "csr", "rea"]) cache.delete(`${w.cur.start}|${w.cur.end}|${basis}|${b}`);   // every company view moves together
+  const S = await loadShared(deps, today, freshShared);
   const D = await loadWindow(deps, w, basis, S.conn, today, fresh);
   const { tours } = S, { curRows, prevRows, payCur, payPrev, mkt } = D;
   const mine = (rows) => (brand === "all" ? rows : rows.filter((r) => brandOf(r) === brand));
@@ -362,9 +375,9 @@ export async function warmNumbers(deps, { now = new Date() } = {}) {
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: GUIDE_TZ, hour: "numeric", hour12: false }).format(now));
   if (hour < 6 || hour >= 22) return 0;
   let n = 0;
-  for (const range of ["7", "yesterday", "season", "28"]) {
-    try { await computeNumbers(deps, { range, basis: "made", brand: "all" }); n++; } catch { /* next time */ }
+  for (const range of ["7", "yesterday"]) {
+    try { await computeNumbers(deps, { range, basis: "made", brand: "all", fresh: true, freshShared: range === "7" }); n++; } catch { /* next time */ }
   }
   return n;
 }
-export const clearNumbersCache = () => { cache.clear(); windows.clear(); shared.p = null; };
+export const clearNumbersCache = () => { cache.clear(); windows.clear(); lastYear.clear(); shared.p = null; };
