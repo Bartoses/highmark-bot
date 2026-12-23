@@ -66,10 +66,14 @@ export const SNOW_PLACES = [
 ];
 
 // ── tiny in-memory cache (per process) ──
-const CACHE = new Map();
-async function cached(key, ttlMs, fn, { fresh = false } = {}) {
+const CACHE = new Map(), SHOW_OLD = 90 * 60e3;
+export async function cached(key, ttlMs, fn, { fresh = false } = {}) {
   const hit = CACHE.get(key);
   if (!fresh && hit && Date.now() - hit.at < ttlMs) return hit.value;
+  if (!fresh && hit && Date.now() - hit.at < SHOW_OLD) {       // up to 90 min old: answer now, re-read behind it (a failed read keeps this one)
+    hit.busy ??= Promise.resolve().then(fn).then((value) => { if (CACHE.get(key) === hit) CACHE.set(key, { at: Date.now(), value }); }, () => {}).finally(() => { hit.busy = null; });
+    return hit.value;
+  }
   const value = await fn();
   CACHE.set(key, { at: Date.now(), value });
   return value;

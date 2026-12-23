@@ -313,11 +313,20 @@ export async function loadOperator(db1, phone, clientId = "csr_rea") {
 // them calls bust(); FareHarbor bookings simply refresh within 30 s.
 const CACHES = new WeakMap();
 const TTL = { staff: 60_000, tours: 60_000, shuttle: 60_000, units: 60_000, bookings: 30_000, season: 120_000 };
-function memo(db, key, ttl, fn) {
+// Past its time but not older than this: answer with it at once and re-read behind it (Sean, 2026-12-23: "reduced latency"). The first open
+// after a quiet spell waited ~3 s for lists that hardly ever change. A save clears them (bust), so nobody sees their own change late.
+// Day bookings are not here: payments and check-ins must be current, so those are always read.
+const SHOW_OLD = { staff: 6 * 3600e3, tours: 6 * 3600e3, shuttle: 6 * 3600e3, units: 6 * 3600e3, season: 45 * 60e3 };
+export function memo(db, key, ttl, fn) {
   if (!db || typeof db !== "object") return fn();
   let m = CACHES.get(db); if (!m) CACHES.set(db, m = new Map());
   const hit = m.get(key);
   if (hit && Date.now() - hit.at < ttl) return hit.p;
+  if (hit && Date.now() - hit.at < (SHOW_OLD[key.split(":")[0]] ?? 0)) {
+    // the copy is replaced only if it's still the same one: a save in the meantime wins, and a failed read keeps the last good copy
+    hit.busy ??= Promise.resolve().then(fn).then((v) => { if (m.get(key) === hit) m.set(key, { at: Date.now(), p: Promise.resolve(v) }); }, () => {}).finally(() => { hit.busy = null; });
+    return hit.p;
+  }
   const p = Promise.resolve().then(fn);
   m.set(key, { at: Date.now(), p });
   p.catch(() => { if (m.get(key)?.p === p) m.delete(key); });

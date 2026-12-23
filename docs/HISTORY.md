@@ -1139,6 +1139,15 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Guide app speed. First opens after a quiet spell were the slow ones (Today 3.3 s, Snow 3.8 s, Season 2.1 s). Today is kept on the phone
+  (`guideDay`, no phone numbers, today only, cleared on sign-out) and shows at once, then updates; it also opens with no signal. Staff, tours,
+  shuttle settings and unit names answer from memory and re-read behind (a save clears them); day bookings are always read. Snow is read ahead
+  every 20 min. The page itself uses an ETag, so it isn't downloaded again unless it changed. No extra scheduled database reads.
+  Numbers by ride date: "paid in" left the headline (it counts payments made on those dates, not for those rides); no % against 1–4 bookings.
+- 2026-12-23 — Today screen simplified (Sean picked it after Numbers): bookings first, shuttles below, one summary line instead of the money card, an
+  orange "N pickups need a van" button that jumps to the shuttle card (only rides that haven't left), place buttons only for places with rides.
+  The TO DO label is gone; the corner says DONE, N PHOTOS or, once a ride is over with nothing logged, ADD PHOTOS. Tour page: guide in one row
+  that opens, money in the header line. Prices per tour and booking source are on the tour page, not the list.
 - 2026-12-23 — Numbers tab simplified (Sean: "always optimize for simplicity through the app"): from about 7 phone screens to under 2. Top = sales vs
   last year, CSR vs REA, To do (tap for names), Coming up. Everything else is one row per topic that opens in place, one at a time. Each number
   lives in one place. "Count by" moved into the Dates sheet; website + email tips live in their own topic; dropped on purpose: jump row, cities,

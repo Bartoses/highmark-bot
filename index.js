@@ -100,6 +100,7 @@ import { handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, han
 import { handleInsights, handleGoogleConnect, handleGoogleCallback, handleGoogleSettings } from "./googleInsights.js";
 import { handleNumbers, warmNumbers } from "./numbersReport.js";
 import { handleEmailResults } from "./emailResults.js";
+import { getSnowReport } from "./snowReport.js";
 
 const app = express();
 app.set("trust proxy", 1); // Railway sits behind a proxy — required for express-rate-limit + req.ip to work correctly
@@ -2288,7 +2289,8 @@ const guideWrap = (fn) => async (req, res) => {
   if (!crmSupabase) return res.status(503).json({ error: "CRM not configured" });
   try { guideSend(res, await fn(req)); } catch (e) { console.error("[GUIDE]", e.message); res.status(500).json({ error: "Something went wrong. Try again." }); }
 };
-app.get("/guide", (_req, res) => res.set("Cache-Control", "no-store").sendFile(path.join(__uiDir, "guide.html")));
+// no-cache = the phone keeps the page and only asks "changed?", so opening the app doesn't download it again
+app.get("/guide", (_req, res) => res.set("Cache-Control", "no-cache").sendFile(path.join(__uiDir, "guide.html")));
 app.get("/guide/api/day", guideWrap((req) => handleGuideDay(guideDeps(), { t: req.query.t, d: req.query.d, as: req.query.as, fresh: req.query.fresh === "1" })));
 app.get("/guide/api/snow", guideWrap((req) => handleGuideSnow(guideDeps(), { t: req.query.t, fresh: req.query.fresh === "1" })));
 app.get("/guide/api/new", guideWrap((req) => handleGuideNew(guideDeps(), { t: req.query.t, as: req.query.as, days: req.query.days })));
@@ -2478,6 +2480,10 @@ async function main() {
     const warm = () => warmNumbers(guideDeps()).catch((e) => console.warn("[NUMBERS] warm-up:", e.message));
     setTimeout(warm, 45e3);
     setInterval(warm, 30 * 60e3).unref?.();
+    // Snow comes from six public weather sources (~4 s the first time): read it ahead, so the tab opens at once.
+    const snow = () => { const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Denver", hour: "numeric", hourCycle: "h23" })); if (h >= 5 && h < 22) getSnowReport().catch((e) => console.warn("[SNOW] warm-up:", e.message)); };
+    setTimeout(snow, 20e3);
+    setInterval(snow, 20 * 60e3).unref?.();
   }
 }
 
