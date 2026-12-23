@@ -1139,6 +1139,13 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Guide app: tapping a day did nothing visible until the server answered, and a lost request spun forever (Sean's screenshot, 3 minutes
+  after a deploy). Now the day opens at once with "Loading Sat, Dec 26…", a read gives up after 10 seconds, tries once more, then shows "Try again".
+  Quick taps on several days always end on the last one. Season gets the next 4 booked days ready in the background.
+- 2026-12-23 — Settings: one list that says what's set and what's missing (tours, shuttle pickups, staff, recap email), each topic on its own short page;
+  rarely used fields are folded. "Save + next tour" walks through the tours that still need miles and stops. Leaving a form with unsaved changes asks
+  first, and uploading a route map no longer wipes what was typed. Managers don't need a home place and rentals don't need miles or stops. Sean's
+  pickup lead time "depends", so none is prefilled; he schedules guides in a Google Calendar or Sheet (not connected yet).
 - 2026-12-23 — Season tab: a month calendar (people per day, darker = busier) with a short list under it, instead of 60+ big cards (9 screens → about 2).
   The current month lists the coming days, another month lists that month. Managers see owed, pickups without a van and tours without a guide; the
   orange dot is only owed / van, because no guides are assigned in the app yet and every day would have one. BUSY = the 5 biggest coming days with 10+
