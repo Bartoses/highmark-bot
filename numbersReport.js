@@ -213,17 +213,19 @@ export function actOn({ owed = [], unassigned = [], ga = null, gsc = null, email
   if (owed.length) {
     const total = owed.reduce((n, x) => n + x.due_cents, 0);
     out.push({ tone: "money", text: `Collect ${money(total)} from ${owed.length} booking${owed.length === 1 ? "" : "s"} riding in the next 14 days`,
-      detail: owed.slice(0, 4).map((x) => `${x.name ?? "Guest"} ${money(x.due_cents)} · ${fmtShort(x.ride_date)}`).join(" · ") });
+      detail: owed.slice(0, 4).map((x) => `${x.name ?? "Guest"} ${money(x.due_cents)} · ${fmtShort(x.ride_date)}`).join(" · "),
+      items: owed.slice(0, 20).map((x) => ({ label: `${x.name ?? "Guest"} owes ${money(x.due_cents)} · rides ${fmtShort(x.ride_date)}`, date: x.ride_date })) });
   }
   if (unassigned.length) out.push({ tone: "staff", text: `${unassigned.length} tour${unassigned.length === 1 ? "" : "s"} in the next 7 days ${unassigned.length === 1 ? "has" : "have"} no guide yet`,
-    detail: unassigned.slice(0, 4).map((x) => `${fmtShort(x.date)} ${x.label}`).join(" · "), date: unassigned[0].date });
+    detail: unassigned.slice(0, 4).map((x) => `${fmtShort(x.date)} ${x.label}`).join(" · "), date: unassigned[0].date,
+    items: unassigned.slice(0, 30).map((x) => ({ label: `${fmtShort(x.date)} · ${x.label}`, date: x.date })) });
   if (ga && !ga.purchases_tracked && (ga.totals?.sessions?.cur ?? 0) >= 300 && !(ga.events ?? []).some((e) => e.name === "purchase")) out.push({ tone: "web", text: "Turn on FareHarbor's Google Analytics setting so the website numbers show which traffic books", detail: "FareHarbor dashboard → Settings → Integrations → Google Analytics" });
   // website tips for each site we have numbers for; named by site when both companies are on screen
   const sites = [{ name: "coloradosledrentals.com", ga, gsc }, { name: "rabbitearsadventures.com", ga: gaRea, gsc: gscRea }].filter((x) => x.ga || x.gsc);
   const on = (x) => (sites.length > 1 ? ` on ${x.name}` : "");
   const web = [];
   for (const x of sites) {
-    const weak = x.ga?.landing?.filter((l) => l.sessions >= 30 && l.engaged_pct < 40).sort((a, b) => b.sessions - a.sessions)[0];
+    const weak = x.ga?.landing?.filter((l) => /^\//.test(l.path) && l.sessions >= 30 && l.engaged_pct < 40).sort((a, b) => b.sessions - a.sessions)[0];
     if (weak) web.push({ tone: "web", text: `The ${weak.path === "/" ? "home page" : `${weak.path} page`}${on(x)} gets ${weak.sessions.toLocaleString("en-US")} visits but only ${weak.engaged_pct}% stay — open it on a phone and check it`, detail: "Usually slow to load, unclear what to book, or the wrong people landing there" });
   }
   for (const x of sites) {
