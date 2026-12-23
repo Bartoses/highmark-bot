@@ -1139,6 +1139,11 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Guide app: a tour with several bookings now looks like it (Sean's picks). Day list: one card per tour, a line per booking; tapping a
+  line opens the tour at that booking. Tour page: one numbered card per booking, closed = pickup, gear + sleds, notes, waivers + money; tap for
+  the rest. Counts are people + sleds (`headcount` in guideApp.js): FareHarbor's customer_count leaves out passengers, who are only an
+  "Additional Passenger" answer on the sled. UTVs / 2-up sleds show "3+ people" because their passengers aren't recorded. Rentals still count
+  sleds. Waivers "N of M" uses people. Numbers and the morning text still use FareHarbor's rider count. Pickup time is read from the booking note.
 - 2026-12-23 — Waivers: booked guests are looked up in MPWR by last name (`/customers?search=…&sort=mostRelevant`, the address MPWR itself
   uses), today + tomorrow every run and the last 14 days on the hour. Needed because the list's next page can't be asked for (all three ways
   were STUCK live) and its order isn't strictly newest first, so returning guests could be missed. The first 25 are still read for friends.

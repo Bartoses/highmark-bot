@@ -97,6 +97,32 @@ export function rentalDetails(raw) {
   };
 }
 
+// People and sleds on a booking (Sean, 2026-12-23). FareHarbor's customer_count is what was BOOKED (one per sled on tours), so a passenger on
+// the back isn't in it: they're the "Additional Passenger" answer on that sled. Guests on their own sled or riding with the guide need none of
+// ours. more = a UTV or 2-up sled whose passengers FareHarbor doesn't record, so the page says "3+ people" instead of guessing.
+export function headcount(raw, type, pax = 0) {
+  const custs = Array.isArray(raw?.customers) ? raw.customers : [];
+  if (!custs.length) return { people: pax || 0, sleds: type === "rental" ? pax || 0 : null, utvs: 0, more: false };
+  const out = { people: 0, sleds: 0, utvs: 0, more: false };
+  for (const c of custs) {
+    const kind = [c?.customer_type_rate?.customer_prototype?.display_name, c?.customer_type_rate?.customer_type?.singular].filter(Boolean).join(" ");
+    const riding = (c?.custom_field_values ?? []).some(f => /additional passenger/i.test(String(f?.custom_field?.name ?? f?.name ?? ""))
+      && !/^(|no|none|n\/a|false|0)$/i.test(String(f?.display_value ?? f?.value ?? "").trim()));
+    out.people += riding ? 2 : 1;
+    if (/\butv\b/i.test(kind)) { out.utvs++; out.more = true; }
+    else if (!/without a sled|guide passenger/i.test(kind)) { out.sleds++; if (type !== "rental" && /2-up/i.test(kind) && !riding) out.more = true; }
+  }
+  return out;
+}
+
+// A pickup time staff typed in the booking note ("9:45 pickup time", "PICKUP @ 9:45AM"). Only a time with a colon right next to
+// "pickup" counts, so a street number never does. → "9:45", "9:45 AM" or null
+export function pickupTime(note) {
+  const s = String(note ?? ""), T = "(\\d{1,2}:\\d{2})\\s*([ap]m)?";
+  const m = s.match(new RegExp("\\b" + T + "\\s*pick[\\s-]?up", "i")) ?? s.match(new RegExp("pick[\\s-]?up(?:\\s+time)?\\s*(?:@|at|is|:|-)*\\s*" + T, "i"));
+  return m ? m[1] + (m[2] ? " " + m[2].toUpperCase() : "") : null;
+}
+
 // Discounts and credits on a FareHarbor booking: line items with a negative offset (a code like BLACKFRIDAY, or a
 // manual one like "Discount JR"). Revenue everywhere is already AFTER these; this says how much was given away.
 export function bookingDiscounts(raw) {
@@ -224,15 +250,17 @@ export function groupDepartures(bookingRows, tours, { tz = GUIDE_TZ } = {}) {
     const tour = matchTour(f.item, tours);
     if (!tour) continue;                                                 // trailers, fuel, gift cards… are not rides
     const d = deps.get(f.availabilityPk) ?? { availability_pk: f.availabilityPk, label: tour.label, type: tour.type, item: f.item,
-      start_at: f.startAt, end_at: f.endAt, riders: 0, names: [], booking_pks: [], bookings: [], tour, fh_guide: null, location: departureLocation({ type: tour.type, item: f.item }), ride_date: f.startAt ? localDate(f.startAt, tz) : null };
+      start_at: f.startAt, end_at: f.endAt, riders: 0, people: 0, sleds: 0, utvs: 0, more: false, names: [], booking_pks: [], bookings: [], tour, fh_guide: null, location: departureLocation({ type: tour.type, item: f.item }), ride_date: f.startAt ? localDate(f.startAt, tz) : null };
     d.riders += f.pax || 0;
     const first = cleanFirstName(f.name);
     if (first && !d.names.includes(first)) d.names.push(first);
     d.booking_pks.push(f.pk);
     const raw = row?.raw_payload?.booking ?? row?.raw_payload ?? {};
+    const heads = headcount(raw, tour.type, f.pax || 0);
+    d.people += heads.people; d.sleds += heads.sleds || 0; d.utvs += heads.utvs; d.more = d.more || heads.more;
     // manifest line; full name / phone / notes are only sent to the page for the person's own rides (publicDeparture)
     const total = Number(raw.receipt_total) || 0, paid = Number(raw.amount_paid) || 0;
-    d.bookings.push({ pk: f.pk, name: first || "Guest", full_name: String(f.name || "").trim() || first || "Guest", pax: f.pax || 0,
+    d.bookings.push({ pk: f.pk, name: first || "Guest", full_name: String(f.name || "").trim() || first || "Guest", pax: f.pax || 0, ...heads,
       phone: f.phone || null, item: f.item, notes: manifestNotes(raw),
       match: { email: String(raw.contact?.email ?? "").trim().toLowerCase() || null, phone: normalizePhone(String(raw.contact?.phone ?? f.phone ?? "")) || null, last: lastName(raw.contact?.name ?? f.name) },   // waiver matching only; never sent to the page
       total_cents: total, paid_cents: paid, due_cents: Math.max(0, total - paid), source: bookingSource(raw), booked_at: raw.created_at ?? null,
@@ -363,6 +391,7 @@ export async function loadDay(crm, db1, { date, clientId = "csr_rea", tz = GUIDE
     b.waiver_signed = m.waiver_signed ?? null; b.checked_in = m.checked_in ?? null;
     if (m.balance_due_cents != null) b.due_cents = Math.max(0, Number(m.balance_due_cents) || 0);
     if (m.equipment) b.equipment = String(m.equipment).slice(0, 120);
+    if (m.booking_notes) b.pickup_time = pickupTime(m.booking_notes);
     if (m.booking_notes) b.notes = [{ label: "Booking note", value: String(m.booking_notes).slice(0, 300), health: false }, ...b.notes].slice(0, 8);
   }
   // Signed waivers from Polaris. Only what we DID find is shown: on 2026-12-22 most rides Dec 16-22 had none on file, so "none found"
@@ -404,18 +433,19 @@ export function publicDeparture(d, me, view = me.access) {
   const details = me.access === "manager" || mine || (view === "shop" && d.type === "rental");
   const money = view === "manager" && me.access === "manager";            // prices + source: managers only (Sean, 2026-11-23)
   const guidesFor = (pk) => (d.assignees ?? []).filter(a => !a.booking_pks?.length || a.booking_pks.includes(pk)).map(a => ({ name: a.name, me: a.phone === me.phone }));
+  const heads = (b) => ({ people: b.people ?? b.pax ?? 0, sleds: b.sleds ?? null, utvs: b.utvs ?? 0, more: !!b.more });
   const manifest = (d.bookings ?? []).map(b => details
-    ? { pk: b.pk, name: b.full_name, pax: b.pax, phone: b.phone, item: d.type === "rental" ? b.item : null, notes: b.notes ?? [],
+    ? { pk: b.pk, name: b.full_name, pax: b.pax, ...heads(b), pickup_time: b.pickup_time ?? null, phone: b.phone, item: d.type === "rental" ? b.item : null, notes: b.notes ?? [],
         waiver_signed: b.waiver_signed ?? null, waivers: b.waivers ?? null, checked_in: b.checked_in ?? null, due_cents: b.due_cents ?? 0, equipment: b.equipment ?? null,
         shuttle: b.shuttle ?? null, guides: guidesFor(b.pk), fh_url: b.fh_url ?? null,
         rental: b.rental ? { ...b.rental, discount: money ? b.rental.discount : null } : null, units: b.units ?? [], run: b.run ?? null, return_run: b.return_run ?? null,
         staff_notes: (b.staff_notes ?? []).map(n => ({ id: n.id, note: n.note, by: n.by, at: n.at, mine: n.by_phone === me.phone })),
         ...(money ? { total_cents: b.total_cents ?? 0, paid_cents: b.paid_cents ?? 0, source: b.source ?? null, booked_at: b.booked_at ?? null, discounts: b.discounts ?? [] } : {}) }
-    : { pk: b.pk, name: b.name, pax: b.pax });
+    : { pk: b.pk, name: b.name, pax: b.pax, ...heads(b) });
   const sum = (k) => (d.bookings ?? []).reduce((n, b) => n + (Number(b[k]) || 0), 0);
   return {
     availability_pk: d.availability_pk, label: d.label, type: d.type, start_at: d.start_at, end_at: d.end_at, location: d.location ?? null,
-    riders: d.riders, names: d.names, booking_pks: d.booking_pks, bookings: manifest, details,
+    riders: d.riders, ...heads({ ...d, pax: d.riders }), names: d.names, booking_pks: d.booking_pks, bookings: manifest, details,
     shuttle_seats: (d.bookings ?? []).reduce((n, b) => n + (b.shuttle?.seats || 0), 0),
     ...(money ? { total_cents: sum("total_cents"), paid_cents: sum("paid_cents"), due_cents: sum("due_cents") } : {}),
     defaults: { miles: d.tour?.miles ?? null, high_point_ft: d.tour?.high_point_ft ?? null, stops: d.tour?.stops ?? [] },
@@ -521,10 +551,10 @@ export async function loadDays(crm, db1, { from, to, clientId = "csr_rea", tz = 
 // One line per day for the Season screen / the "next booking" shortcut. deps = visible departures of that day.
 export function summarizeDay(date, deps, phone) {
   const by_location = {};
-  for (const d of deps) if (d.location) by_location[d.location] = (by_location[d.location] ?? 0) + (d.riders || 0);
+  for (const d of deps) if (d.location) by_location[d.location] = (by_location[d.location] ?? 0) + (d.people ?? d.riders ?? 0);
   const first = deps[0];
   return { date, departures: deps.length, bookings: deps.reduce((n, d) => n + (d.booking_pks?.length ?? 0), 0),
-    riders: deps.reduce((n, d) => n + (d.riders || 0), 0), by_location,
+    riders: deps.reduce((n, d) => n + (d.riders || 0), 0), people: deps.reduce((n, d) => n + (d.people ?? d.riders ?? 0), 0), by_location,
     first: first ? { start_at: first.start_at, label: first.label } : null,
     mine: deps.filter(d => d.assignees?.some(a => a.phone === phone)).length };
 }
