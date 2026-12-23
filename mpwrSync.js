@@ -354,8 +354,8 @@ async function fetchOrders(outfitterId, token, daysAhead = FETCH_DAYS_AHEAD) {
   const decoded = decodeTurboStream(raw);
 
   // Navigate: root → route key → data → the page's table → rows
-  const routeKey = 'routes/_authenticated/_customer-orders/orders/index';
-  const rows     = mpwrTable(decoded?.[routeKey]?.data)?.rows;
+  // (the page moved from …/orders/index to …/orders/_layout in Dec 2026, so any orders route holding a table counts)
+  const rows     = Object.entries(decoded ?? {}).filter(([k]) => /_customer-orders\/orders\//.test(k)).map(([, r]) => mpwrTable(r?.data)).find(Boolean)?.rows;
 
   if (!Array.isArray(rows)) {
     console.warn(`[mpwrSync] No reservation list found for outfitter ${outfitterId}. Page: ${fieldNames(Object.fromEntries(Object.entries(decoded ?? {}).filter(([k]) => /order/i.test(k)))).slice(0, 1500)} All: ${Object.keys(decoded ?? {}).join(', ').slice(0, 400)}`);

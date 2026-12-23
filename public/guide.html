@@ -520,8 +520,8 @@
       if (d.details) {
         var due = d.bookings.filter(function (b) { return b.due_cents > 0; }).length,
           health = d.bookings.some(function (b) { return (b.notes || []).some(function (n) { return n.health; }); });
-        var wv = d.bookings.filter(function (b) { return b.waivers; }), ws = wv.reduce(function (n, b) { return n + b.waivers.signed; }, 0), wo = wv.reduce(function (n, b) { return n + b.waivers.of; }, 0);
-        if (wv.length) flags += " <span class='pill " + (ws >= wo ? "good" : ws ? "started" : "new") + "'>" + ws + " of " + wo + " waivers signed</span>";
+        var wv = d.bookings.filter(function (b) { return b.waivers; }), ws = wv.reduce(function (n, b) { return n + b.waivers.signed; }, 0), wo = d.riders;
+        if (wv.length) flags += " <span class='pill " + (ws >= wo ? "good" : "new") + "'>" + ws + " of " + wo + " waivers found</span>";
         if (due) flags += " <span class='pill bad'>" + due + " OWES</span>";
         if (health) flags += " <span class='pill bad'>HEALTH NOTE</span>";
       }
@@ -540,7 +540,7 @@
     }
     head = myRunsHtml() + head + (mgr ? shuttleCard(list) : "");
     // signed in Polaris but nobody's booking matched (a friend with another last name): shown so nobody is chased twice
-    var um = S.day.unmatched_waivers || [], umCard = um.length ? "<details class='card more'><summary>" + um.length + " signed waiver" + (um.length === 1 ? "" : "s") + " not matched to a booking</summary><p class='meta'>These people signed, but their name, email and phone aren't on a booking. Check here before asking someone to sign again.</p>" +
+    var um = S.day.unmatched_waivers || [], umCard = um.length ? "<details class='card more'><summary>" + um.length + " signed waiver" + (um.length === 1 ? "" : "s") + " not matched to a booking</summary><p class='meta'>These people signed, but their name, email and phone aren't on a booking (often friends in a group). Check here, and in Polaris, before asking someone to sign again.</p>" +
       um.map(function (w) { return "<div class='row'><span>" + esc(w.name) + (w.people > 1 ? " <span class='meta'>+" + (w.people - 1) + "</span>" : "") + "</span><span class='meta'>" + esc(dayName(new Date(w.signed_at).toLocaleDateString("en-CA", { timeZone: "America/Denver" }))) + " " + esc(time(w.signed_at)) + "</span></div>"; }).join("") + "</details>" : "";
     if (S.view === "manager") $("main").innerHTML = chips + head + list.map(card).join("") + umCard;
     else {
@@ -1173,7 +1173,7 @@
       var h = "<div class='rider'><div class='row'><div><span class='nm'>" + esc(b.name) + "</span>" + (sleds ? " <span class='meta'>· " + b.rental.count + " sled" + (b.rental.count === 1 ? "" : "s") + "</span>" : b.pax > 1 ? " <span class='meta'>party of " + b.pax + "</span>" : "") +
         (b.item ? "<div class='meta'>" + esc(b.item) + "</div>" : "") + "</div><div>";
       if (d.details) {
-        if (b.waivers) h += "<span class='pill " + (b.waivers.signed >= b.waivers.of ? "good'>✓ " : b.waivers.signed ? "started'>" : "new'>") + (b.waivers.signed ? b.waivers.signed + " of " + b.waivers.of + " signed" : "No waiver found") + "</span> ";
+        if (b.waivers) h += "<span class='pill " + (b.waivers.signed >= b.waivers.of ? "good'>✓ " : "new'>") + b.waivers.signed + " of " + b.waivers.of + " waivers found</span> ";
         else if (b.waiver_signed === true) h += "<span class='pill good'>WAIVER ✓</span> ";
         if (b.due_cents > 0) h += "<span class='pill bad'>OWES $" + Math.round(b.due_cents / 100) + "</span> ";
         if (b.checked_in) h += "<span class='pill good'>IN</span>";

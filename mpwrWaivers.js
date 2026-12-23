@@ -39,18 +39,21 @@ export function recentFirst(table) {
 }
 
 async function syncAccount(crm, page, { sinceDays, cap, now }) {
-  const out = { customers: 0, checked: 0, saved: 0, errors: 0, digits: [] };
+  const out = { customers: 0, checked: 0, saved: 0, errors: 0, list: {} };
   const table = async (path) => { const root = await page(path); const t = Object.entries(root ?? {}).filter(([k]) => /customers/.test(k)).map(([, r]) => mpwrTable(r?.data)).find(Boolean); if (!t) throw new Error(`no list on ${path.replace(/[0-9a-f-]{36}/i, ':id')}: ${fieldNames(root).slice(0, 700)}`); return t; };
   const since = now - sinceDays * DAY, recent = new Map(), t0 = await table('/customers'), sort = recentFirst(t0);
-  let t = sort ? await table(`/customers?${sort}`) : t0, seen = 0;
+  let t = sort ? await table(`/customers?${sort}`) : t0, seen = 0, undated = 0, inOrder = true, newest = 0, oldest = Infinity;
   for (let n = 0; n < 12; n++) {
     seen += t.rows.length;
-    for (const c of t.rows) if (utc(c.lastActivityAt) >= since) recent.set(c.id, c);
+    for (const c of t.rows) { const at = utc(c.lastActivityAt); if (at === null) undated++; else { newest = Math.max(newest, at); oldest = Math.min(oldest, at); } if (at !== null && at >= since) recent.set(c.id, c); }
     const times = t.rows.map((c) => utc(c.lastActivityAt) ?? 0), sorted = times.every((x, i) => !i || x <= times[i - 1]);
+    inOrder &&= sorted;
     if (!t.rows.length || seen >= (t.totalRows ?? 0) || (sorted && times[times.length - 1] < since) || !t.pagination?.skip?.name) break;
     t = await table(`/customers?${[sort, `${encodeURIComponent(t.pagination.skip.name)}=${seen}`].filter(Boolean).join('&')}`);
   }
   out.customers = recent.size;
+  // how much of the customer list this saw (counts and dates only), to tell "nobody signed" from "we missed them"
+  out.list = { total: t.totalRows ?? null, seen, undated, sort: sort || 'page default', in_order: inOrder, newest: newest ? localDay(newest) : null, oldest: Number.isFinite(oldest) ? localDay(oldest) : null };
   const known = new Map(), ids = [...recent.keys()];
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await crm.from('waivers').select('provider_customer_id, signed_at').eq('provider', 'mpwr').in('provider_customer_id', ids.slice(i, i + 100));
@@ -64,7 +67,6 @@ async function syncAccount(crm, page, { sinceDays, cap, now }) {
       try {
         const rows = (await table(`/customers/${c.id}/waivers`)).rows;
         out.checked++;
-        out.digits = rows[0] ? Object.keys(rows[0]).filter((k) => /\d|participant|minor/i.test(k)) : out.digits;
         const recs = rows.map((r) => waiverRecord(r, c)).filter((r) => r && Date.parse(r.signed_at) >= now - 60 * DAY);
         if (!recs.length) continue;
         const { error } = await crm.from('waivers').upsert(recs, { onConflict: 'provider,waiver_id' });
@@ -92,7 +94,7 @@ export async function runWaiverSync(crm, accounts, { fetchImpl = globalThis.fetc
     };
     try {
       const r = await syncAccount(crm, page, { sinceDays: full ? 14 : 3, cap: full ? 200 : 60, now });
-      log(`[mpwrWaivers] account ${id}: recent=${r.customers} checked=${r.checked} saved=${r.saved} errors=${r.errors}${r.digits.length ? ` numbered fields: ${r.digits.join(', ').slice(0, 400)}` : ''}`);
+      log(`[mpwrWaivers] account ${id}: recent=${r.customers} checked=${r.checked} saved=${r.saved} errors=${r.errors} list=${JSON.stringify(r.list)}`);
       results.push({ id, ...r });
     } catch (e) { log(`[mpwrWaivers] account ${id} failed: ${e.message}`); results.push({ id, error: e.message }); }
   }
