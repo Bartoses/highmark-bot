@@ -1139,6 +1139,9 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Waivers: booked guests are looked up in MPWR by last name (`/customers?search=…&sort=mostRelevant`, the address MPWR itself
+  uses), today + tomorrow every run and the last 14 days on the hour. Needed because the list's next page can't be asked for (all three ways
+  were STUCK live) and its order isn't strictly newest first, so returning guests could be missed. The first 25 are still read for friends.
 - 2026-12-23 — Polaris lists: turning the page works (waivers, work orders, reservations). MPWR ignored `skip` alone and sent page 1 each time,
   so only the newest 25 rows were read; `allMpwrRows` now tries skip+limit, skip, limit and keeps the one that brings new rows, and logs
   `next_page` (STUCK / `missing` if none does). Reservations read every page too (was the first only).
