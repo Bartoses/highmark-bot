@@ -19894,6 +19894,8 @@ async function testGuideApp() {
         sm.body.days.find(x => x.date === "2027-02-01")?.bookings === 1005 && sm.body.totals.bookings === 1005 + 1 + 1 + 3 + 1 + 1);
       chk("season: guest names, phones and emails never reach it", !/Katrina|Smith|9705559999|@guest/.test(JSON.stringify(sm.body)));
       const sj = await G.handleGuideSeason(sd, { t: t(JAKE) });
+      chk("season (guide): no money in the per-place split either; the manager's split adds up to the day", !/total_cents|due_cents|no_van/.test(JSON.stringify(sj.body.days))
+        && Object.values(d11.split).reduce((n, x) => n + x.people, 0) === d11.people && Object.values(d11.split).reduce((n, x) => n + x.total_cents, 0) === d11.total_cents, JSON.stringify(d11.split));
       chk("season (guide): from today on, only rides a guide can see (no rentals, no past days)",
         sj.status === 200 && sj.body.days.map(x => x.date).join() === "2026-12-11,2026-12-15,2027-02-01" && sj.body.next.date === "2026-12-15" && sj.body.next_mine === null
         && (await G.handleGuideSeason(sd, { t: t(WRENCH) })).status === 403 && (await G.handleGuideSeason(sd, { t: "bad" })).status === 401);
@@ -20261,6 +20263,19 @@ async function testGuideApp() {
         await get("bookings:x"); shift += 60_001; const b0 = reads; await get("bookings:x");
         chk("speed: day bookings are never shown old by the server (check-ins and payments)", reads === b0 + 1);
       } finally { Date.now = realNow; }
+    }
+    // ── Season calendar: one day split by place, with what still needs doing (Sean, 2026-12-23) ──
+    {
+      const now = new Date("2026-12-23T17:00:00Z"), b = (pk, x = {}) => ({ pk, total_cents: 10000, due_cents: 0, ...x });
+      const day = [
+        { location: "rabbit_ears", type: "rea", people: 5, start_at: "2026-12-23T18:00:00Z", booking_pks: ["#1", "#2"], bookings: [b("#1", { shuttle: { seats: 2 } }), b("#2", { shuttle: { seats: 3 }, due_cents: 2500 })], assignees: [{ booking_pks: ["#1"] }] },
+        { location: "rabbit_ears", type: "rea", people: 4, start_at: "2026-12-23T15:00:00Z", booking_pks: ["#3"], bookings: [b("#3", { shuttle: { seats: 4 } })], assignees: [] },
+        { location: "steamboat", type: "rental", people: 2, start_at: "2026-12-23T21:00:00Z", booking_pks: ["#4"], bookings: [b("#4")], assignees: [] }];
+      const m = G.daySplit(day, { now, onVan: new Set(["#1"]), manager: true }), g = G.daySplit(day, { now });
+      chk("season split: people, money and owed stay with their own place", m.rabbit_ears.people === 9 && m.rabbit_ears.total_cents === 30000 && m.rabbit_ears.due_cents === 2500 && m.steamboat.people === 2 && m.steamboat.total_cents === 10000, JSON.stringify(m));
+      chk("season split: a tour with one booking unassigned needs a guide; rides that already left and rentals don't", m.rabbit_ears.no_guide === 1 && m.steamboat.no_guide === 0);
+      chk("season split: only pickups not on a van yet count, and not for rides that already left", m.rabbit_ears.no_van === 1);
+      chk("season split: guides and shop staff get people and bookings only", JSON.stringify(Object.keys(g.rabbit_ears)) === '["people","bookings"]');
     }
     // ── People, sleds and pickup time per booking (Sean, 2026-12-23: "this is two bookings right?") ──
     {

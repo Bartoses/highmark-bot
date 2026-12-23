@@ -561,6 +561,22 @@ export async function loadDays(crm, db1, { from, to, clientId = "csr_rea", tz = 
   return { days, staff: st };
 }
 
+// The same day split by place, so the calendar's place filter shows that place's people, money and to-dos (not the whole day's). Managers only
+// get money + to-dos: tours nobody is assigned to, and pickups that aren't on a van yet (rides that already left don't count). Pure.
+export function daySplit(deps, { now = new Date(), onVan = new Set(), manager = false } = {}) {
+  const out = {};
+  for (const d of deps ?? []) {
+    const o = out[d.location ?? "other"] ??= { people: 0, bookings: 0, ...(manager ? { total_cents: 0, due_cents: 0, no_guide: 0, no_van: 0 } : {}) };
+    o.people += d.people ?? d.riders ?? 0; o.bookings += d.booking_pks?.length ?? 0;
+    if (!manager) continue;
+    for (const b of d.bookings ?? []) { o.total_cents += b.total_cents || 0; o.due_cents += b.due_cents || 0; }
+    if (!(Date.parse(d.start_at) > +now)) continue;
+    if (d.type !== "rental" && (d.bookings ?? []).some(b => !(d.assignees ?? []).some(a => !a.booking_pks?.length || a.booking_pks.includes(b.pk)))) o.no_guide++;
+    o.no_van += (d.bookings ?? []).filter(b => b.shuttle?.seats && !onVan.has(b.pk)).length;
+  }
+  return out;
+}
+
 // One line per day for the Season screen / the "next booking" shortcut. deps = visible departures of that day.
 export function summarizeDay(date, deps, phone) {
   const by_location = {};
@@ -640,15 +656,18 @@ export async function handleGuideSeason(deps, { t, as = null }) {
   const a = await authed(deps, t); if (a.error) return a.error;
   const view = viewFor(a.me.access, as);
   const today = a.date, range = seasonRange(today);
-  const hit = { data: await seasonDays(deps, range) };
+  const manager = view === "manager" && a.me.access === "manager";
+  const [data, runs] = await Promise.all([seasonDays(deps, range), manager
+    ? (async () => { try { const { data: rr, error } = await deps.crm.from("shuttle_runs").select("booking_pks, kind").eq("client_id", "csr_rea").gte("run_date", today); return error ? [] : (rr ?? []); } catch { return []; } })() : []]);
+  const hit = { data }, onVan = new Set(runs.filter(r => r.kind !== "from_trail").flatMap(r => r.booking_pks ?? []));
   const out = [];
   for (const ld of [...hit.data.days.keys()].sort()) {
     if (view !== "manager" && ld < today) continue;
     const vis = visibleDepartures(hit.data.days.get(ld), { access: view, phone: a.me.phone });
-    if (vis.length) out.push(summarizeDay(ld, vis, a.me.phone));
+    if (vis.length) out.push({ ...summarizeDay(ld, vis, a.me.phone), split: daySplit(vis, { now: deps.now ?? new Date(), onVan, manager }) });
   }
   const totals = out.reduce((s, x) => ({ days: s.days + 1, bookings: s.bookings + x.bookings, riders: s.riders + x.riders }), { days: 0, bookings: 0, riders: 0 });
-  const money = view === "manager" && a.me.access === "manager";
+  const money = manager;
   if (money) for (const x of out) {
     const ds = hit.data.days.get(x.date) ?? [];
     x.total_cents = ds.reduce((n, d) => n + d.bookings.reduce((m, b) => m + (b.total_cents || 0), 0), 0);
