@@ -57,6 +57,7 @@ export function slimPayload(raw) {
 }
 const records = new WeakMap();                      // per database client: fareharbor_pk → { u: updated_at, raw }
 const BATCH = 60, KEEP = 6000;
+let gentle = false;                                  // background loading: rest between batches, so people using the app don't wait
 let reading = Promise.resolve();                    // one batch at a time across the whole process, so other screens get their turn between them
 async function attachRecords(crm, rows) {
   let have = records.get(crm); if (!have) records.set(crm, have = new Map());
@@ -65,10 +66,12 @@ async function attachRecords(crm, rows) {
   for (let i = 0; i < need.length; i += BATCH) {
     const batch = need.slice(i, i + BATCH);
     const turn = reading.then(async () => {
+      const t0 = Date.now();
       const pks = batch.filter((pk) => have.get(pk)?.u !== want.get(pk)); if (!pks.length) return;      // another view read them while we waited
       const { data, error } = await crm.from("bookings").select("fareharbor_pk, updated_at, raw_payload").in("fareharbor_pk", pks);
       if (error) throw new Error("could not read bookings");
       for (const r of data ?? []) { have.delete(r.fareharbor_pk); have.set(r.fareharbor_pk, { u: r.updated_at, raw: slimPayload(r.raw_payload) }); }
+      if (gentle) await new Promise((r) => setTimeout(r, Math.min(3000, (Date.now() - t0) * 2)));
     });
     reading = turn.catch(() => {});
     await turn;
@@ -399,15 +402,17 @@ export async function handleNumbers(deps, args) {
 
 // Background warm-up (web process): the views people open most are ready before anyone taps. 6 am – 10 pm Mountain only.
 let bigAt = 0;
-export async function warmNumbers(deps, { now = new Date() } = {}) {
+export async function warmNumbers(deps, { now = new Date(), only = null } = {}) {
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: GUIDE_TZ, hour: "numeric", hour12: false }).format(now));
   if (hour < 6 || hour >= 22) return 0;
   let n = 0;
-  const big = Date.now() - bigAt >= 3.75 * 3600e3;      // season + 28 days: first run of the day, then about every 4 h
+  const big = only !== "small" && Date.now() - bigAt >= 3.75 * 3600e3;      // season + 28 days: first run of the day, then about every 4 h
   if (big) bigAt = Date.now();
-  for (const range of big ? ["7", "yesterday", "28", "season"] : ["7", "yesterday"]) {
+  gentle = true;
+  for (const range of [...(only === "big" ? [] : ["7", "yesterday"]), ...(big ? ["28", "season"] : [])]) {
     try { await computeNumbers(deps, { range, basis: "made", brand: "all", fresh: true, freshShared: range === "7" }); n++; } catch { /* next time */ }
   }
+  gentle = false;
   return n;
 }
 export const clearNumbersCache = () => { cache.clear(); windows.clear(); loading.clear(); lastYear.clear(); bigAt = 0; shared.p = null; };

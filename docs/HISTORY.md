@@ -1139,6 +1139,9 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Gentler start after an update (follow-up to #87): the first switch stayed online, but loading everything at once took 73 s and kept
+  the small database so busy that days took 5–12 s on the old server. Now one thing at a time with rests, the 28-day and season numbers only after
+  the switch, and the Season screen reads each stored booking once per change instead of all of them every 2 minutes. Cap 150 s, healthcheck 300 s.
 - 2026-12-23 — No slow spell after an update: `GET /` (Railway's healthcheck) answers 503 until the new server has loaded the Guide app, Snow and
   Numbers (`warmStart.js`), so the old server keeps answering meanwhile. Capped at 75 s and a failed step never blocks an update; healthcheckTimeout
   went from 30 to 150 s. On SIGTERM the old server finishes answers already under way. Before: the first day opened after an update got no answer for 15 s.

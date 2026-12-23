@@ -3,20 +3,20 @@
 // A step that fails or hangs never blocks an update: whatever happens, the server is ready after `capMs`. Keep that well under
 // railway.json's healthcheckTimeout, or Railway throws the update away.
 
-export const WARM_CAP_MS = 75e3;
+export const WARM_CAP_MS = 150e3;
 
 let ready = true;                       // tests and local runs are ready at once; only a real start waits
 export const isReady = () => ready;
 
-/** Run every step (each {name, run}) side by side; resolves with what happened. Never rejects. */
+/** Run every step (each {name, run}) one after another (the old server shares the database); resolves with what happened. Never rejects. */
 export async function warmStart(steps, { capMs = WARM_CAP_MS, log = console.log } = {}) {
   ready = false;
   const t0 = Date.now(), done = [], failed = [];
   let timer;
   const cap = new Promise((r) => { timer = setTimeout(r, capMs, "cap"); });
-  const all = Promise.all(steps.map(async ({ name, run }) => {
-    try { await run(); done.push(name); } catch (e) { failed.push(`${name}: ${e?.message ?? e}`); }
-  }));
+  const all = (async () => {
+    for (const { name, run } of steps) { try { await run(); done.push(name); } catch (e) { failed.push(`${name}: ${e?.message ?? e}`); } }
+  })();
   const capped = (await Promise.race([all, cap])) === "cap";
   clearTimeout(timer);
   ready = true;

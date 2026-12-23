@@ -518,8 +518,16 @@ export function seasonRange(today) {
 }
 
 // FareHarbor booking rows with start_at in [fromIso, toIso), paged past PostgREST's 1,000-row cap.
-const BOOKING_COLS = "fareharbor_pk, company, status, start_at, end_at, customer_count, product_title, updated_at, raw_payload";
-async function loadBookingRows(crm, fromIso, toIso, { max = 6000 } = {}) {
+const BOOKING_COLS = "fareharbor_pk, company, status, start_at, end_at, customer_count, product_title, updated_at";
+// The stored FareHarbor record is ~40 KB, nearly all of it the tour's price list, and the season has hundreds. So each one is read once per
+// change (updated_at), 40 at a time, and kept without the price list. `rest`: after each read wait that many times as long as it took, so
+// background loading leaves the small database free for people using the app.
+const bookingRecords = new WeakMap();               // per database client: fareharbor_pk → { u: updated_at, raw }
+export function withoutPriceList(raw) {
+  const slim = (b) => { const a = b?.availability; return a ? { ...b, availability: { pk: a.pk, start_at: a.start_at, end_at: a.end_at, item: a.item ? { pk: a.item.pk, name: a.item.name } : a.item } } : b; };
+  return raw?.booking ? { ...raw, booking: slim(raw.booking) } : slim(raw);
+}
+export async function loadBookingRows(crm, fromIso, toIso, { max = 6000, rest = 0 } = {}) {
   const out = [];
   for (let off = 0; off < max; off += 1000) {
     const { data, error } = await crm.from("bookings").select(BOOKING_COLS).like("fareharbor_pk", "#%")
@@ -528,15 +536,30 @@ async function loadBookingRows(crm, fromIso, toIso, { max = 6000 } = {}) {
     out.push(...(data ?? []));
     if ((data ?? []).length < 1000) break;
   }
-  return out;
+  let have = bookingRecords.get(crm); if (!have) bookingRecords.set(crm, have = new Map());
+  const got = new Map(), need = [];
+  for (const r of out) {
+    if (r.raw_payload !== undefined) continue;
+    const h = have.get(r.fareharbor_pk);
+    if (h && r.updated_at && h.u === r.updated_at) got.set(r.fareharbor_pk, h.raw); else need.push(r.fareharbor_pk);
+  }
+  for (let i = 0; i < need.length; i += 40) {
+    const t0 = Date.now();
+    const { data, error } = await crm.from("bookings").select("fareharbor_pk, updated_at, raw_payload").in("fareharbor_pk", need.slice(i, i + 40));
+    if (error) throw new Error(`bookings read failed: ${error.message}`);
+    for (const r of data ?? []) { const raw = withoutPriceList(r.raw_payload); got.set(r.fareharbor_pk, raw); have.delete(r.fareharbor_pk); have.set(r.fareharbor_pk, { u: r.updated_at, raw }); }
+    if (rest && i + 40 < need.length) await new Promise((r) => setTimeout(r, Math.min(3000, (Date.now() - t0) * rest)));
+  }
+  for (const k of have.keys()) { if (have.size <= 2000) break; have.delete(k); }      // oldest first
+  return out.map((r) => (r.raw_payload !== undefined ? r : { ...r, raw_payload: got.get(r.fareharbor_pk) ?? {} }));
 }
 const dayStartIso = (date, tz = GUIDE_TZ) => { const x = new Date(`${date}T00:00:00Z`); x.setUTCHours(x.getUTCHours() - 12); return x.toISOString(); };
 
 // Group many days of booking rows into { date: departures[] } with assignees resolved (one assignments read).
-export async function loadDays(crm, db1, { from, to, clientId = "csr_rea", tz = GUIDE_TZ, staff = null }) {
+export async function loadDays(crm, db1, { from, to, clientId = "csr_rea", tz = GUIDE_TZ, staff = null, rest = 0 }) {
   const end = new Date(`${addDays(to, 1)}T00:00:00Z`); end.setUTCHours(end.getUTCHours() + 12);
   const [rows, tours, st] = await Promise.all([
-    loadBookingRows(crm, dayStartIso(from, tz), end.toISOString()),
+    loadBookingRows(crm, dayStartIso(from, tz), end.toISOString(), { rest }),
     loadTours(crm, clientId),
     staff ? Promise.resolve(staff) : loadStaff(db1, clientId, crm),
   ]);
@@ -592,7 +615,7 @@ export function summarizeDay(date, deps, phone) {
 // The season (Nov 1 – Apr 30) as { days: Map(date → departures) }, cached 2 min per database (shared by the Season
 // screen and the "next booking" card). deps.cache === false (tests) always reads fresh.
 function seasonDays(deps, range) {
-  const load = () => loadDays(deps.crm, deps.db1, { from: range.from, to: range.to });
+  const load = () => loadDays(deps.crm, deps.db1, { from: range.from, to: range.to, rest: deps.gentle ? 2 : 0 });
   return deps.cache === false ? load() : memo(deps.crm, `season:${range.from}`, TTL.season, load);
 }
 export async function findNextDay(deps, { date, access, phone, days = 120 }) {
@@ -652,11 +675,13 @@ export function seasonReport(daysMap, today) {
 
 // GET /guide/api/season — every day of the season with bookings. Managers: the whole season, past + future.
 // Guides / shop: from today on, only what they can see. Cached briefly (a season read is ~1–2k rows).
-/** Everything the first screens need, read once so the first person after an update doesn't wait: staff, tours, vans, units, season, today. */
+/** Everything the first screens need, read once so the first person after an update doesn't wait: staff, tours, vans, units, today, season.
+ *  One thing after another, with rests: the old server is still serving people from the same small database. */
 export async function warmGuide(deps) {
   const today = localDate(deps.now ?? new Date(), GUIDE_TZ);
-  await Promise.all([loadDay(deps.crm, deps.db1, { date: today }), seasonDays(deps, seasonRange(today)), unitSuggestions(deps.crm)]);
-  await Promise.all([1, 2].map(n => loadDay(deps.crm, deps.db1, { date: addDays(today, n) })));
+  await loadDay(deps.crm, deps.db1, { date: today });
+  await unitSuggestions(deps.crm);
+  await seasonDays({ ...deps, gentle: true }, seasonRange(today));
 }
 export async function handleGuideSeason(deps, { t, as = null }) {
   const a = await authed(deps, t); if (a.error) return a.error;
