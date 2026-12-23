@@ -544,7 +544,8 @@ export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], a
   const top = places.filter(p => p.storm).sort((a, b) => b.next_72h_in - a.next_72h_in)[0];
   let storm = null;
   if (top) {
-    const peak = top.days.slice(0, 3).reduce((m, d) => (d.snow_in > (m?.snow_in ?? -1) ? d : m), null);
+    const peak = top.days.slice(0, 4)      // the next 72 h end on the 4th morning, and overnight snow is counted on the morning after
+      .reduce((m, d) => (d.snow_in > (m?.snow_in ?? -1) ? d : m), null);
     storm = { place: top.name, key: top.key, inches: top.next_72h_in, peak_date: peak?.date ?? null,
       places: places.filter(p => p.storm).map(p => ({ name: p.short, inches: p.next_72h_in })) };
   }
