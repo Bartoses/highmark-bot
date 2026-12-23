@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Numbers: light database reads. After PR #81 went live, Today still took 10-13 s once: the season warm-up held the small CRM database
+  for ~20 s. Cause: picking 28 pieces out of `raw_payload` in SQL unpacks the ~40 KB record 28 times (387 ms vs 14 ms read whole). Now the plain
+  columns are read for the range, and the stored record only for bookings whose `updated_at` moved, 60 at a time, one batch at a time
+  (`attachRecords`). Every writer of `raw_payload` must keep moving `updated_at`. Totals checked equal to the old way for 7 days, season, 28 days.
 - 2026-12-23 — Guide app speed. First opens after a quiet spell were the slow ones (Today 3.3 s, Snow 3.8 s, Season 2.1 s). Today is kept on the phone
   (`guideDay`, no phone numbers, today only, cleared on sign-out) and shows at once, then updates; it also opens with no signal. Staff, tours,
   shuttle settings and unit names answer from memory and re-read behind (a save clears them); day bookings are always read. Snow is read ahead

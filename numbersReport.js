@@ -40,32 +40,57 @@ export function numbersWindow({ range = "7", from = null, to = null, today }) {
 }
 
 // ── bookings in a window ─────────────────────────────────────────────────────
-// Only the parts of FareHarbor's payload the numbers use (the full payload, with every sled's custom fields, made a year's read
-// slow enough to hit the database time limit). Each key is read from the webhook shape (raw_payload.booking.X) and the older
-// bulk-loaded shape (raw_payload.X), then put back together as { booking: {...} }.
-const RAW_KEYS = ["pk", "status", "created_at", "receipt_total", "receipt_subtotal", "receipt_taxes", "amount_paid", "online_booking_references", "affiliate_company", "agent", "payments", "line_items", "availability", "contact"];
-const COLS = "fareharbor_pk, customer_id, company, status, start_at, end_at, customer_count, product_title, booked_at, booking_source, location, total_cents, total_paid_cents, updated_at, customers(name), " +
-  RAW_KEYS.map((k) => `w_${k}:raw_payload->booking->${k}, o_${k}:raw_payload->${k}`).join(", ");
-export function slimRow(r) {
-  const booking = {};
-  let any = false;
-  for (const k of RAW_KEYS) { const v = r[`w_${k}`] ?? r[`o_${k}`]; if (v !== undefined && v !== null) { booking[k] = v; any = true; } delete r[`w_${k}`]; delete r[`o_${k}`]; }
-  r.raw_payload = any ? { booking } : {};
-  return r;
+// Reads are split in two (2026-12-23: adding up the season held the small CRM database for ~20 s and Today waited up to 13 s behind it):
+//  1. the plain columns of every booking in the range — under a millisecond of database time;
+//  2. FareHarbor's stored record, only for bookings that are new or changed since we last saw them (`updated_at` moves with every
+//     webhook and backup write), one small batch at a time. It is read whole: picking 28 pieces out of it in SQL makes the
+//     database unpack the record 28 times (387 ms instead of 14 ms for the same rows).
+const RAW_KEYS = ["pk", "status", "created_at", "receipt_total", "receipt_subtotal", "receipt_taxes", "amount_paid", "online_booking_references", "affiliate_company", "agent", "payments", "line_items", "contact"];
+const COLS = "fareharbor_pk, customer_id, company, status, start_at, end_at, customer_count, product_title, booked_at, booking_source, location, total_cents, total_paid_cents, updated_at, customers(name)";
+// stored record → { booking: only what the numbers use }. Webhook rows wrap the booking, older bulk-loaded rows don't. Pure.
+export function slimPayload(raw) {
+  const booking = {}, from = (k) => raw?.booking?.[k] ?? raw?.[k];
+  for (const k of RAW_KEYS) { const v = from(k); if (v !== undefined && v !== null) booking[k] = v; }
+  const av = from("availability");                 // most of the record's size is the tour's whole price list
+  if (av) booking.availability = { pk: av.pk, start_at: av.start_at, end_at: av.end_at, item: av.item ? { pk: av.item.pk, name: av.item.name } : null };
+  return Object.keys(booking).length ? { booking } : {};
 }
-async function loadRows(crm, field, w) {
-  const fromIso = new Date(`${w.start}T00:00:00-07:00`).toISOString(), toIso = new Date(`${addDays(w.end, 1)}T00:00:00-07:00`).toISOString();
-  const out = [], size = 400;                       // small pages: each one stays well under the database's time limit
-  for (let off = 0; off < 8000; off += size) {
+const records = new WeakMap();                      // per database client: fareharbor_pk → { u: updated_at, raw }
+const BATCH = 60, KEEP = 6000;
+let reading = Promise.resolve();                    // one batch at a time across the whole process, so other screens get their turn between them
+async function attachRecords(crm, rows) {
+  let have = records.get(crm); if (!have) records.set(crm, have = new Map());
+  const want = new Map(rows.map((r) => [r.fareharbor_pk, r.updated_at]));
+  const need = [...new Set(rows.filter((r) => r.fareharbor_pk && have.get(r.fareharbor_pk)?.u !== r.updated_at).map((r) => r.fareharbor_pk))];
+  for (let i = 0; i < need.length; i += BATCH) {
+    const batch = need.slice(i, i + BATCH);
+    const turn = reading.then(async () => {
+      const pks = batch.filter((pk) => have.get(pk)?.u !== want.get(pk)); if (!pks.length) return;      // another view read them while we waited
+      const { data, error } = await crm.from("bookings").select("fareharbor_pk, updated_at, raw_payload").in("fareharbor_pk", pks);
+      if (error) throw new Error("could not read bookings");
+      for (const r of data ?? []) { have.delete(r.fareharbor_pk); have.set(r.fareharbor_pk, { u: r.updated_at, raw: slimPayload(r.raw_payload) }); }
+    });
+    reading = turn.catch(() => {});
+    await turn;
+  }
+  const out = rows.map((r) => ({ ...r, raw_payload: have.get(r.fareharbor_pk)?.raw ?? {} }));
+  for (const k of have.keys()) { if (have.size <= KEEP) break; have.delete(k); }      // oldest first
+  return out;
+}
+async function pageRows(read, size, max) {
+  const out = [];
+  for (let off = 0; off < max; off += size) {
     let res = null;
-    for (let tries = 0; tries < 3 && !(res && !res.error); tries++) {
-      res = await crm.from("bookings").select(COLS).gte(field, fromIso).lt(field, toIso).order(field, { ascending: true }).order("fareharbor_pk").range(off, off + size - 1);
-    }
+    for (let tries = 0; tries < 3 && !(res && !res.error); tries++) res = await read(off, off + size - 1);
     if (res.error) throw new Error("could not read bookings");
-    out.push(...(res.data ?? []).map(slimRow));
+    out.push(...(res.data ?? []));
     if ((res.data ?? []).length < size) break;
   }
   return out;
+}
+async function loadRows(crm, field, w) {
+  const fromIso = new Date(`${w.start}T00:00:00-07:00`).toISOString(), toIso = new Date(`${addDays(w.end, 1)}T00:00:00-07:00`).toISOString();
+  return attachRecords(crm, await pageRows((x, y) => crm.from("bookings").select(COLS).gte(field, fromIso).lt(field, toIso).order(field, { ascending: true }).order("fareharbor_pk").range(x, y), 1000, 8000));
 }
 const median = (a) => { const l = a.filter((x) => x != null).sort((x, y) => x - y); return l.length ? l[Math.floor(l.length / 2)] : null; };
 
@@ -155,7 +180,7 @@ export function summarizePayments(rows, w, { tz = GUIDE_TZ } = {}) {
   const out = { collected_cents: 0, refunds_cents: 0, payments: 0, refunds: 0, by_type: new Map() };
   const seen = new Set();
   for (const r of rows ?? []) {
-    const list = r.payments ?? r.payments_old ?? (r.raw_payload?.booking ?? r.raw_payload ?? {}).payments ?? [];   // webhook rows wrap the booking; older bulk-loaded rows don't
+    const list = (r.raw_payload?.booking ?? r.raw_payload ?? {}).payments ?? [];   // webhook rows wrap the booking; older bulk-loaded rows don't
     for (const p of Array.isArray(list) ? list : []) {
       if (seen.has(p.pk)) continue; seen.add(p.pk);
       if (p.status === "succeeded" && inW(p.created_at)) {
@@ -173,16 +198,9 @@ export function summarizePayments(rows, w, { tz = GUIDE_TZ } = {}) {
 }
 // Bookings that could have a payment in the window: made before it ended, riding no earlier than 30 days before it began.
 async function loadPaymentRows(crm, w) {
-  const out = [];
-  for (let off = 0; off < 8000; off += 1000) {
-    const { data, error } = await crm.from("bookings").select("fareharbor_pk, company, payments:raw_payload->booking->payments, payments_old:raw_payload->payments").like("fareharbor_pk", "#%")
-      .lt("booked_at", new Date(`${addDays(w.end, 1)}T00:00:00-07:00`).toISOString()).gte("start_at", new Date(`${addDays(w.start, -30)}T00:00:00-07:00`).toISOString())
-      .order("fareharbor_pk").range(off, off + 999);
-    if (error) throw new Error("could not read payments");
-    out.push(...(data ?? []));
-    if ((data ?? []).length < 1000) break;
-  }
-  return out;
+  return attachRecords(crm, await pageRows((x, y) => crm.from("bookings").select("fareharbor_pk, company, updated_at").like("fareharbor_pk", "#%")
+    .lt("booked_at", new Date(`${addDays(w.end, 1)}T00:00:00-07:00`).toISOString()).gte("start_at", new Date(`${addDays(w.start, -30)}T00:00:00-07:00`).toISOString())
+    .order("fareharbor_pk").range(x, y), 1000, 8000));
 }
 // New vs returning: a customer is returning if they had a booking made before this period. One read per 200 customers. → Set
 async function returningIds(crm, ids, before) {
