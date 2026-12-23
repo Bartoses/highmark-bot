@@ -21,7 +21,7 @@ import { runMpwrSync } from "./mpwrSync.js";
 import { runWorkOrderSync } from "./mpwrWorkOrders.js";
 import { runScheduledKnowledgeJobs } from "./knowledgeBase.js";
 import { pollNewBookings, isFareHarborPollDue } from "./bookingConfirmations.js";
-import { logWaiverPageFields } from "./mpwrWaivers.js";
+import { runWaiverSync } from "./mpwrWaivers.js";
 import { runFareHarborBackup, backupDays } from "./fareharborBackup.js";
 import { normalizeFareHarborBookings, buildNewActivityAlert } from "./fareharborNormalizer.js";
 import { mirrorFareHarborContacts } from "./fareharborContacts.js";
@@ -98,9 +98,9 @@ try {
     try {
       await runMpwrSync(crmSupabase, { db1: supabase, twilioClient });
       // MPWR fleet work-order sync — same :00/:30 window (open WOs change slowly).
-      await runWorkOrderSync(crmSupabase);
-      // Temporary, until the waiver sync is built: field names of the MPWR waiver pages (no guest data).
-      await logWaiverPageFields().catch((e) => console.warn(`[mpwrWaivers] ${e.message}`));
+      const wo = await runWorkOrderSync(crmSupabase);
+      // Signed rider waivers, for every MPWR account the work-order sync just read (it finds Rabbit Ears).
+      await runWaiverSync(crmSupabase, (wo ?? []).map((r) => r.outfitterId)).catch((e) => console.warn(`[mpwrWaivers] ${e.message}`));
     } catch (err) {
       console.error(`[CRON-WORKER] MPWR sync window failed (non-fatal): ${err.message}`);
     }

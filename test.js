@@ -19217,15 +19217,38 @@ async function testFareHarborBackup() {
         const acc = /__outfitter_session=(\d+)/.exec(o.headers.Cookie)[1];
         const body = /work-orders\/WO/.test(url) ? { "routes/_authenticated/work-orders.$workOrderId/_layout": { data: { vehicle: { isActive: true, dispositionStatus: "none", rentabilityStatus: "Not Rentable", unitNumber: "19" } } } }
           : { "routes/_authenticated/_layout": { data: { outfitters: [{ value: 541, label: "Colorado Sled Rentals - Kremmling" }, { value: 902, label: "Colorado Sled Rentals - Rabbit Ears Adventures" }] } }, [at]: { data: { workOrdersTable: { rows: [{ shortId: "WO-" + acc, isClosed: false }], totalRows: 1 } } } };
+        if (acc === "58" && !/work-orders\/WO/.test(url)) body[at].data.workOrdersTable = { rows: [], totalRows: 0 };
         return { ok: true, text: async () => enc(body) };
       };
       rep = await W.runWorkOrderSync(db);
     } finally { globalThis.fetch = keep.f; for (const [k, v] of [["MPWR_TOKEN", keep.t], ["MPWR_OUTFITTER_KREMMLING", keep.k], ["MPWR_OUTFITTER_STEAMBOAT", keep.s], ["MPWR_OUTFITTER_RABBIT_EARS", keep.r]]) { if (v === undefined) delete process.env[k]; else process.env[k] = v; } }
-    chk("mpwr work orders: all three accounts sync; Rabbit Ears is found on the page", saved.map((r) => `${r.fleet}:${r.id}:${r.out_of_service}`).join() === "kremmling:WO-541:true,steamboat:WO-58:true,rabbit_ears:WO-902:true" && closed.join() === "kremmling,steamboat,rabbit_ears", JSON.stringify([rep, saved.length, closed]));
+    chk("mpwr work orders: all three accounts sync; Rabbit Ears is found on the page; an account with 0 orders closes its old ones", saved.map((r) => `${r.fleet}:${r.id}:${r.out_of_service}`).join() === "kremmling:WO-541:true,rabbit_ears:WO-902:true" && closed.join() === "kremmling,steamboat,rabbit_ears", JSON.stringify([rep, saved.length, closed]));
   }
   const V = await import("./mpwrWaivers.js");
   const names = V.fieldNames({ "routes/_authenticated/customers/index": { data: { rows: [{ id: "d55b", email: "guest@example.com", "Jane Guest": 1, "12345": { phone: "9705550100" } }] } } });
   chk("mpwr waivers: the page log has field names only, no guest values or odd keys", /email:string/.test(names) && /:key/.test(names) && !/guest@|Jane|12345|970555|d55b/.test(names), names);
+  // waivers: signed in Polaris, booked in FareHarbor
+  const bk = [{ pk: "#1", pax: 2, match: { email: "kim@x.com", phone: "+19705550101", last: "hinman" } }, { pk: "#2", pax: 4, match: { email: "lee@x.com", phone: null, last: "lee" } }, { pk: "#3", pax: 1, match: { email: "ann@x.com", phone: null, last: "smith" } }, { pk: "#4", pax: 1, match: { email: "bob@x.com", phone: null, last: "smith" } }];
+  const wv = (o) => ({ signed_at: "2026-12-21T15:03:00Z", ride_date: "2026-12-21", participants: 0, ...o });
+  const mw = V.matchWaivers(bk, [wv({ first_name: "JEFF", last_name: "HINMAN", email: "jeff@y.com" }), wv({ first_name: "Al", last_name: "Lee", email: "LEE@x.com", participants: 2 }), wv({ first_name: "Al", last_name: "Lee", email: "LEE@x.com" }),
+    wv({ first_name: "Cy", last_name: "Smith", email: "cy@y.com" }), wv({ first_name: "Old", last_name: "Lee", email: "old@y.com", ride_date: "2026-12-25", signed_at: "2026-12-20T15:00:00Z" })], "2026-12-21");
+  chk("waivers: family member matches by last name + ride day; email match counts the people signed for, once", mw.byPk.get("#1").signed === 1 && mw.byPk.get("#1").names[0] === "Jeff Hinman" && mw.byPk.get("#2").signed === 3 && mw.byPk.get("#2").of === 4, JSON.stringify([...mw.byPk]));
+  chk("waivers: two different Smiths that day → not guessed, listed as unmatched; another ride day is ignored", !mw.byPk.has("#3") && !mw.byPk.has("#4") && mw.unmatched.length === 1 && mw.unmatched[0].name === "Cy Smith", JSON.stringify(mw.unmatched));
+  const rec = V.waiverRecord({ id: "w1", createdDate: "2026-12-21T15:03:00", proposedRideDate: "2026-12-21T00:00:00", driverEmail: "J@Y.com", driverPrimaryPhone: "9705550111", driverAddressLine1: "1 SECRET ST", dateOfBirth: "1980", participant1Name: "Kid", participant1Age: "9", participant2Name: null, waiverTemplateName: "Snowmobile Rental Waiver", waiverFormSnapshotUrl: "https://SECRET" }, { id: "c1", firstName: "J", lastName: "Y" });
+  chk("waivers: stores who, when, which waiver and a head count; never address, birthdate, children's names or the PDF; never marketing consent", rec.signed_at === "2026-12-21T15:03:00.000Z" && rec.ride_date === "2026-12-21" && rec.participants === 1 && rec.email === "j@y.com" && rec.marketing_opt_in === false && !/SECRET|1980|Kid/.test(JSON.stringify(rec)), JSON.stringify(rec));
+  {
+    const enc = (v) => { const arr = [], put = (x) => { const i = arr.push(null) - 1; arr[i] = Array.isArray(x) ? x.map(put) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => ["_" + put(k), put(y)])) : x; return i; }; put(v); return JSON.stringify(arr); };
+    const now = Date.parse("2026-12-21T18:00:00Z"), hit = [], saved = [], c = (n, at) => ({ id: `0000000${n}-0000-0000-0000-000000000000`, firstName: "A", lastName: "B" + n, lastActivityAt: at });
+    const people = [c(1, "2026-12-21T17:00:00Z"), c(2, "2026-12-21T16:00:00Z"), c(3, "2026-10-01T00:00:00Z")];
+    const page = async (url) => { hit.push(url.replace("https://mpwr-hq.poladv.com", "")); return { ok: true, text: async () => enc(/waivers/.test(url) ? { "routes/customers/waivers": { data: { customerWaiversTable: { rows: [{ id: "w-" + url.slice(44, 45), createdDate: "2026-12-21T17:00:00Z", driverEmail: "a@b.c" }] } } } }
+      : { "routes/customers/index": { data: { customersTable: { rows: people, totalRows: 3, sorts: { name: "sort", values: ["name", "lastActivityAt:desc"] }, pagination: { skip: { name: "skip" } } } } } }) }; };
+    const q = (rows) => { const x = { eq: () => x, not: () => x, limit: async () => ({ data: [{ signed_at: "x" }], error: null }), in: async () => ({ data: rows, error: null }) }; return x; };
+    const crm = { from: () => ({ select: () => q([{ provider_customer_id: people[1].id, signed_at: "2026-12-21T16:00:00Z" }]), upsert: async (r) => { saved.push(...r); return { error: null }; } }) };
+    const [r] = await V.runWaiverSync(crm, [58, 58, null], { fetchImpl: page, token: "t", now, log: () => {} });
+    chk("waivers: reads only recent customers without a known waiver, newest first, each account once", r.customers === 2 && r.checked === 1 && saved.length === 1 && hit.filter((u) => /waivers/.test(u)).length === 1 && hit.some((u) => /sort=lastActivityAt%3Adesc/.test(u)), JSON.stringify([r, hit]));
+    const off = await V.runWaiverSync({ from: () => ({ select: () => { const x = { eq: () => x, not: () => x, limit: async () => ({ error: { message: "column missing" } }) }; return x; } }) }, [58], { fetchImpl: page, token: "t", now, log: () => {} });
+    chk("waivers: does nothing until the database columns exist", off === null);
+  }
   const loop = { outfitters: [{ id: 541, name: "Colorado Sled Rentals - Kremmling" }, { id: 777, name: "Colorado Sled Rentals - Rabbit Ears Adventures" }], customers: [{ id: 5, name: "Jane Guest" }] }; loop.self = loop;
   const of = W.findOutfitters(loop);
   chk("mpwr work orders: finds our Polaris accounts on the page, never a guest", of.length === 2 && of[1].id === "777" && !JSON.stringify(of).includes("Jane"), JSON.stringify(of));

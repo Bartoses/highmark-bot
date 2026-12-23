@@ -308,6 +308,16 @@ export function mpwrTable(data) {
   return null;
 }
 
+// Field names and types only, for logs: anything that isn't a plain field name (an id, a person's name used as a key) prints as ":key". Pure.
+export function fieldNames(v, depth = 0) {
+  if (v === null || v === undefined) return 'null';
+  if (Array.isArray(v)) return `[${v.length}${v.length && depth < 7 ? ' × ' + fieldNames(v[0], depth + 1) : ''}]`;
+  if (typeof v !== 'object') return typeof v;
+  if (depth >= 7) return '{…}';
+  const keys = Object.keys(v), plain = (k) => (/^routes\/[\w./$-]+$/.test(k) || /^[a-z][A-Za-z]{0,40}$/.test(k) || k === 'root' ? k : ':key');
+  return `{${keys.slice(0, 40).map((k) => `${plain(k)}:${fieldNames(v[k], depth + 1)}`).join(', ')}}`;
+}
+
 // Every row of a list page. getPage(query) returns that page's table; the page itself names its skip / limit parameters.
 // complete = false when Polaris says there are more rows than we could read, so callers never treat a missing row as gone.
 export async function allMpwrRows(getPage, maxPages = 20) {
@@ -319,7 +329,7 @@ export async function allMpwrRows(getPage, maxPages = 20) {
     if (!fresh.length) break;
     rows.push(...fresh);
   }
-  return { rows, complete: total === null || rows.length >= total };
+  return { rows, complete: total === null || rows.length >= total, total };
 }
 
 async function fetchOrders(outfitterId, token, daysAhead = FETCH_DAYS_AHEAD) {
@@ -347,7 +357,7 @@ async function fetchOrders(outfitterId, token, daysAhead = FETCH_DAYS_AHEAD) {
   const rows     = mpwrTable(decoded?.[routeKey]?.data)?.rows;
 
   if (!Array.isArray(rows)) {
-    console.warn(`[mpwrSync] No rows decoded for outfitter ${outfitterId} (rowCount may be 0)`);
+    console.warn(`[mpwrSync] No reservation list found for outfitter ${outfitterId}. Page: ${fieldNames(Object.fromEntries(Object.entries(decoded ?? {}).filter(([k]) => /order/i.test(k)))).slice(0, 1500)} All: ${Object.keys(decoded ?? {}).join(', ').slice(0, 400)}`);
     return [];
   }
 

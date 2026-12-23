@@ -1139,6 +1139,11 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-22 — Rider waivers from Polaris in the Guide app ("1 of 2 signed"). `mpwrWaivers.js` (cron :00 / :30, all three MPWR accounts) reads
+  customers active in the last 3 days (14 once a day) into `waivers` (provider `mpwr`; `db2_mpwr_waivers.sql`). Matching: email / phone, then last
+  name when that name is one person's booking that day; otherwise listed as "not matched" for managers. No address, birthdate, licence, PDF
+  or other people's names are stored. First live work-order run: Kremmling 1, Steamboat 0, Rabbit Ears 5 (MPWR account 3532), all six sleds
+  "Dispositioned" in MPWR = retired, hidden. An account whose list says 0 now closes its old open orders.
 - 2026-12-22 — Polaris work orders fixed + Rabbit Ears added. Around Dec 2 MPWR renamed the list inside its pages (tableState →
   workOrdersTable, customersTable…); `mpwrTable` accepts any "…Table", also for reservations. All pages of a list are read, and orders are
   only marked closed when the whole list was read. Rabbit Ears (own MPWR account → fleet `rabbit_ears`) is found from the account list on
