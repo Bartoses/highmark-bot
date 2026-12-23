@@ -163,7 +163,7 @@ export function matchWaivers(bookings, waivers, date) {
     const people = 1 + (Number(w.participants) || 0);
     if (!hits.length) { if (onDay(w)) unmatched.push({ name, signed_at: w.signed_at, people }); continue; }
     const early = onDay(w) ? '' : ` (signed ${new Date(w.signed_at).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' })})`;
-    for (const b of hits) { const x = byPk.get(b.pk) ?? byPk.set(b.pk, { signed: 0, of: b.pax || 1, names: [] }).get(b.pk); x.signed += people; x.names.push(`${name}${people > 1 ? ` +${people - 1}` : ''}${early}`); }
+    for (const b of hits) { const x = byPk.get(b.pk) ?? byPk.set(b.pk, { signed: 0, of: b.people || b.pax || 1, names: [] }).get(b.pk); x.signed += people; x.names.push(`${name}${people > 1 ? ` +${people - 1}` : ''}${early}`); }
   }
   return { byPk, unmatched };
 }

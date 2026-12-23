@@ -20174,6 +20174,26 @@ async function testGuideApp() {
             availability: { pk: 502, start_at: "2026-12-18T08:00:00-0700", end_at: "2026-12-18T16:00:00-0700", item: { name: "Polaris 850" } } } } }],
           [{ match: "Polaris", type: "rental", label: "Polaris rental", active: true }])[0].bookings[0].fh_url === null);
     }
+    // ── People, sleds and pickup time per booking (Sean, 2026-12-23: "this is two bookings right?") ──
+    {
+      const cust = (kind, passenger) => ({ customer_type_rate: { customer_type: { singular: kind } }, custom_field_values: passenger === undefined ? [] : [{ name: "Additional Passenger", display_value: passenger }] });
+      const hc = (custs, type = "rea", pax = custs.length) => { const r = G.headcount({ customers: custs }, type, pax); return [r.people, r.sleds, r.utvs, r.more].join(); };
+      chk("headcount: a passenger is a person, not another sled", hc([cust("Snowmobile", "Passenger")]) === "2,1,0,false", hc([cust("Snowmobile", "Passenger")]));
+      chk("headcount: a child passenger counts; an empty answer doesn't", hc([cust("Snowmobile", "Child Passenger (Under 10Yr)"), cust("Snowmobile", "")]) === "3,2,0,false");
+      chk("headcount: guests without one of our sleds are people only", hc([cust("Polaris 850 Khaos"), cust("Guide Without a Sled"), cust("Ride with Guide Passenger")]) === "3,1,0,false");
+      chk("headcount: a UTV or a 2-up sled may carry more, so it says so", hc([cust("Snowmobile", ""), cust("UTV 4-Seater")]) === "2,1,1,true" && hc([cust("Indy 2-up 137")]) === "1,1,0,true");
+      chk("headcount: no customer list falls back to FareHarbor's count", JSON.stringify(G.headcount({}, "rea", 3)) === '{"people":3,"sleds":null,"utvs":0,"more":false}');
+      chk("pickup time: read from the booking note", G.pickupTime("9:45 pickup time - make this a party") === "9:45" && G.pickupTime("Shuttle: YES, PICKUP @ 9:45am for arrival at 10:45AM") === "9:45 AM" && G.pickupTime("confirm 12:45 Pickup from lodge") === "12:45");
+      chk("pickup time: a street number or another time isn't one", G.pickupTime("Pickup @ 1800 ranch rd") === null && G.pickupTime("12:30 leave shop") === null && G.pickupTime(null) === null);
+      chk("pickup time: an arrival time on the line above isn't the pickup; two different times show none",
+        G.pickupTime("Shuttle: YES, PICKUP @ 9:45AM for arrival at 10:45AM\nPickup @ 1800 ranch rd unit 220") === "9:45 AM" && G.pickupTime("9:45 pickup, second pickup 10:15") === null);
+      const row = (pk, name, custs) => ({ fareharbor_pk: "#" + pk, status: "booked", start_at: "2026-12-23T18:00:00Z", end_at: "2026-12-23T21:00:00Z", raw_payload: { booking: { pk, status: "booked", customer_count: custs.length, contact: { name }, customers: custs,
+        availability: { pk: 900, start_at: "2026-12-23T11:00:00-0700", end_at: "2026-12-23T14:00:00-0700", item: { name: "3 Hour - Grand Tour" } } } } });
+      const dep = G.groupDepartures([row(1, "Ann Lee", [cust("Snowmobile", "Passenger")]), row(2, "Bo Ray", [cust("Snowmobile"), cust("Snowmobile"), cust("Snowmobile")])], [{ match: "Grand Tour", type: "rea", label: "Grand Tour", active: true }]);
+      const pub = G.publicDeparture({ ...dep[0], assignees: [], logs: [], media: [] }, { phone: "+3", access: "guide" }, "guide");
+      chk("tour with two bookings: each has its own people and sleds, and they add up", dep.length === 1 && pub.people === 5 && pub.sleds === 4 && pub.riders === 4 && pub.bookings.map(b => b.people + "/" + b.sleds).join() === "2/1,3/3", JSON.stringify(pub.bookings));
+      chk("tour with two bookings: a guide who isn't on it still sees no last names or notes", pub.bookings[0].name === "Ann" && pub.bookings[0].notes === undefined && pub.bookings[0].phone === undefined);
+    }
     // ── Discounts (Sean, 2026-12-18: "are discounts captured in reporting?") ──
     {
       const li = [{ description: "Discount Code", discount_code: "Buddy40", offset: -52000 }, { description: "Credit to 386094017", offset: -17208 },
