@@ -3269,6 +3269,7 @@ async function main() {
     await testRideRecap();            // Ride Recap: item mapping, eligibility, missing-data rules, links/UTM, settings, referral hook, Gmail contract, snapshots
     await testFareHarborBackup();
     await testNumbers();              // Guide app Numbers tab: one date picker, same time last year, sales + sources + website + guides
+    await testEmailResults();         // Numbers → Emails: what guests did after the ride recap
     await testGoogleInsights();       // Guide app Insights: Google Analytics + Search Console + bookings + emails
     await testSnowReport();           // Snow tab: SNOTEL + NWS + CAIC + alerts, and the bot's snow knowledge
     await testGuideApp();             // Guide Ride Log slice 1: signed links, departures, claim/split, log, photos, recap uses them
@@ -19375,6 +19376,35 @@ async function testNumbers() {
   N.clearNumbersCache();
   const no = await N.handleNumbers({ requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });
   chk("numbers: guides and shop staff get 403", no.status === 403);
+}
+
+// Numbers → Emails → "What guests did after the email"
+async function testEmailResults() {
+  const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, detail || "expected truthy");
+  const R = await import("./emailResults.js");
+  const u = (c) => `https://fareharbor.com/x?utm_source=ride_recap&utm_content=${c}`, photos = "https://x.example/r/photos?b=1";
+  chk("email results: clicked links read as button names", R.buttonLabel(u("google-review")) === "Google review" && R.buttonLabel(photos) === "Photos" && R.buttonLabel(u("merch-hoodie")) === "Merch" && R.buttonLabel("junk") === "A link");
+  const bk = (pk, name, email, booked, extra = {}) => ({ fareharbor_pk: pk, company: "coloradosledrentals", status: "booked", booked_at: booked, start_at: "2026-12-23T18:00:00Z",
+    contact: { name, email, phone: extra.phone ?? null }, item: "Khaos", total: 50000, refs: "", ...extra });
+  const D = {
+    sends: [["s1", "#1", "19"], ["s2", "#2", "20"], ["s3", "#3", "21"], ["s4", "#4", "22"]].map(([id, reference, d]) => ({ id, reference, sent_at: `2026-12-${d}T01:00:00Z`, has_photo: id === "s1" })),
+    logs: [{ send_id: "s1", booking_id: "#1" }, { send_id: "s1", booking_id: "#11" }],
+    clicks: [[photos, "03"], [photos, "04"], [u("google-review"), "05"]].map(([url, h]) => ({ send_id: "s1", url, created_at: `2026-12-19T${h}:00:00Z` })),
+    rides: [bk("#1", "Ann Lee", "ann@x.example", "2026-12-01T00:00:00Z"), bk("#2", "Bo Ray", "desk@agency.example", "2026-12-01T00:00:00Z", { company: "rabbitearsadventures" }),
+      bk("#3", "Cy Fox", null, "2026-12-01T00:00:00Z", { phone: "+1 970-555-0101" }), bk("#4", "Ann Lee", "ann@x.example", "2026-12-19T09:00:00Z")],
+    later: [bk("#11", "Ann Lee", "ann@x.example", "2026-12-19T02:00:00Z"), bk("#4", "Ann Lee", "ANN@x.example", "2026-12-19T09:00:00Z"), bk("#5", "Ann Lee", "ann@x.example", "2026-12-22T09:00:00Z", { refs: "followupemail" }),
+      bk("#6", "Dee Orr", "desk@agency.example", "2026-12-22T09:00:00Z"), bk("#7", "Cy Fox", null, "2026-12-22T09:00:00Z", { phone: "9705550101" }), bk("#8", "Cy Fox", null, "2026-12-20T09:00:00Z", { phone: "9705550101" }),
+      bk("#9", "Eve Poe", "eve@x.example", "2026-12-22T10:00:00Z", { refs: "friend-2" }), bk("#10", "Cy Fox", null, "2026-12-22T11:00:00Z", { phone: "9705550101", status: "cancelled" })],
+  };
+  const r = R.summarizeAfter(D), g = (n) => r.guests.find((x) => x.sent_at === D.sends[n].sent_at);
+  chk("email results: each button counts once per guest; opening the photo page is seen", r.totals.clicked === 1 && r.totals.photos_opened === 1 && r.totals.had_photo === 1 && g(0).clicks.map(c => c.label).join() === "Photos,Google review", JSON.stringify(r.totals));
+  chk("email results: a booking after two recaps counts once, under the last email before it; the ride's own bookings never count",
+    g(0).again.length === 1 && g(3).again.length === 1 && g(3).again[0].from_email === true && g(0).again[0].from_email === false, JSON.stringify(r.guests));
+  chk("email results: another guest on the same agency address isn't a repeat booking; a friend with the shared link is a friend", g(1).again.length === 0 && g(1).friends.length === 1, JSON.stringify(g(1)));
+  chk("email results: phone matches too; bookings made before the email or cancelled don't count", g(2).again.length === 1 && r.totals.again === 3 && r.totals.again_cents === 150000, JSON.stringify(r.totals));
+  chk("email results: company filter, and no email or phone goes to the page", R.summarizeAfter(D, { brand: "rea" }).totals.sent === 1 && !/@|970/.test(JSON.stringify(r)));
+  const no = await R.handleEmailResults({ requireManager: async () => ({ error: { status: 403, body: {} } }) }, { t: "x" });
+  chk("email results: managers only", no.status === 403);
 }
 
 async function testGoogleInsights() {

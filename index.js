@@ -99,6 +99,7 @@ import { renderSharePage, renderRidePage, renderPhotosPage, loadShareContext } f
 import { handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew, handleGuideSnow, requireManager as guideRequireManager } from "./guideApp.js";
 import { handleInsights, handleGoogleConnect, handleGoogleCallback, handleGoogleSettings } from "./googleInsights.js";
 import { handleNumbers, warmNumbers } from "./numbersReport.js";
+import { handleEmailResults } from "./emailResults.js";
 
 const app = express();
 app.set("trust proxy", 1); // Railway sits behind a proxy — required for express-rate-limit + req.ip to work correctly
@@ -2292,6 +2293,7 @@ app.get("/guide/api/day", guideWrap((req) => handleGuideDay(guideDeps(), { t: re
 app.get("/guide/api/snow", guideWrap((req) => handleGuideSnow(guideDeps(), { t: req.query.t, fresh: req.query.fresh === "1" })));
 app.get("/guide/api/new", guideWrap((req) => handleGuideNew(guideDeps(), { t: req.query.t, as: req.query.as, days: req.query.days })));
 app.get("/guide/api/numbers", guideWrap((req) => handleNumbers({ ...guideDeps(), requireManager: guideRequireManager }, { t: req.query.t, range: req.query.range, from: req.query.from, to: req.query.to, basis: req.query.basis, brand: req.query.brand, fresh: req.query.fresh === "1" })));
+app.get("/guide/api/email-results", guideWrap((req) => handleEmailResults({ ...guideDeps(), requireManager: guideRequireManager }, { t: req.query.t, range: req.query.range, from: req.query.from, to: req.query.to, brand: req.query.brand })));
 app.get("/guide/api/insights", guideWrap((req) => handleInsights({ ...guideDeps(), requireManager: guideRequireManager }, { t: req.query.t, days: req.query.days, fresh: req.query.fresh === "1" })));
 app.get("/guide/api/google/connect", guideWrap((req) => handleGoogleConnect({ ...guideDeps(), requireManager: guideRequireManager }, { t: req.query.t })));
 app.post("/guide/api/google/settings", guideWrap((req) => handleGoogleSettings({ ...guideDeps(), requireManager: guideRequireManager }, req.body ?? {})));

@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Numbers → Emails: "What guests did after the email" (`emailResults.js`, `GET /guide/api/email-results`, managers only, read only
+  when opened). Per ride recap: buttons clicked (our own click log, scanners left out), photo page opened, booked again since. A repeat booking
+  needs the same email or phone AND the same last name, because agencies use one address for many guests; it counts once, under the last email
+  before it. `ref=followupemail` marks a booking that came through the email's button. First look: 25 recaps, 0 clicks, none had a photo.
 - 2026-12-23 — Guide app: a tour with several bookings now looks like it (Sean's picks). Day list: one card per tour, a line per booking; tapping a
   line opens the tour at that booking. Tour page: one numbered card per booking, closed = pickup, gear + sleds, notes, waivers + money; tap for
   the rest. Counts are people + sleds (`headcount` in guideApp.js): FareHarbor's customer_count leaves out passengers, who are only an

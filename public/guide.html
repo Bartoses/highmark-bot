@@ -95,6 +95,8 @@
   .dep { padding:0; } .dep > button { width:100%; text-align:left; font:inherit; color:inherit; background:none; border:0; padding:14px; display:block; cursor:pointer; }
   .dep > .dtop { padding-bottom:8px; } .dep > .dbot { padding-top:8px; }
   .dep > .bline { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:48px; padding:8px 14px; border-top:1px solid var(--line); background:#F8FAFB; } .dep > .bline + .dbot { border-top:1px solid var(--line); }
+  .aft { border-top:1px solid var(--line); padding:10px 0; font-size:15px; } .aft > div + div, .aft .aftb { margin-top:4px; }
+  .aftb { display:block; width:100%; text-align:left; font:inherit; font-size:15px; color:inherit; background:#EEF6F1; border:0; border-radius:8px; padding:10px; min-height:44px; cursor:pointer; }
   .bline .nm { font-weight:700; } .bline .r { white-space:nowrap; } .bline .pill { margin-left:3px; }
   .note { font-size:14px; margin-top:4px; } .note b { font-weight:700; }
   .note.health { background:var(--warnbg); color:var(--warn); border-radius:8px; padding:6px 8px; }
@@ -762,6 +764,35 @@
   function itable(head, rows) { return "<table class='itab'><tr>" + head.map(function (h) { return "<th>" + esc(h) + "</th>"; }).join("") + "</tr>" + rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + c + "</td>"; }).join("") + "</tr>"; }).join("") + "</table>"; }
   function moneyRows(list, label) { return barRows(list, function (x) { return x.total_cents; }, label, function (x) { return "<b>" + money(x.total_cents) + "</b> <span class='meta'>· " + x.bookings + "</span>"; }); }
   function more(title, inner) { return "<details class='more'><summary>" + esc(title) + "</summary>" + inner + "</details>"; }
+  // ── Emails → what guests did after the ride recap (read only when opened) ──
+  function loadAfter(again) {
+    var q = numQuery(), hit = S.after;
+    if (!again && hit && hit.q === q && !hit.err && (hit.busy || Date.now() - hit.at < 5 * 60e3)) return;
+    var keep = hit && hit.q === q ? hit.j : null, me = S.after = { q: q, at: Date.now(), busy: true, j: keep };
+    var put = function () { if (S.after === me && $("afterIn")) { $("afterIn").innerHTML = afterHtml(); wireAfter(); } };
+    put();
+    api("GET", "/guide/api/email-results?" + q).then(function (j) { me.j = j; me.busy = false; put(); }).catch(function (e) { me.busy = false; me.err = e.message || "Couldn't load"; put(); });
+  }
+  function wireAfter() {
+    if ($("afterTry")) $("afterTry").onclick = function () { loadAfter(true); };
+    each("[data-afterday]", function (b) { b.onclick = function () { S.tab = "bookings"; S.open = null; load(b.getAttribute("data-afterday")).then(function () { scrollTo(0, 0); }); }; });
+  }
+  function afterHtml() {
+    var A = S.after; if (!A || A.q !== numQuery()) return "<p class='meta'>Loading…</p>";
+    if (!A.j) return A.err ? "<p class='meta'>" + esc(A.err) + "</p><button class='btn small ghost' id='afterTry'>Try again</button>" : "<p class='meta'><span class='spin'></span> Loading…</p>";
+    var X = A.j.totals, G = A.j.guests; if (!G.length) return "<p class='meta'>No ride recaps sent in this period.</p>";
+    var bk = function (x) { return esc(x.item || "Booking") + (x.ride_date ? ", " + esc(dayName(x.ride_date)) : "") + " · <b>" + money(x.cents) + "</b>" + (x.from_email ? " <span class='pill good'>FROM THE EMAIL</span>" : ""); };
+    var row = function (g) {
+      return "<div class='aft'><div class='row'><div><b>" + esc(g.name) + "</b> <span class='bt bt-" + g.brand + "'>" + (g.brand === "rea" ? "REA" : "CSR") + "</span><div class='meta'>Rode " + esc(g.ride_date ? dayName(g.ride_date) : "") + " · " + esc(g.item || "") + "</div></div></div>" +
+        g.again.map(function (x) { return "<button class='aftb' data-afterday='" + esc(x.ride_date || "") + "'>🔁 Booked again: " + bk(x) + " ›</button>"; }).join("") +
+        g.friends.map(function (x) { return "<button class='aftb' data-afterday='" + esc(x.ride_date || "") + "'>👋 A friend booked: " + bk(x) + " ›</button>"; }).join("") +
+        (g.clicks.length ? "<div>👆 Clicked " + esc(g.clicks.map(function (c) { return c.label; }).join(", ")) + " <span class='meta'>· " + esc(ago(g.clicks[0].at)) + "</span></div>" : "") + (g.bounced ? "<div class='owe'>Email bounced</div>" : "") + "</div>"; };
+    var did = G.filter(function (g) { return g.clicks.length || g.again.length || g.friends.length || g.bounced; }), none = G.filter(function (g) { return did.indexOf(g) < 0; });
+    return "<div class='stat' style='margin:8px 0'><div><b>" + X.clicked + " of " + X.sent + "</b><span>clicked a button</span></div><div><b>" + (X.had_photo ? X.photos_opened + " of " + X.had_photo : "–") + "</b><span>" + (X.had_photo ? "opened their photos" : "no emails had photos") + "</span></div><div><b>" + X.again + "</b><span>booked again" + (X.again ? " · " + money(X.again_cents) : "") + "</span></div></div>" +
+      (did.length ? did.map(row).join("") : "<p class='meta'>Nobody has clicked or booked again yet.</p>") +
+      (none.length ? more("No action seen yet (" + none.length + ")", itable(["Guest", "Rode"], none.map(function (g) { return [esc(g.name), esc(g.ride_date ? dayName(g.ride_date) : "")]; }))) : "") +
+      "<p class='meta' style='margin:8px 0 0'>“Booked again” means they booked after the email went out, not that the email caused it. Only a booking marked FROM THE EMAIL came through its button. We can't see replies or whether a review was written.</p>";
+  }
   var RANGES = [["yesterday", "Yesterday"], ["7", "7 days"], ["28", "28 days"], ["season", "Season"], ["year", "This year"], ["custom", "Custom"]];
   var ACT_ICON = { money: "💵", staff: "🧑‍🏫", web: "🌐", email: "✉️" };
   function numQuery() {
@@ -960,7 +991,8 @@
     // 6. emails
     var E = N.email;
     if (E && E.kinds.length) h += "<h2 id='s-mail'>✉️ Emails</h2><div class='card'>" + itable(["Email", "Sent", "Clicked", "Bounced"], E.kinds.map(function (k) { return [esc(k.kind), nfmt(k.sent), nfmt(k.clicked) + (k.sent >= 5 ? " <span class='meta'>(" + k.click_pct + "%)</span>" : ""), nfmt(k.bounced)]; })) +
-      "<p class='meta' style='margin:8px 0 0'>Clicks are the number to trust; opens are left out (Apple and Gmail open emails automatically).</p></div>";
+      "<p class='meta' style='margin:8px 0 0'>Clicks are the number to trust; opens are left out (Apple and Gmail open emails automatically).</p>" +
+      (E.kinds.some(function (k) { return k.kind === "Ride recaps"; }) ? "<details class='more' id='nAfter'" + (S.afterOpen ? " open" : "") + "><summary>What guests did after the email</summary><div id='afterIn'>" + afterHtml() + "</div></details>" : "") + "</div>";
 
     // 7. guides (ride date)
     var ST = N.staffing;
@@ -988,6 +1020,7 @@
       S.tab = "bookings"; S.open = null;
       load(it.ride_date).then(function () { if (it.availability_pk && dep(it.availability_pk)) enter(function () { S.open = String(it.availability_pk); }); else scrollTo(0, 0); });
     }; });
+    if ($("nAfter")) { $("nAfter").addEventListener("toggle", function () { S.afterOpen = $("nAfter").open; if (S.afterOpen) loadAfter(); }); wireAfter(); if (S.afterOpen) loadAfter(); }
     if ($("nCsv")) $("nCsv").onclick = function () {
       var q = function (v) { v = v == null ? "" : String(v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
       var c = function (n) { return ((Number(n) || 0) / 100).toFixed(2); };
@@ -1014,7 +1047,7 @@
   function freshLine(at) { at = at || S.loadedAt; return "<div class='fresh'><span>Updated " + (at ? clock(at) : "just now") + "</span><button id='refreshB' type='button'>↻ Refresh</button></div>"; }
   function topLevel() { return S.view && S.day && !S.open && !S.editRun && !S.editTour && !S.editStaff && $("bar").hidden && !document.querySelector(".sheet"); }
   function refreshNow(force) {
-    if (S.tab === "numbers") return loadNumbers(!!force);
+    if (S.tab === "numbers") { if (force && S.after) S.after.at = 0; return loadNumbers(!!force); }
     if (S.tab === "snow") return loadSnow(!!force);
     if (S.tab === "season") { S.seasonData = null; return renderSeason(); }
     if (S.tab === "bookings") { DAYC = {}; return load(S.date, true).then(function () { if (force) toast("Up to date"); }); }
