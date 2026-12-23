@@ -48,7 +48,7 @@ async function syncAccount(crm, page, { sinceDays, cap, now }) {
     for (const c of t.rows) { const at = utc(c.lastActivityAt); if (at === null) undated++; else { newest = Math.max(newest, at); oldest = Math.min(oldest, at); } if (at !== null && at >= since) recent.set(c.id, c); }
     const times = t.rows.map((c) => utc(c.lastActivityAt) ?? 0), sorted = times.every((x, i) => !i || x <= times[i - 1]);
     inOrder &&= sorted;
-    if (!t.rows.length || seen >= (t.totalRows ?? 0) || (sorted && times[times.length - 1] < since) || !t.pagination?.skip?.name) break;
+    if (!t.rows.length || seen >= (t.totalRows ?? 0) || Math.max(...times) < since || !t.pagination?.skip?.name) break;
     t = await table(`/customers?${[sort, `${encodeURIComponent(t.pagination.skip.name)}=${seen}`].filter(Boolean).join('&')}`);
   }
   out.customers = recent.size;
@@ -102,32 +102,36 @@ export async function runWaiverSync(crm, accounts, { fetchImpl = globalThis.fetc
 }
 
 // ── matching (pure) ──────────────────────────────────────────────────────────
-// bookings: [{ pk, pax, match: { email, phone, last } }] of one day. A waiver counts for a day when its ride date is that day, or it was
-// signed that day. Email / phone first; then last name, only when every booking with that name belongs to the same person.
+// bookings: [{ pk, pax, match: { email, phone, last } }] of one day. Guests also sign the evening before, and MPWR then dates the ride that
+// day: so the same email / phone counts when signed up to 14 days before the ride, the same last name on the ride day or the day before.
+// signed is never cut to the booked number: passengers sign too, and a booking may count sleds. Email / phone first; then last name, only when every booking with that name belongs to the same person.
 // → { byPk: Map(pk → { signed, of, names[] }), unmatched: [{ name, signed_at, people }] }
 export function matchWaivers(bookings, waivers, date) {
   const byPk = new Map(), unmatched = [], once = new Set();
-  const sorted = (waivers ?? []).filter((w) => w.ride_date === date || localDay(w.signed_at) === date).sort((a, b) => (b.participants || 0) - (a.participants || 0));
+  const back = (n) => new Date(Date.parse(`${date}T12:00:00Z`) - n * DAY).toISOString().slice(0, 10);
+  const day = (w) => localDay(w.signed_at), onDay = (w) => w.ride_date === date || day(w) === date;
+  const sorted = (waivers ?? []).filter((w) => onDay(w) || (day(w) >= back(14) && day(w) < date && !(w.ride_date > date)))
+    .sort((a, b) => onDay(b) - onDay(a) || (b.participants || 0) - (a.participants || 0));
   for (const w of sorted) {
     const name = [w.first_name, w.last_name].filter(Boolean).join(' ').toLowerCase().replace(/(^|[\s'-])\p{L}/gu, (x) => x.toUpperCase()) || 'Guest';
     const who = `${name}|${w.email ?? w.phone ?? ''}`; if (once.has(who)) continue; once.add(who);            // signed twice = one person
     let hits = bookings.filter((b) => (w.email && b.match?.email === lower(w.email)) || (w.phone && b.match?.phone === w.phone));
-    if (!hits.length && w.last_name) {
+    if (!hits.length && w.last_name && (onDay(w) || day(w) === back(1))) {
       const same = bookings.filter((b) => b.match?.last && b.match.last === lastName(`x ${w.last_name}`));
       if (new Set(same.map((b) => b.match.email ?? b.match.phone ?? b.pk)).size === 1) hits = same;
     }
     const people = 1 + (Number(w.participants) || 0);
-    if (!hits.length) { unmatched.push({ name, signed_at: w.signed_at, people }); continue; }
-    for (const b of hits) { const x = byPk.get(b.pk) ?? byPk.set(b.pk, { signed: 0, of: b.pax || 1, names: [] }).get(b.pk); x.signed += people; x.names.push(people > 1 ? `${name} +${people - 1}` : name); }
+    if (!hits.length) { if (onDay(w)) unmatched.push({ name, signed_at: w.signed_at, people }); continue; }
+    const early = onDay(w) ? '' : ` (signed ${new Date(w.signed_at).toLocaleDateString('en-US', { timeZone: TZ, month: 'short', day: 'numeric' })})`;
+    for (const b of hits) { const x = byPk.get(b.pk) ?? byPk.set(b.pk, { signed: 0, of: b.pax || 1, names: [] }).get(b.pk); x.signed += people; x.names.push(`${name}${people > 1 ? ` +${people - 1}` : ''}${early}`); }
   }
-  for (const x of byPk.values()) x.signed = Math.min(x.signed, x.of);
   return { byPk, unmatched };
 }
 export async function loadWaivers(crm, date) {
   try {
-    const from = `${date}T00:00:00-07:00`, to = new Date(Date.parse(from) + DAY).toISOString(), cols = 'waiver_id, first_name, last_name, email, phone, signed_at, ride_date, participants';
+    const from = new Date(Date.parse(`${date}T00:00:00-07:00`) - 14 * DAY).toISOString(), to = new Date(Date.parse(`${date}T00:00:00-07:00`) + DAY).toISOString(), cols = 'waiver_id, first_name, last_name, email, phone, signed_at, ride_date, participants';
     const base = () => crm.from('waivers').select(cols).eq('provider', 'mpwr');
-    const [a, b, c] = await Promise.all([base().eq('ride_date', date).limit(1000), base().gte('signed_at', new Date(Date.parse(from)).toISOString()).lt('signed_at', to).limit(1000), base().order('signed_at', { ascending: false }).limit(1)]);
+    const [a, b, c] = await Promise.all([base().eq('ride_date', date).limit(1000), base().gte('signed_at', from).lt('signed_at', to).limit(1000), base().order('signed_at', { ascending: false }).limit(1)]);
     if (a.error || b.error) return null;
     return { rows: [...new Map([...(a.data ?? []), ...(b.data ?? [])].map((w) => [w.waiver_id, w])).values()], latest: c.data?.[0]?.signed_at ?? null };
   } catch { return null; }
