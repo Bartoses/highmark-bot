@@ -116,11 +116,15 @@ export function headcount(raw, type, pax = 0) {
 }
 
 // A pickup time staff typed in the booking note ("9:45 pickup time", "PICKUP @ 9:45AM"). Only a time with a colon right next to
-// "pickup" counts, so a street number never does. → "9:45", "9:45 AM" or null
+// "pickup" on the same line counts, so a street number or an arrival time never does. Two different times = null: the note itself is
+// on the card, and a wrong pickup time is worse than none. → "9:45", "9:45 AM" or null
 export function pickupTime(note) {
-  const s = String(note ?? ""), T = "(\\d{1,2}:\\d{2})\\s*([ap]m)?";
-  const m = s.match(new RegExp("\\b" + T + "\\s*pick[\\s-]?up", "i")) ?? s.match(new RegExp("pick[\\s-]?up(?:\\s+time)?\\s*(?:@|at|is|:|-)*\\s*" + T, "i"));
-  return m ? m[1] + (m[2] ? " " + m[2].toUpperCase() : "") : null;
+  const T = "(\\d{1,2}:\\d{2})[ \\t]*([ap]m)?", found = new Map();
+  for (const re of ["pick[ \\t-]?up(?:[ \\t]+time)?[ \\t]*(?:@|at|is|:|-)*[ \\t]*" + T, "\\b" + T + "[ \\t]*pick[ \\t-]?up"])
+    for (const m of String(note ?? "").matchAll(new RegExp(re, "gi"))) if (!found.get(m[1])) found.set(m[1], m[2] ? m[2].toUpperCase() : "");
+  if (found.size !== 1) return null;
+  const [[time, half]] = found;
+  return half ? `${time} ${half}` : time;
 }
 
 // Discounts and credits on a FareHarbor booking: line items with a negative offset (a code like BLACKFRIDAY, or a

@@ -20185,6 +20185,8 @@ async function testGuideApp() {
       chk("headcount: no customer list falls back to FareHarbor's count", JSON.stringify(G.headcount({}, "rea", 3)) === '{"people":3,"sleds":null,"utvs":0,"more":false}');
       chk("pickup time: read from the booking note", G.pickupTime("9:45 pickup time - make this a party") === "9:45" && G.pickupTime("Shuttle: YES, PICKUP @ 9:45am for arrival at 10:45AM") === "9:45 AM" && G.pickupTime("confirm 12:45 Pickup from lodge") === "12:45");
       chk("pickup time: a street number or another time isn't one", G.pickupTime("Pickup @ 1800 ranch rd") === null && G.pickupTime("12:30 leave shop") === null && G.pickupTime(null) === null);
+      chk("pickup time: an arrival time on the line above isn't the pickup; two different times show none",
+        G.pickupTime("Shuttle: YES, PICKUP @ 9:45AM for arrival at 10:45AM\nPickup @ 1800 ranch rd unit 220") === "9:45 AM" && G.pickupTime("9:45 pickup, second pickup 10:15") === null);
       const row = (pk, name, custs) => ({ fareharbor_pk: "#" + pk, status: "booked", start_at: "2026-12-23T18:00:00Z", end_at: "2026-12-23T21:00:00Z", raw_payload: { booking: { pk, status: "booked", customer_count: custs.length, contact: { name }, customers: custs,
         availability: { pk: 900, start_at: "2026-12-23T11:00:00-0700", end_at: "2026-12-23T14:00:00-0700", item: { name: "3 Hour - Grand Tour" } } } } });
       const dep = G.groupDepartures([row(1, "Ann Lee", [cust("Snowmobile", "Passenger")]), row(2, "Bo Ray", [cust("Snowmobile"), cust("Snowmobile"), cust("Snowmobile")])], [{ match: "Grand Tour", type: "rea", label: "Grand Tour", active: true }]);
