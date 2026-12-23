@@ -520,6 +520,8 @@
       if (d.details) {
         var due = d.bookings.filter(function (b) { return b.due_cents > 0; }).length,
           health = d.bookings.some(function (b) { return (b.notes || []).some(function (n) { return n.health; }); });
+        var wv = d.bookings.filter(function (b) { return b.waivers; }), ws = wv.reduce(function (n, b) { return n + b.waivers.signed; }, 0), wo = wv.reduce(function (n, b) { return n + b.waivers.of; }, 0);
+        if (wv.length) flags += " <span class='pill " + (ws >= wo ? "good" : ws ? "started" : "new") + "'>" + ws + " of " + wo + " waivers signed</span>";
         if (due) flags += " <span class='pill bad'>" + due + " OWES</span>";
         if (health) flags += " <span class='pill bad'>HEALTH NOTE</span>";
       }
@@ -537,7 +539,10 @@
         "<p class='meta' style='margin:8px 0 0'>" + list.length + " departure" + (list.length === 1 ? "" : "s") + " · " + riders + " riders" + (tot.sh ? " · 🚐 " + tot.sh + " shuttle seats" : "") + "</p></div>";
     }
     head = myRunsHtml() + head + (mgr ? shuttleCard(list) : "");
-    if (S.view === "manager") $("main").innerHTML = chips + head + list.map(card).join("");
+    // signed in Polaris but nobody's booking matched (a friend with another last name): shown so nobody is chased twice
+    var um = S.day.unmatched_waivers || [], umCard = um.length ? "<details class='card more'><summary>" + um.length + " signed waiver" + (um.length === 1 ? "" : "s") + " not matched to a booking</summary><p class='meta'>These people signed, but their name, email and phone aren't on a booking. Check here before asking someone to sign again.</p>" +
+      um.map(function (w) { return "<div class='row'><span>" + esc(w.name) + (w.people > 1 ? " <span class='meta'>+" + (w.people - 1) + "</span>" : "") + "</span><span class='meta'>" + esc(dayName(new Date(w.signed_at).toLocaleDateString("en-CA", { timeZone: "America/Denver" }))) + " " + esc(time(w.signed_at)) + "</span></div>"; }).join("") + "</details>" : "";
+    if (S.view === "manager") $("main").innerHTML = chips + head + list.map(card).join("") + umCard;
     else {
       var mineL = list.filter(function (d) { return d.mine; }), open = list.filter(function (d) { return !d.mine; });
       $("main").innerHTML = chips + head + "<h2 style='margin-top:4px'>Your bookings</h2>" + (mineL.length ? mineL.map(card).join("") : "<div class='card meta'>Nothing assigned to you on this day yet.</div>" + nextCard) +
@@ -1168,11 +1173,13 @@
       var h = "<div class='rider'><div class='row'><div><span class='nm'>" + esc(b.name) + "</span>" + (sleds ? " <span class='meta'>· " + b.rental.count + " sled" + (b.rental.count === 1 ? "" : "s") + "</span>" : b.pax > 1 ? " <span class='meta'>party of " + b.pax + "</span>" : "") +
         (b.item ? "<div class='meta'>" + esc(b.item) + "</div>" : "") + "</div><div>";
       if (d.details) {
-        if (b.waiver_signed === true) h += "<span class='pill good'>WAIVER ✓</span> ";
+        if (b.waivers) h += "<span class='pill " + (b.waivers.signed >= b.waivers.of ? "good'>✓ " : b.waivers.signed ? "started'>" : "new'>") + (b.waivers.signed ? b.waivers.signed + " of " + b.waivers.of + " signed" : "No waiver found") + "</span> ";
+        else if (b.waiver_signed === true) h += "<span class='pill good'>WAIVER ✓</span> ";
         if (b.due_cents > 0) h += "<span class='pill bad'>OWES $" + Math.round(b.due_cents / 100) + "</span> ";
         if (b.checked_in) h += "<span class='pill good'>IN</span>";
       }
       h += "</div></div>";
+      if (b.waivers && b.waivers.names.length) h += "<div class='meta'>Signed: " + esc(b.waivers.names.join(", ")) + "</div>";
       if (b.total_cents != null) h += "<div class='money'><span><b>" + money(b.total_cents) + "</b> total</span><span>" + money(b.paid_cents) + " paid</span>" +
         (b.due_cents > 0 ? "<span class='owe'>owes " + money(b.due_cents) + "</span>" : "") + (b.source ? "<span class='src'>" + esc(srcLabel(b.source)) + "</span>" : "") +
         (b.booked_at ? "<span class='meta'>booked " + esc(dayName(String(b.booked_at).slice(0, 10))) + "</span>" : "") + "</div>" +

@@ -15,6 +15,8 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { getSnowReport } from "./snowReport.js";
 import crypto from "crypto";
+import { loadWaivers, matchWaivers, lastName } from "./mpwrWaivers.js";
+import { normalizePhone } from "./phoneUtils.js";
 import { bookingFacts, matchTour, localDate, addDays, localHour, cleanFirstName } from "./rideRecap.js";
 import { processRidePhoto, uploadRidePhotos, PHOTO_SPEC, storagePublicUrl, MAP_BUCKET, tourSlug, RECAP_TEMPLATES } from "./recapSimple.js";
 import { RECAP_FEATURES } from "./rideRecap.js";
@@ -232,6 +234,7 @@ export function groupDepartures(bookingRows, tours, { tz = GUIDE_TZ } = {}) {
     const total = Number(raw.receipt_total) || 0, paid = Number(raw.amount_paid) || 0;
     d.bookings.push({ pk: f.pk, name: first || "Guest", full_name: String(f.name || "").trim() || first || "Guest", pax: f.pax || 0,
       phone: f.phone || null, item: f.item, notes: manifestNotes(raw),
+      match: { email: String(raw.contact?.email ?? "").trim().toLowerCase() || null, phone: normalizePhone(String(raw.contact?.phone ?? f.phone ?? "")) || null, last: lastName(raw.contact?.name ?? f.name) },   // waiver matching only; never sent to the page
       total_cents: total, paid_cents: paid, due_cents: Math.max(0, total - paid), source: bookingSource(raw), booked_at: raw.created_at ?? null,
       shuttle: shuttleInfo(raw, f.pax || 0), rental: rentalDetails(raw), discounts: bookingDiscounts(raw),
       fh_url: /^https:\/\/fareharbor\.com\//.test(String(raw.dashboard_url ?? "")) ? raw.dashboard_url : null });
@@ -350,7 +353,7 @@ export async function loadDay(crm, db1, { date, clientId = "csr_rea", tz = GUIDE
   };
   // round B: every read keyed by this day's departures / bookings, in parallel
   // (waiver / check-in / balance due / equipment come from the ops manifest, the daily_manifest view, when the booking is linked)
-  const [assignments, logs, media, mf, equip, snotes] = await Promise.all([pick("ride_assignments", "*"), pick("ride_logs", "*"), pick("ride_media", "*"),
+  const [waivers, assignments, logs, media, mf, equip, snotes] = await Promise.all([deps.length ? loadWaivers(crm, date) : null, pick("ride_assignments", "*"), pick("ride_logs", "*"), pick("ride_media", "*"),
     (async () => { if (!pks.length) return []; try { const { data } = await crm.from("daily_manifest").select("fareharbor_pk, waiver_signed, checked_in, balance_due_cents, equipment, booking_notes").in("fareharbor_pk", pks); return data ?? []; } catch { return []; } })(),
     byPks("booking_equipment"), byPks("booking_staff_notes")]);
   const byPk = new Map(mf.map(m => [m.fareharbor_pk, m]));
@@ -361,6 +364,13 @@ export async function loadDay(crm, db1, { date, clientId = "csr_rea", tz = GUIDE
     if (m.balance_due_cents != null) b.due_cents = Math.max(0, Number(m.balance_due_cents) || 0);
     if (m.equipment) b.equipment = String(m.equipment).slice(0, 120);
     if (m.booking_notes) b.notes = [{ label: "Booking note", value: String(m.booking_notes).slice(0, 300), health: false }, ...b.notes].slice(0, 8);
+  }
+  // signed waivers from Polaris. "None yet" shows only for today / past days while the feed is alive (a waiver in the last 2 days).
+  if (waivers) {
+    const m = matchWaivers(deps.flatMap(d => d.bookings), waivers.rows, date);
+    const alive = waivers.latest && Date.now() - Date.parse(waivers.latest) < 2 * 864e5 && date <= localDate(new Date(), tz);
+    for (const d of deps) for (const b of d.bookings) b.waivers = m.byPk.get(b.pk) ?? (alive ? { signed: 0, of: b.pax || 1, names: [] } : null);
+    deps.unmatched_waivers = m.unmatched;
   }
   // sled / trailer per booking, staff notes, van runs (db2_guide_ops.sql; each read degrades to empty if missing)
   for (const d of deps) for (const b of d.bookings) {
@@ -396,7 +406,7 @@ export function publicDeparture(d, me, view = me.access) {
   const guidesFor = (pk) => (d.assignees ?? []).filter(a => !a.booking_pks?.length || a.booking_pks.includes(pk)).map(a => ({ name: a.name, me: a.phone === me.phone }));
   const manifest = (d.bookings ?? []).map(b => details
     ? { pk: b.pk, name: b.full_name, pax: b.pax, phone: b.phone, item: d.type === "rental" ? b.item : null, notes: b.notes ?? [],
-        waiver_signed: b.waiver_signed ?? null, checked_in: b.checked_in ?? null, due_cents: b.due_cents ?? 0, equipment: b.equipment ?? null,
+        waiver_signed: b.waiver_signed ?? null, waivers: b.waivers ?? null, checked_in: b.checked_in ?? null, due_cents: b.due_cents ?? 0, equipment: b.equipment ?? null,
         shuttle: b.shuttle ?? null, guides: guidesFor(b.pk), fh_url: b.fh_url ?? null,
         rental: b.rental ? { ...b.rental, discount: money ? b.rental.discount : null } : null, units: b.units ?? [], run: b.run ?? null, return_run: b.return_run ?? null,
         staff_notes: (b.staff_notes ?? []).map(n => ({ id: n.id, note: n.note, by: n.by, at: n.at, mine: n.by_phone === me.phone })),
@@ -892,6 +902,7 @@ export async function handleGuideDay(deps, { t, d, as = null, fresh = false }) {
   return { status: 200, body: {
     me: { name: meStaff?.display_name ?? a.me.display_name ?? a.me.label ?? null, access: a.me.access, views: VIEWS_FOR[a.me.access] ?? [], view, home_location: meStaff?.home_location ?? null },
     date, today, locations: LOCATIONS, departures: list, next,
+    unmatched_waivers: view === "manager" || view === "shop" ? (all.unmatched_waivers ?? []) : [],
     runs: view === "manager" ? (all.runs ?? []).map(r => publicRun(r, all)) : [],
     my_runs: (all.runs ?? []).filter(r => r.driver_phone === a.me.phone).map(r => publicRun(r, all)),
     units: view === "manager" || view === "shop" ? await unitSuggestions(deps.crm) : null,

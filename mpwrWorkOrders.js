@@ -16,8 +16,7 @@
 // from the vehicle's rentability (rentabilityStatus / dispositionStatus), so we
 // enrich each OPEN work order from its detail route.
 
-import { getToken, decodeMpwrStream, mpwrTable, allMpwrRows } from './mpwrSync.js';
-import { fieldNames } from './mpwrWaivers.js';
+import { getToken, decodeMpwrStream, mpwrTable, allMpwrRows, fieldNames } from './mpwrSync.js';
 
 const MPWR_BASE = 'https://mpwr-hq.poladv.com';
 
@@ -180,7 +179,7 @@ async function fetchWorkOrderDetail(shortId, outfitterId, token) {
 // ── Sync one outfitter ──────────────────────────────────────────────────────
 
 async function syncWorkOrdersForOutfitter(outfitterId, fleet, db2, token) {
-  const { rows: all, complete, accounts, layout } = await fetchWorkOrders(outfitterId, token);
+  const { rows: all, complete, total, accounts, layout } = await fetchWorkOrders(outfitterId, token);
   const open = all.filter((r) => r?.shortId && !isClosedRow(r));
 
   let upserted = 0, errors = 0;
@@ -211,12 +210,13 @@ async function syncWorkOrdersForOutfitter(outfitterId, fleet, db2, token) {
   // the current open set has been completed/closed in MPWR — flag it so it
   // drops out of the briefing. Skip when the open set is empty to avoid wiping
   // everything on a transient fetch hiccup, or when Polaris has more rows than we read.
-  if (openIds.length && complete) {
+  // An explicit total (even 0) is Polaris' own answer: nothing open means every order we still hold open is done.
+  if (complete && (openIds.length || total !== null)) {
     try {
       let q = db2.from('work_orders').update({ is_closed: true, synced_at: new Date().toISOString() })
         .eq('fleet', fleet).eq('is_closed', false);
       // PostgREST "not in" filter
-      q = q.not('id', 'in', `(${openIds.map((id) => `"${id}"`).join(',')})`);
+      if (openIds.length) q = q.not('id', 'in', `(${openIds.map((id) => `"${id}"`).join(',')})`);
       await q;
     } catch (err) {
       console.warn(`[mpwrWorkOrders] stale-close ${fleet}: ${err.message}`);
@@ -276,7 +276,7 @@ export async function runWorkOrderSync(db2) {
       }
     } catch (err) {
       console.error(`[mpwrWorkOrders] ${o.fleet} failed: ${err.message}`);
-      results.push({ fleet: o.fleet, error: err.message });
+      results.push({ fleet: o.fleet, outfitterId: o.id, error: err.message });
     }
   }
   return results;
