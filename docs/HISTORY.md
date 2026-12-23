@@ -1139,6 +1139,9 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — No slow spell after an update: `GET /` (Railway's healthcheck) answers 503 until the new server has loaded the Guide app, Snow and
+  Numbers (`warmStart.js`), so the old server keeps answering meanwhile. Capped at 75 s and a failed step never blocks an update; healthcheckTimeout
+  went from 30 to 150 s. On SIGTERM the old server finishes answers already under way. Before: the first day opened after an update got no answer for 15 s.
 - 2026-12-23 — Guide app: tapping a day did nothing visible until the server answered, and a lost request spun forever (Sean's screenshot, 3 minutes
   after a deploy). Now the day opens at once with "Loading Sat, Dec 26…", a read gives up after 10 seconds, tries once more, then shows "Try again".
   Quick taps on several days always end on the last one. Season gets the next 4 booked days ready in the background.

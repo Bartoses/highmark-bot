@@ -3272,7 +3272,8 @@ async function main() {
     await testEmailResults();         // Numbers → Emails: what guests did after the ride recap
     await testGoogleInsights();       // Guide app Insights: Google Analytics + Search Console + bookings + emails
     await testSnowReport();           // Snow tab: SNOTEL + NWS + CAIC + alerts, and the bot's snow knowledge
-    await testGuideApp();             // Guide Ride Log slice 1: signed links, departures, claim/split, log, photos, recap uses them
+    await testGuideApp();
+    await testWarmStart();             // Guide Ride Log slice 1: signed links, departures, claim/split, log, photos, recap uses them
     await testEmailTracking();        // opens + clicks: signed links (no open redirect), footer/unsubscribe untouched, bot filter, stats, public routes
   } catch (e) {
     fail("Test server", e.message);
@@ -19735,6 +19736,22 @@ async function testSnowReport() {
     && (await evaluateTrigger(kb({ a: { snow_depth_in: 22, new_snow_24h_in: 0 } }), "snow_fresh", { threshold_inches: 6 }, "csr_rea")) === false);
 }
 
+async function testWarmStart() {
+  const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, `expected truthy ${detail}`);
+  const { warmStart, isReady } = await import("./warmStart.js");
+  chk("start: tests and local runs are ready at once", isReady() === true);
+  let go; const lines = [], log = (x) => lines.push(x);
+  const run = warmStart([{ name: "slow", run: () => new Promise((r) => { go = r; }) }, { name: "bad", run: async () => { throw new Error("db down"); } }], { log });
+  await new Promise((r) => setTimeout(r, 5));
+  chk("start: not ready while something is still loading", isReady() === false);
+  go(); const r1 = await run;
+  chk("start: ready once loaded; a failed step is logged and doesn't block", isReady() && r1.done.join() === "slow" && r1.failed[0] === "bad: db down" && !r1.capped && /ready after/.test(lines[0]), JSON.stringify(r1));
+  const r2 = await warmStart([{ name: "hung", run: () => new Promise(() => {}) }], { capMs: 20, log });
+  chk("start: something that never answers can't hold back an update", isReady() && r2.capped && r2.late.join() === "hung", JSON.stringify(r2));
+  const { WARM_CAP_MS } = await import("./warmStart.js"); const { readFile } = await import("node:fs/promises");
+  const hc = JSON.parse(await readFile("railway.json", "utf8")).deploy;
+  chk("start: Railway waits longer than the cap, on GET /", hc.healthcheckPath === "/" && hc.healthcheckTimeout * 1000 >= WARM_CAP_MS + 30e3, JSON.stringify(hc));
+}
 async function testGuideApp() {
   const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, detail || "expected truthy");
   const G = await import("./guideApp.js");

@@ -96,11 +96,12 @@ import {
 } from "./adminEmailCampaigns.js";
 import { handleTrackClick, handleTrackOpen } from "./emailTracking.js";
 import { renderSharePage, renderRidePage, renderPhotosPage, loadShareContext } from "./rideRecap.js";
-import { handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew, handleGuideSnow, requireManager as guideRequireManager } from "./guideApp.js";
+import { warmGuide, handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew, handleGuideSnow, requireManager as guideRequireManager } from "./guideApp.js";
 import { handleInsights, handleGoogleConnect, handleGoogleCallback, handleGoogleSettings } from "./googleInsights.js";
 import { handleNumbers, warmNumbers } from "./numbersReport.js";
 import { handleEmailResults } from "./emailResults.js";
 import { getSnowReport } from "./snowReport.js";
+import { warmStart, isReady } from "./warmStart.js";
 
 const app = express();
 app.set("trust proxy", 1); // Railway sits behind a proxy — required for express-rate-limit + req.ip to work correctly
@@ -2419,6 +2420,7 @@ function escHtml(str) {
 
 app.get("/", async (req, res) => {
   if (req.headers.accept?.includes("text/html")) return res.sendFile(path.join(__uiDir, "home.html"));
+  if (!isReady()) return res.status(503).json({ status: "Starting" });   // Railway keeps the old server until this is 200 (warmStart.js)
   const toPhone    = process.env.TWILIO_PHONE_NUMBER || "+18668906657";
   const hcClient   = resolveClient(toPhone);
   // Default `store` is the cheap cached mode (routine Railway healthchecks hit this
@@ -2466,9 +2468,12 @@ async function main() {
   const PORT        = process.env.PORT || 3000;
   const toPhone     = process.env.TWILIO_PHONE_NUMBER || "+18668906657";
   const startClient = resolveClient(toPhone);
-  app.listen(PORT, () => {
+  const server = app.listen(PORT, () => {
     console.log(`🏔 Highmark (${startClient.name}) running on port ${PORT} | Season: ${getCurrentSeason()} | Mode: ${startClient.bookingMode} | FH: ${startClient.fareharborEnabled}`);
   });
+
+  // An update stops the old server: let answers already on their way finish first
+  process.on("SIGTERM", () => { server.close(() => process.exit(0)); server.closeIdleConnections?.(); setTimeout(() => process.exit(0), 9e3).unref(); });
 
   // Init runs after listen — FareHarbor fetches can take several seconds
   initBookingConfirmations(app, twilioClient, supabase, crmSupabase).catch(console.error);
@@ -2478,12 +2483,11 @@ async function main() {
   // Guide app Numbers: keep the common views ready (6 am – 10 pm MT) so managers rarely wait. Never in TEST_MODE.
   if (crmSupabase && process.env.TEST_MODE !== "true") {
     const warm = () => warmNumbers(guideDeps()).catch((e) => console.warn("[NUMBERS] warm-up:", e.message));
-    setTimeout(warm, 45e3);
     setInterval(warm, 30 * 60e3).unref?.();
     // Snow comes from six public weather sources (~4 s the first time): read it ahead, so the tab opens at once.
-    const snow = () => { const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Denver", hour: "numeric", hourCycle: "h23" })); if (h >= 5 && h < 22) getSnowReport().catch((e) => console.warn("[SNOW] warm-up:", e.message)); };
-    setTimeout(snow, 20e3);
+    const snow = () => { const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Denver", hour: "numeric", hourCycle: "h23" })); if (h >= 5 && h < 22) return getSnowReport().catch((e) => console.warn("[SNOW] warm-up:", e.message)); };
     setInterval(snow, 20 * 60e3).unref?.();
+    await warmStart([{ name: "guide app", run: () => warmGuide(guideDeps()) }, { name: "snow", run: snow }, { name: "numbers", run: warm }]);
   }
 }
 
