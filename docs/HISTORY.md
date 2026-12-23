@@ -1139,6 +1139,9 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-22 — Waivers: guests who sign the evening before now match (email / phone up to 14 days before, last name the day before); found
+  waivers aren't cut to the booked number (passengers sign too). Sean checked MPWR: its customer list is newest-first and goes from Dec 21
+  straight to Dec 11 at Steamboat, so most Dec 16-22 guests have no waiver there; how they signed is an open question for the team.
 - 2026-12-22 — Waivers, first live run (`db2_mpwr_waivers.sql` APPLIED): 26 waivers in 14 days, no errors, matching works, but almost none for
   rides Dec 16-22 and groups only match their booker. So the Guide app shows only waivers found, never "none"; the log now says how much of the
   MPWR customer list was read. Extra people on a waiver = `additionalParticipantFullName1-5` (only counted). Reservations read again (MPWR moved
