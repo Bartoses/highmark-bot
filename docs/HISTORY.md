@@ -1139,6 +1139,9 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Snow tab: trail grooming from the Colorado Snowmobile Association's area pages (Steamboat = area 6, Clark / North Routt = area 33; read as
+  HTML, there is no feed, every 2 h). Volunteers fill it in, so every report shows its age and an old one says so. Traps handled: "not groomed" contains
+  "groomed"; the groomed date can be last season's or a placeholder; a 0.00 base means blank. They don't publish miles groomed.
 - 2026-12-23 — Numbers: light database reads. After PR #81 went live, Today still took 10-13 s once: the season warm-up held the small CRM database
   for ~20 s. Cause: picking 28 pieces out of `raw_payload` in SQL unpacks the ~40 KB record 28 times (387 ms vs 14 ms read whole). Now the plain
   columns are read for the range, and the stored record only for bookings whose `updated_at` moved, 60 at a time, one batch at a time

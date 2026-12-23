@@ -70,7 +70,7 @@ const CACHE = new Map(), SHOW_OLD = 90 * 60e3;
 export async function cached(key, ttlMs, fn, { fresh = false } = {}) {
   const hit = CACHE.get(key);
   if (!fresh && hit && Date.now() - hit.at < ttlMs) return hit.value;
-  if (!fresh && hit && Date.now() - hit.at < SHOW_OLD) {       // up to 90 min old: answer now, re-read behind it (a failed read keeps this one)
+  if (!fresh && hit && Date.now() - hit.at < Math.max(SHOW_OLD, 2 * ttlMs)) {       // up to 90 min old (or twice its normal life): answer now, re-read behind it (a failed read keeps this one)
     hit.busy ??= Promise.resolve().then(fn).then((value) => { if (CACHE.get(key) === hit) CACHE.set(key, { at: Date.now(), value }); }, () => {}).finally(() => { hit.busy = null; });
     return hit.value;
   }
@@ -459,12 +459,51 @@ export function resortReport(feed, id) {
   }
   return null;
 }
+// ── trail grooming (Colorado Snowmobile Association; the local clubs fill it in) ─────────────────────────────────────
+// Sean, 2026-12-23: "show what's groomed and how much and where". One page per area, no feed, so the page is read as text. Volunteers update it
+// when they can: the report's own date is always shown, "groomed" is only said with its date, and last season's date is never shown as if it were new.
+export const groomingUrl = (area) => `https://snowmobilecolo.com/content.aspx?page_id=1980&club_id=45117&module_id=1980&area_id=${area}`;
+export const GROOM_AREAS = [
+  { id: 6, name: "Steamboat · Rabbit Ears · Buff Pass", places: (n) => [/dumont|muddy/i.test(n) && "rabbit_ears", /tower/i.test(n) && "buff_pass", /latigo/i.test(n) && "lynx_pass"].filter(Boolean) },
+  { id: 33, name: "North Routt · Hahns Peak", places: () => ["hahns_peak", "steamboat_lake"] },
+];
+const plain = (x) => String(x ?? "").replace(/<br\s*\/?>/gi, "\n").replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/&#0?39;|&rsquo;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").replace(/[ \t]+/g, " ").trim();
+const usDate = (v) => { const m = String(v ?? "").match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/); return m ? `${m[3]}-${m[1].padStart(2, "0")}-${m[2].padStart(2, "0")}` : null; };
+const inches = (v) => { const n = parseFloat(v); return n > 0 ? n : null; };      // 0.00 is what clubs leave blank, even on a groomed trail
+export function parseGrooming(html, { today }) {
+  const y = Number(today.slice(0, 4)), season = `${Number(today.slice(5, 7)) >= 7 ? y : y - 1}-10-01`;
+  return String(html ?? "").split('class="border-box"').slice(1).map((b) => {
+    const one = (re) => plain(b.match(re)?.[1]), f = {};
+    for (const m of b.matchAll(/<label>([\s\S]*?)<\/label>\s*<div>([\s\S]*?)<\/div>/g)) f[plain(m[1]).toLowerCase()] = plain(m[2]);
+    const name = one(/trail-name-div">([\s\S]*?)<\/div>/), said = f["grooming status"] ?? "", status = one(/trail-status-text[^>]*>([\s\S]*?)<\/div>/);
+    const state = /^\s*not/i.test(said) || !said ? "no" : /partial/i.test(said) ? "part" : /groomed/i.test(said) ? "yes" : "no";
+    const on = usDate(f["date groomed"]);
+    // the clubs' "Go to: … P.S. donate" tail and bare links are dropped
+    const note = one(/grooming-info">([\s\S]*?)<\/div>/).split(/\n?\s*(?:go to:|p\.s\.|please support|donate|https?:\/\/|www\.)/i)[0].replace(/\s+/g, " ").replace(/\s*(cheers|thx|thanks)[.!]?\s*$/i, "").trim().slice(0, 400) || null;
+    return { name, status: /partial/i.test(status) ? "Partly open" : /closed/i.test(status) ? "Closed" : /open/i.test(status) ? "Open" : null, groomed: state, no_snow: /no snow/i.test(`${said} ${status}`),
+      groomed_on: on && on >= season && on <= today && !/no snow/i.test(said) ? on : null, base_in: inches(f["estimated base"]), new_48h_in: inches(f.snowfall), reported_on: usDate(f["last report"]), note };
+  }).filter((t) => t.name);
+}
+export async function fetchGrooming({ fetchImpl = fetch, now = new Date() } = {}) {
+  const today = new Date(now).toLocaleDateString("en-CA", { timeZone: "America/Denver" });
+  const areas = await Promise.all(GROOM_AREAS.map(async (a) => {
+    try {
+      const res = await fetchImpl(groomingUrl(a.id), { headers: { "User-Agent": UA }, signal: AbortSignal.timeout(15000) });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const trails = parseGrooming(await res.text(), { today }).map((t) => ({ ...t, places: a.places(t.name) }));
+      if (!trails.length) return null;
+      return { name: a.name, url: groomingUrl(a.id), trails, reported_on: trails.map((t) => t.reported_on).filter(Boolean).sort().pop() ?? null };
+    } catch { return null; }
+  }));
+  if (!areas.some(Boolean)) throw new Error("no trail reports could be read");
+  return areas.filter(Boolean);
+}
 export async function fetchResortFeed({ fetchImpl = fetch } = {}) { return getJson(CSCUSA_FEED, fetchImpl, 20000); }
 
 // ── the whole report ────────────────────────────────────────────────────────────────────────────────────────────────
 export const STORM_INCHES = 6;   // highlight a place when this much is forecast in the next 3 days
 
-export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], alerts = [], obs = {}, resorts = null, errors = {}, now = new Date() }) {
+export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], alerts = [], obs = {}, resorts = null, grooming = null, errors = {}, now = new Date() }) {
   const places = SNOW_PLACES.map((pl, i) => {
     const fc = forecasts[i] ?? null;
     const stations = pl.stations.map(({ s, note }) => {
@@ -509,7 +548,7 @@ export function buildSnowReport({ snotel = {}, forecasts = [], avalanche = [], a
     storm = { place: top.name, key: top.key, inches: top.next_72h_in, peak_date: peak?.date ?? null,
       places: places.filter(p => p.storm).map(p => ({ name: p.short, inches: p.next_72h_in })) };
   }
-  return { generated_at: new Date(now).toISOString(), places, storm, errors,
+  return { generated_at: new Date(now).toISOString(), places, storm, grooming, errors,
     sources: {
       snotel: "NRCS SNOTEL stations (hourly)", forecast: "National Weather Service", avalanche: "Colorado Avalanche Information Center", alerts: "National Weather Service",
       avalanche_url: "https://avalanche.state.co.us/", roads_url: COTRIP,
@@ -527,21 +566,22 @@ async function forecastsFor(pts, { fetchImpl, now }) {
   if (!out.some(Boolean)) throw new Error("no forecast");
   return out;
 }
-const TTL = { snotel: 15 * 60e3, forecast: 30 * 60e3, avalanche: 30 * 60e3, alerts: 15 * 60e3, obs: 15 * 60e3, resorts: 15 * 60e3 };
+const TTL = { snotel: 15 * 60e3, forecast: 30 * 60e3, avalanche: 30 * 60e3, alerts: 15 * 60e3, obs: 15 * 60e3, resorts: 15 * 60e3, grooming: 2 * 3600e3 };
 export async function getSnowReport({ fetchImpl = fetch, fresh = false, now = new Date() } = {}) {
   const ids = [...new Set(Object.values(SNOTEL_STATIONS).map(s => s.id))];
   const pts = SNOW_PLACES.map(p => p.at);
   const errors = {};
   const safe = (name, p) => p.catch(e => { errors[name] = String(e?.message ?? e).slice(0, 120); return null; });
-  const [snotel, forecasts, avalanche, alerts, obs, resorts] = await Promise.all([
+  const [snotel, forecasts, avalanche, alerts, obs, resorts, grooming] = await Promise.all([
     safe("snotel", cached("snotel", TTL.snotel, () => fetchSnotel(ids, { fetchImpl, now: +now }), { fresh })),
     safe("forecast", cached("forecast", TTL.forecast, () => forecastsFor(pts, { fetchImpl, now: +now }), { fresh })),
     safe("avalanche", cached("avalanche", TTL.avalanche, () => fetchAvalanche(pts, { fetchImpl, now }), { fresh })),
     safe("alerts", cached("alerts", TTL.alerts, () => Promise.all(pts.map(p => fetchAlerts(p, { fetchImpl }).catch(() => []))), { fresh })),
     safe("stations", cached("obs", TTL.obs, () => fetchCaicStations({ fetchImpl }), { fresh })),
     safe("resort report", cached("resorts", TTL.resorts, () => fetchResortFeed({ fetchImpl }), { fresh })),
+    safe("trail grooming", cached("grooming", TTL.grooming, () => fetchGrooming({ fetchImpl, now }), { fresh })),
   ]);
-  return buildSnowReport({ snotel: snotel ?? {}, forecasts: forecasts ?? [], avalanche: avalanche ?? [], alerts: alerts ?? [], obs: obs ?? {}, resorts, errors, now });
+  return buildSnowReport({ snotel: snotel ?? {}, forecasts: forecasts ?? [], avalanche: avalanche ?? [], alerts: alerts ?? [], obs: obs ?? {}, resorts, grooming, errors, now });
 }
 
 // One short paragraph for the SMS bot's knowledge (knowledge_base snow_conditions.summary).

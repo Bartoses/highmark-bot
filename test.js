@@ -19707,11 +19707,24 @@ async function testSnowReport() {
       shift += 100 * 60e3; chk("snow: anything older than 90 minutes waits for a new reading", await S.cached("t", 15 * 60e3, async () => "11 am") === "11 am");
     } finally { Date.now = realNow; S.clearSnowCache(); }
   }
+  {
+    const box = (name, status, said, on, base, last, note = "") => `<div class="border-box" ><div class="trail-status-text x">${status}</div><div class="trail-name-div">\n ${name}\n</div><div class="form-row"><label>Grooming Status</label>\n<div>${said}</div></div>
+      <label>Date Groomed</label><div>${on}</div><label>Snowfall</label><div>0.00 inches in the past 48 hours</div><label>Estimated Base</label><div>${base} inches</div><label>Last Report</label><div>${last} 6:59 AM</div><div class="info-div grooming-info">${note}</div>`;
+    const T = S.parseGrooming("<html>" + box("1A - Dumont Lake to the Towers", "Partially Open - see notes", "not groomed", "5/8/2026", "28.00", "12/15/2026", "4&#39; at the towers.\nGrooming should start on Saturday\n\nGo to:\nhttps://pay.example\nP.S. donate")
+      + box("FS 550 Wyoming Trail", "Open", "Groomed", "12/18/2026", "0.00", "12/20/2026") + box("Mill Creek", "Open", "Not groomed, no snow", "11/20/2026", "0.00", "12/20/2026")
+      + box("Stillwater", "Partially Open", "Partially Groomed - see notes", "12/17/2026", "12.00", "12/18/2026") + box("Quaily", "Closed - no snow", "Not groomed, no snow", "11/20/2026", "0", "11/20/2026"), { today: "2026-12-23" });
+    chk("grooming: groomed / partly / not are told apart ('not groomed' is never read as groomed)", T.map(t => t.groomed).join() === "no,yes,no,part,no" && T.map(t => t.status).join() === "Partly open,Open,Open,Partly open,Closed", JSON.stringify(T));
+    chk("grooming: last season's date and the placeholder date on a no-snow trail are never shown as groomed", T[0].groomed_on === null && T[2].groomed_on === null && T[1].groomed_on === "2026-12-18" && T[1].base_in === null && T[0].base_in === 28 && T[0].reported_on === "2026-12-15");
+    chk("grooming: the club's note without links or donation lines", T[0].note === "4' at the towers. Grooming should start on Saturday", T[0].note);
+    const page = box("1A - Muddy Creek to Latigo", "Open", "Groomed", "12/22/2026", "10", "12/22/2026"), now = new Date("2026-12-23T19:00:00Z");
+    const half = await S.fetchGrooming({ now, fetchImpl: async (u) => /area_id=6$/.test(u) ? { ok: true, status: 200, text: async () => page } : { ok: false, status: 500, text: async () => "" } });
+    chk("grooming: one area down still shows the other, tied to the right places", half.length === 1 && half[0].trails[0].places.join() === "rabbit_ears,lynx_pass" && half[0].reported_on === "2026-12-22", JSON.stringify(half));
+  }
   // getSnowReport with every source failing → still a report, each failure named
   S.clearSnowCache();
   const dead = await S.getSnowReport({ fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) }) });
   chk("snow: every source down → an empty report that says so (never throws)",
-    dead.places.length === S.SNOW_PLACES.length && dead.places.every(p => p.depth_in === null) && dead.errors.snotel && dead.errors.forecast && dead.errors.avalanche);
+    dead.places.length === S.SNOW_PLACES.length && dead.places.every(p => p.depth_in === null) && dead.errors["trail grooming"] && dead.errors.snotel && dead.errors.forecast && dead.errors.avalanche);
   S.clearSnowCache();
 
   // the fresh-snow campaign trigger reads NEW snow, never total depth
