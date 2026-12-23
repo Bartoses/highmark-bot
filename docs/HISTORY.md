@@ -1139,6 +1139,9 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Snow tab reflow (Sean's picks): the first page compares every spot in one list (ground, new, next 24 h, next 7 days, avalanche, feels +
+  gusts), his main spots first (`SNOW_MAIN`), a short mountain strip on top. Tap a spot for its own page; trail grooming is its own page too.
+  Fixed: "Storm coming … most on Fri" looked at 3 days while the storm total runs into the 4th morning, so it could name the wrong day.
 - 2026-12-23 — Snow tab: trail grooming from the Colorado Snowmobile Association's area pages (Steamboat = area 6, Clark / North Routt = area 33; read as
   HTML, there is no feed, every 2 h). Volunteers fill it in, so every report shows its age and an old one says so. Traps handled: "not groomed" contains
   "groomed"; the groomed date can be last season's or a placeholder; a 0.00 base means blank. They don't publish miles groomed.
