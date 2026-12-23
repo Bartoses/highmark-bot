@@ -384,14 +384,31 @@
       if (!S.seasonData && !warmUp.season) { warmUp.season = 1; api("GET", "/guide/api/season", null, true).then(function (sd) { S.seasonData = sd; }).catch(function () {}).then(function () { warmUp.season = 0; }); }
     }, 150);
   }
+  // Today, kept on this phone, so the app opens on it at once and then updates (Sean, 2026-12-23). Phone numbers are left out of the copy.
+  function dayKeep(j) {
+    if (!j || j.date !== j.today || !j.me || j.me.view !== S.view) return;
+    try { localStorage.setItem("guideDay", JSON.stringify({ at: Date.now(), who: T, j: j }, function (k, v) { return k === "phone" ? undefined : v; })); } catch (e) {}
+  }
+  function dayKept() {
+    try { var v = JSON.parse(localStorage.getItem("guideDay") || "null"), d = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" });
+      return v && v.who === T && v.j.date === d && v.j.me.view === S.view && Date.now() - v.at < 18 * 3600e3 ? v : null; } catch (e) { return null; }
+  }
   function load(date, fresh) {
-    var cached = !fresh && date && S.view && DAYC[dayKey(date)];
+    var kept = null, first = !S.view && !S.day && !date;
+    if (first) {                          // first open: start in the view used last time
+      var last = store.get("guideView"); if (last === "manager" || last === "guide" || last === "shop") { S.view = last; kept = dayKept(); }
+    }
+    var cached = kept ? kept.j : !fresh && date && S.view && DAYC[dayKey(date)];
+    if (kept) S.loadedAt = kept.at;
+    if (kept && START_TAB === "numbers" && S.view === "manager") { START_TAB = null; S.tab = "numbers"; }
     if (cached) { S.day = cached; S.date = cached.date; S.today = cached.today; render(); }
     var q = [date ? "d=" + date : "", fresh ? "fresh=1" : ""].filter(Boolean).join("&");
     return api("GET", "/guide/api/day" + (q ? "?" + q : ""), null, !!cached).then(function (j) {
       S.loadedAt = Date.now();
       if (S.view && j.me && j.me.view === S.view) DAYC[dayKey(j.date)] = j;
       if (cached && S.date !== j.date) return;                   // moved on to another day meanwhile
+      dayKeep(j);
+      if (first && S.view && ((j.me && j.me.views) || []).indexOf(S.view) < 0) { S.view = null; kept = cached = null; }   // role changed since
       if (cached && typing()) { S.day = j; return; }              // don't redraw under someone typing
       S.day = j; S.date = j.date; S.today = j.today;
       var views = (j.me && j.me.views) || [];
@@ -406,7 +423,8 @@
       render();
       warmUp(j);
     }).catch(function (e) {
-      if (T.indexOf("team:") === 0 && (e.status === 401 || e.status === 403)) { try { localStorage.removeItem("guideTeam"); } catch (x) {} T = ""; return renderTeamCode(e.message); }
+      if (T.indexOf("team:") === 0 && (e.status === 401 || e.status === 403)) { try { localStorage.removeItem("guideTeam"); localStorage.removeItem("guideDay"); } catch (x) {} T = ""; S.view = null; S.day = null; return renderTeamCode(e.message); }
+      if (cached) return toast(e.status ? e.message : "No signal. Showing the copy from " + clock(S.loadedAt || Date.now()) + ".");   // keep what is on screen
       $("hd").innerHTML = "<h1>Ride Log</h1>";
       $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>";
     });
@@ -890,7 +908,7 @@
 
     // 1. sales vs last year + the two companies
     h += "<div class='card hero'><div class='hbig'><b>" + money(T.total_cents) + "</b><span>" + (ride ? "from rides" : "booked") + " " + chgHtml(C.total_cents.change_pct) + "</span></div>" +
-      "<p class='meta' style='margin:2px 0 0'><b>" + n1(T.bookings, "booking") + "</b> " + chgHtml(C.bookings.change_pct) + (P ? " · <b>" + money(P.collected_cents) + "</b> paid in" : "") + "</p>";
+      "<p class='meta' style='margin:2px 0 0'><b>" + n1(T.bookings, "booking") + "</b> " + (C.bookings.prev && C.bookings.prev < 5 ? "<span class='chg'>(" + C.bookings.prev + " last year)</span>" : chgHtml(C.bookings.change_pct)) + (P && !ride ? " · <b>" + money(P.collected_cents) + "</b> paid in" : "") + "</p>";
     if (BS && N.brand === "all") h += "<div class='two2'>" + ["csr", "rea"].map(function (k) { var x = BS[k];
       return "<button data-co='" + k + "' aria-label='Show only " + esc(x.name) + "'>" + tag(k) + "<b>" + money(x.totals.total_cents) + " " + chgHtml(x.compare.total_cents.change_pct) + "</b><span class='meta'>" + n1(x.totals.bookings, "booking") + "</span></button>"; }).join("") + "</div>";
     else h += "<button class='linkbtn' data-co='all' style='margin-top:8px'>‹ Show both companies</button>";
@@ -923,7 +941,7 @@
       b += sub("What sold") + moneyRows(SL.by_item.slice(0, 5), function (x) { return x.key; }) + (SL.by_item.length > 5 ? more(SL.by_item.length - 5 + " more", moneyRows(SL.by_item.slice(5), function (x) { return x.key; })) : "") +
         more("By location", moneyRows(SL.by_location, function (x) { return x.key === "other" ? "Trailers / other" : (locLabel(x.key) || x.key); }));
       var facts = [T.due_cents ? ["Still owed on these bookings", "<b class='owe'>" + money(T.due_cents) + "</b>"] : null,
-        P ? ["Paid in" + (P.by_type.length > 1 ? " (" + P.by_type.map(function (x) { return esc(x.key.toLowerCase()) + " " + money(x.cents); }).join(", ") + ")" : ""), "<b>" + money(P.collected_cents) + "</b>"] : null,
+        P ? [(ride ? "Paid in on these dates, any booking" : "Paid in") + (P.by_type.length > 1 ? " (" + P.by_type.map(function (x) { return esc(x.key.toLowerCase()) + " " + money(x.cents); }).join(", ") + ")" : ""), "<b>" + money(P.collected_cents) + "</b>"] : null,
         P && P.refunds_cents ? ["Refunded", money(P.refunds_cents)] : null,
         SL.cancelled.bookings ? ["Cancelled", n1(SL.cancelled.bookings, "booking") + ", " + money(SL.cancelled.total_cents)] : null,
         N.customers ? ["Customers", N.customers.new + " new, " + N.customers.returning + " returning"] : null,
@@ -1575,7 +1593,7 @@
       T = "team:" + code + ":" + p.phone; S.view = null; load();
     }; });
   }
-  window.__signOut = function () { try { localStorage.removeItem("guideTeam"); localStorage.removeItem("guideView"); } catch (e) {} T = ""; S.view = null; S.day = null; renderTeamCode(); };
+  window.__signOut = function () { try { localStorage.removeItem("guideTeam"); localStorage.removeItem("guideView"); localStorage.removeItem("guideDay"); JSON.parse(localStorage.getItem("numKeys") || "[]").forEach(function (k) { localStorage.removeItem("num:" + k); }); localStorage.removeItem("numKeys"); } catch (e) {} S.num = null; S.after = null; T = ""; S.view = null; S.day = null; renderTeamCode(); };
   if (!T) renderTeamCode();
   else load();
 })();

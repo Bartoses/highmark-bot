@@ -19683,6 +19683,16 @@ async function testSnowReport() {
   chk("snow: Rabbit Ears shows both summits (Rabbit Ears west 709 + Columbine east 408)",
     S.SNOW_PLACES.find(p => p.key === "rabbit_ears").stations.map(s => S.SNOTEL_STATIONS[s.s].id).join() === "709:CO:SNTL,408:CO:SNTL");
 
+  {
+    const realNow = Date.now, tick = () => new Promise(ok => setTimeout(ok, 5)); let shift = 0; S.clearSnowCache();
+    try {
+      Date.now = () => realNow() + shift;
+      await S.cached("t", 15 * 60e3, async () => "8 am"); shift = 40 * 60e3;
+      const old = await S.cached("t", 15 * 60e3, async () => "8:40"); await tick(); const now2 = await S.cached("t", 15 * 60e3, async () => "x");
+      chk("snow: a 40-minute-old report shows at once while the sources are read again", old === "8 am" && now2 === "8:40", `${old} ${now2}`);
+      shift += 100 * 60e3; chk("snow: anything older than 90 minutes waits for a new reading", await S.cached("t", 15 * 60e3, async () => "11 am") === "11 am");
+    } finally { Date.now = realNow; S.clearSnowCache(); }
+  }
   // getSnowReport with every source failing → still a report, each failure named
   S.clearSnowCache();
   const dead = await S.getSnowReport({ fetchImpl: async () => ({ ok: false, status: 503, json: async () => ({}) }) });
@@ -20206,6 +20216,24 @@ async function testGuideApp() {
           raw_payload: { booking: { pk: 78, status: "booked", customer_count: 1, contact: { name: "A B" }, dashboard_url: "https://evil.example/x",
             availability: { pk: 502, start_at: "2026-12-18T08:00:00-0700", end_at: "2026-12-18T16:00:00-0700", item: { name: "Polaris 850" } } } } }],
           [{ match: "Polaris", type: "rental", label: "Polaris rental", active: true }])[0].bookings[0].fh_url === null);
+    }
+    // ── Lists that rarely change answer at once and re-read behind (Sean, 2026-12-23: "reduced latency") ──
+    {
+      const db = {}, realNow = Date.now, tick = () => new Promise(ok => setTimeout(ok, 5)); let reads = 0, shift = 0;
+      Date.now = () => realNow() + shift;
+      try {
+        const get = (key = "staff:x") => G.memo(db, key, 60_000, async () => ++reads);
+        const a1 = await get(); shift = 10 * 60e3;
+        const old = await get(), same = await get(); await tick(); const now2 = await get();
+        chk("speed: a 10-minute-old staff list shows at once, is re-read once behind it, and the next look has the new one", a1 === 1 && old === 1 && same === 1 && now2 === 2 && reads === 2, [a1, old, same, now2, reads].join());
+        shift = 20 * 60e3; let finish; const slow = G.memo(db, "staff:x", 60_000, () => new Promise(ok => { finish = () => ok("before the save"); })); await slow; await tick();
+        G.bust(db, "staff:"); const after = await get(); finish(); await tick();
+        chk("speed: a save wins over a re-read that started before it", after === 3 && await get() === 3, String(after));
+        shift += 10 * 60e3; const kept = await G.memo(db, "staff:x", 60_000, async () => { throw new Error("db down"); }); await tick();
+        chk("speed: a failed re-read keeps the last good copy", kept === 3 && await G.memo(db, "staff:x", 60_000, async () => { throw new Error("db down"); }) === 3);
+        await get("bookings:x"); shift += 60_001; const b0 = reads; await get("bookings:x");
+        chk("speed: day bookings are never shown old by the server (check-ins and payments)", reads === b0 + 1);
+      } finally { Date.now = realNow; }
     }
     // ── People, sleds and pickup time per booking (Sean, 2026-12-23: "this is two bookings right?") ──
     {
