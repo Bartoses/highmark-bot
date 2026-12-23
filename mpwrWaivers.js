@@ -2,7 +2,7 @@
 // FareHarbor bookings for the Guide app ("1 of 2 signed"). Winter guests book in FareHarbor but sign in MPWR (Sean, 2026-12-22).
 // Reads MPWR, never writes to it. Stored: signer's name, email, phone, signing time, ride date, waiver type, how many others they
 // signed for. Never stored or logged: address, birthdate, licence, names of the others (often children), the PDF.
-import { getToken, decodeMpwrStream, mpwrTable, allMpwrRows, fieldNames } from './mpwrSync.js';
+import { getToken, decodeMpwrStream, mpwrTable, fieldNames } from './mpwrSync.js';
 import { normalizePhone } from './phoneUtils.js';
 export { fieldNames };
 
@@ -31,60 +31,112 @@ export function waiverRecord(row, customer) {
     participants: extraParticipants(row), status: 'completed', document_title: row.waiverTemplateName ?? null, marketing_opt_in: false };        // a waiver is never marketing consent
 }
 
-async function syncAccount(crm, page, { sinceDays, cap, now }) {
-  const out = { customers: 0, checked: 0, saved: 0, errors: 0, list: {} };
-  const table = async (path) => { const root = await page(path); const t = Object.entries(root ?? {}).filter(([k]) => /customers/.test(k)).map(([, r]) => mpwrTable(r?.data)).find(Boolean); if (!t) throw new Error(`no list on ${path.replace(/[0-9a-f-]{36}/i, ':id')}: ${fieldNames(root).slice(0, 700)}`); return t; };
-  // MPWR lists the most recently active customers first (Sean checked, 2026-12-22): read until the last few are older than we need.
-  const since = now - sinceDays * DAY, at = (c) => utc(c.lastActivityAt), isRecent = (c) => at(c) !== null && at(c) >= since;
-  const { rows, total, stuck, way } = await allMpwrRows((query) => table(`/customers${query}`), { maxPages: 40, enough: (all) => !all.slice(-10).some(isRecent) });
-  const recent = new Map(rows.filter(isRecent).map((c) => [c.id, c])), times = rows.map(at).filter((x) => x !== null);
-  out.customers = recent.size;
-  // how much of the customer list this saw (counts and dates only). missing = there may be recent customers we couldn't reach.
-  out.list = { total, seen: rows.length, next_page: stuck ? 'STUCK' : way, undated: rows.length - times.length, newest: times.length ? localDay(Math.max(...times)) : null, oldest: times.length ? localDay(Math.min(...times)) : null,
-    ...(stuck && rows.slice(-10).some(isRecent) ? { missing: true } : {}) };
-  const known = new Map(), ids = [...recent.keys()];
+const tableReader = (page) => async (path) => {
+  const root = await page(path);
+  const t = Object.entries(root ?? {}).filter(([k]) => /customers/.test(k)).map(([, r]) => mpwrTable(r?.data)).find(Boolean);
+  if (!t) throw new Error(`no list on ${path.split('?')[0].replace(/[0-9a-f-]{36}/i, ':id')}: ${fieldNames(root).slice(0, 700)}`);
+  return t;
+};
+async function pool(items, n, fn) { const todo = [...items]; await Promise.all(Array.from({ length: n }, async () => { for (let x; (x = todo.shift());) await fn(x); })); }
+
+// Reads and stores the waivers of these customers, skipping anyone whose waiver from about their last activity we already have.
+async function saveWaivers(crm, table, customers, { cap, now, out }) {
+  const known = new Map(), ids = [...customers.keys()];
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await crm.from('waivers').select('provider_customer_id, signed_at').eq('provider', 'mpwr').in('provider_customer_id', ids.slice(i, i + 100));
     if (error) throw new Error(`waivers table: ${error.message}`);
     for (const w of data ?? []) known.set(w.provider_customer_id, Math.max(known.get(w.provider_customer_id) ?? 0, Date.parse(w.signed_at)));
   }
-  // already have a waiver from about their last activity → nothing new to read
-  const todo = [...recent.values()].filter((c) => !(known.get(c.id) >= utc(c.lastActivityAt) - 15 * 60e3)).sort((a, b) => utc(b.lastActivityAt) - utc(a.lastActivityAt)).slice(0, cap);
-  const work = async () => {
-    for (let c; (c = todo.shift());) {
-      try {
-        const rows = (await table(`/customers/${c.id}/waivers`)).rows;
-        out.checked++;
-        const recs = rows.map((r) => waiverRecord(r, c)).filter((r) => r && Date.parse(r.signed_at) >= now - 60 * DAY);
-        if (!recs.length) continue;
-        const { error } = await crm.from('waivers').upsert(recs, { onConflict: 'provider,waiver_id' });
-        if (error) throw new Error(error.message);
-        out.saved += recs.length;
-      } catch (e) { out.errors++; if (out.errors === 1) console.warn(`[mpwrWaivers] ${e.message}`); }
-    }
-  };
-  await Promise.all([work(), work(), work()]);
+  const at = (c) => utc(c.lastActivityAt) ?? now, todo = [...customers.values()].filter((c) => !(known.get(c.id) >= at(c) - 15 * 60e3)).sort((a, b) => at(b) - at(a)).slice(0, cap);
+  await pool(todo, 3, async (c) => {
+    try {
+      const rows = (await table(`/customers/${c.id}/waivers`)).rows;
+      out.checked++;
+      const recs = rows.map((r) => waiverRecord(r, c)).filter((r) => r && Date.parse(r.signed_at) >= now - 60 * DAY);
+      if (!recs.length) return;
+      const { error } = await crm.from('waivers').upsert(recs, { onConflict: 'provider,waiver_id' });
+      if (error) throw new Error(error.message);
+      out.saved += recs.length;
+    } catch (e) { out.errors++; if (out.errors === 1) console.warn(`[mpwrWaivers] ${e.message}`); }
+  });
+}
+
+// The first page of the customer list (25 people): picks up friends in a group, whose names aren't on any booking. Its order isn't
+// strictly newest first and its next page can't be asked for, so booked guests are looked up by name instead (searchGuests).
+async function syncAccount(crm, table, { sinceDays, cap, now }) {
+  const out = { customers: 0, checked: 0, saved: 0, errors: 0 };
+  const { rows, totalRows } = await table('/customers');
+  const recent = new Map(rows.filter((c) => utc(c.lastActivityAt) >= now - sinceDays * DAY).map((c) => [c.id, c]));
+  out.customers = recent.size; out.total = totalRows ?? null;
+  await saveWaivers(crm, table, recent, { cap, now, out });
   return out;
 }
 
-// accounts: MPWR account ids. Every run reads customers active in the last 3 days; first run and once a day, 14 days.
+// Who to look up: bookings riding today or tomorrow every run; on the hour also the last 14 days, so late finds still land.
+// → [{ last, email, phone, account: 'kremmling' | 'steamboat' }], one per last name + account, in the order given. Pure.
+export function guestsToSearch(bookings, cap = 90) {
+  const by = new Map();
+  for (const b of bookings) {
+    const last = lastName(b.name); if (!last || /fuel|trailer|gift|ava bag/i.test(b.item ?? '')) continue;
+    const account = /kremmling/i.test(b.item ?? '') ? 'kremmling' : 'steamboat', k = `${account}|${last}`, g = by.get(k) ?? by.set(k, { last, account, emails: new Set(), phones: new Set() }).get(k);
+    if (lower(b.email)) g.emails.add(lower(b.email));
+    const p = normalizePhone(String(b.phone ?? '')); if (p) g.phones.add(p);
+  }
+  return [...by.values()].slice(0, cap);
+}
+async function searchGuests(crm, tables, totals, { now, log }) {
+  const out = { guests: 0, found: 0, checked: 0, saved: 0, errors: 0, ignored: 0 }, today = localDay(now), start = Date.parse(`${today}T00:00:00-07:00`), hourly = new Date(now).getUTCMinutes() < 5;
+  const { data, error } = await crm.from('bookings').select('start_at, name:raw_payload->booking->contact->>name, email:raw_payload->booking->contact->>email, phone:raw_payload->booking->contact->>phone, item:raw_payload->booking->availability->item->>name')
+    .like('fareharbor_pk', '#%').eq('status', 'booked').gte('start_at', new Date(start - (hourly ? 14 : 0) * DAY).toISOString()).lt('start_at', new Date(start + 2 * DAY).toISOString()).order('start_at', { ascending: false }).limit(500);
+  if (error) throw new Error(`bookings: ${error.message}`);
+  // today first, then tomorrow, then the most recent rides
+  const turn = (b) => { const n = Math.round((Date.parse(`${localDay(b.start_at)}T12:00:00Z`) - Date.parse(`${today}T12:00:00Z`)) / DAY); return n === 0 ? 0 : n > 0 ? 1 : 1 - n; };
+  const guests = guestsToSearch((data ?? []).map((b) => ({ b, n: turn(b) })).sort((x, y) => x.n - y.n).map((x) => x.b)); out.guests = guests.length;
+  const hits = new Map(Object.keys(tables).map((k) => [k, new Map()]));
+  await pool(guests, 3, async (g) => {
+    const table = tables[g.account]; if (!table) return;
+    try {
+      const mine = (c) => lastName(`x ${c.lastName}`) === g.last || g.emails.has(lower(c.email)) || g.phones.has(normalizePhone(String(c.phone ?? '')));
+      const t = await table(`/customers?search=${encodeURIComponent(g.last)}&sort=mostRelevant`);
+      if (totals[g.account] && (t.totalRows ?? 0) >= totals[g.account]) { out.ignored++; return; }          // the whole list came back: search not applied
+      let rows = t.rows.filter(mine);
+      // a common name can fill the page with other people: look the booker up by email too
+      if (t.rows.length < (t.totalRows ?? 0) && g.emails.size) rows = rows.concat((await table(`/customers?search=${encodeURIComponent([...g.emails][0])}&sort=mostRelevant`)).rows.filter(mine));
+      const fresh = rows.filter((c) => (utc(c.lastActivityAt) ?? now) >= now - 45 * DAY);
+      if (fresh.length) out.found++;
+      for (const c of fresh) hits.get(g.account).set(c.id, c);
+    } catch (e) { out.errors++; if (out.errors === 1) log(`[mpwrWaivers] search: ${e.message}`); }
+  });
+  for (const [k, m] of hits) if (m.size) await saveWaivers(crm, tables[k], m, { cap: 150, now, out });
+  return out;
+}
+
+// accounts: MPWR account ids. Every run: the newest customers of each account, then every booked guest by name.
 export async function runWaiverSync(crm, accounts, { fetchImpl = globalThis.fetch, token = null, now = Date.now(), log = console.log } = {}) {
-  const auth = token ?? getToken(), results = [];
+  const auth = token ?? getToken(), results = [], tables = {}, totals = {}, env = { kremmling: Number(process.env.MPWR_OUTFITTER_KREMMLING), steamboat: Number(process.env.MPWR_OUTFITTER_STEAMBOAT) };
   const { data: last, error } = await crm.from('waivers').select('signed_at').eq('provider', 'mpwr').not('provider_customer_id', 'is', null).limit(1);
   if (error) { log(`[mpwrWaivers] not ready: ${error.message}`); return null; }                       // db2_mpwr_waivers.sql not applied yet
   const d = new Date(now), full = !last?.length || (d.getUTCHours() === 11 && d.getUTCMinutes() < 5);
   for (const id of [...new Set(accounts.filter(Boolean).map(Number))]) {
-    const page = async (path) => {
+    const table = tableReader(async (path) => {
       const [p, q] = path.split('?');
       const res = await fetchImpl(`${BASE}${p}.data${q ? `?${q}` : ''}`, { headers: { Accept: '*/*', Cookie: `__xauth=Bearer ${auth}; __outfitter_session=${id}`, Referer: `${BASE}${p}` }, signal: AbortSignal.timeout(20000) });
       if (!res.ok) throw new Error(`page returned ${res.status}`);
       return decodeMpwrStream(await res.text());
-    };
+    });
     try {
-      const r = await syncAccount(crm, page, { sinceDays: full ? 14 : 3, cap: full ? 200 : 60, now });
-      log(`[mpwrWaivers] account ${id}: recent=${r.customers} checked=${r.checked} saved=${r.saved} errors=${r.errors} list=${JSON.stringify(r.list)}`);
+      const r = await syncAccount(crm, table, { sinceDays: full ? 14 : 3, cap: full ? 200 : 60, now });
+      log(`[mpwrWaivers] account ${id}: customers=${r.total} recent=${r.customers} checked=${r.checked} saved=${r.saved} errors=${r.errors}`);
       results.push({ id, ...r });
+      for (const k of Object.keys(env)) if (env[k] === id) { tables[k] = table; totals[k] = r.total; }
     } catch (e) { log(`[mpwrWaivers] account ${id} failed: ${e.message}`); results.push({ id, error: e.message }); }
+  }
+  if (Object.keys(tables).length) {
+    try {
+      const s = await searchGuests(crm, tables, totals, { now, log });
+      log(`[mpwrWaivers] booked guests looked up=${s.guests} with recent activity=${s.found} checked=${s.checked} saved=${s.saved} errors=${s.errors}${s.ignored ? ` SEARCH IGNORED x${s.ignored}` : ''}`);
+      results.push({ id: 'search', ...s });
+    } catch (e) { log(`[mpwrWaivers] search failed: ${e.message}`); results.push({ id: 'search', error: e.message }); }
   }
   return results;
 }

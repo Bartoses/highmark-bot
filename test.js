@@ -19253,15 +19253,25 @@ async function testFareHarborBackup() {
     const crm = { from: () => ({ select: () => q([{ provider_customer_id: people[1].id, signed_at: "2026-12-21T16:00:00Z" }]), upsert: async (r) => { saved.push(...r); return { error: null }; } }) };
     const [r] = await V.runWaiverSync(crm, [58, 58, null], { fetchImpl: page, token: "t", now, log: () => {} });
     chk("waivers: reads only recent customers without a known waiver, newest first, each account once", r.customers === 2 && r.checked === 1 && saved.length === 1 && hit.filter((u) => /waivers/.test(u)).length === 1 , JSON.stringify([r, hit]));
-    // a busy half hour: 60 signers, and a page that ignores "skip" on its own (what MPWR did until 2026-12-23)
-    const crowd = Array.from({ length: 400 }, (_, i) => ({ id: `${String(i).padStart(8, "0")}-0000-0000-0000-000000000000`, firstName: "A", lastName: "B", lastActivityAt: new Date(now - (i < 60 ? i * 30e3 : (i - 50) * 864e5)).toISOString() })), asked = [];
-    const list = (works) => async (url) => { const u = new URL(url), s = Number(u.searchParams.get("skip") || 0), l = Number(u.searchParams.get("limit") || 0); if (!/waivers/.test(url)) asked.push(u.search);
-      const rows = /waivers/.test(url) ? [{ id: "w" + url.slice(41, 49), createdDate: "2026-12-21T17:00:00Z" }] : works === "both" ? crowd.slice(l ? s : 0, (l ? s : 0) + (l || 25)) : works === "limit" ? crowd.slice(0, l || 25) : crowd.slice(0, 25);
-      return { ok: true, text: async () => enc({ "routes/customers/x": { data: { customersTable: { rows, totalRows: 400, pagination: { skip: { name: "skip" }, limit: { name: "limit" } } } } } }) }; };
-    const go = async (works) => { asked.length = 0; const [x] = await V.runWaiverSync({ from: () => ({ select: () => q([]), upsert: async () => ({ error: null }) }) }, [58], { fetchImpl: list(works), token: "t", now, log: () => {} }); return { ...x, asks: asked.length }; };
-    const both = await go("both"), lim = await go("limit"), none = await go("none");
-    chk("waivers: reads all 60 signers of a busy half hour, whichever way the page turns, then stops", both.customers === 60 && both.checked === 60 && both.asks <= 5 && both.list.next_page === "skip+limit" && lim.customers === 60 && lim.list.next_page === "limit" && lim.asks <= 5, JSON.stringify([both, lim]));
-    chk("waivers: if no next page can be read, it stops at once and says recent people may be missing", none.customers === 25 && none.list.next_page === "STUCK" && none.list.missing === true && none.asks === 4, JSON.stringify(none));
+    // turning a list's pages, whichever way MPWR accepts
+    const all400 = Array.from({ length: 400 }, (_, i) => ({ id: "c" + i })), turn = async (works) => { let asks = 0; const r = await M.allMpwrRows(async (u) => { asks++; const p = new URLSearchParams(u), s = Number(p.get("skip") || 0), l = Number(p.get("limit") || 0);
+      return { rows: works === "both" ? all400.slice(l ? s : 0, (l ? s : 0) + (l || 25)) : works === "limit" ? all400.slice(0, l || 25) : all400.slice(0, 25), totalRows: 400, pagination: { skip: { name: "skip" }, limit: { name: "limit" } } }; }, { enough: (x) => x.length >= 60 }); return { ...r, n: r.rows.length, asks }; };
+    const both = await turn("both"), lim = await turn("limit"), none = await turn("none");
+    chk("mpwr lists: turns pages whichever way works; stops when there's enough; says stuck when none does", both.way === "skip+limit" && both.n === 75 && lim.way === "limit" && lim.n === 100 && none.stuck && none.n === 25 && none.asks === 4, JSON.stringify([both.way, both.n, lim.way, lim.n, none.stuck, none.asks]));
+    // booked guests are looked up by name: a returning guest who isn't on the newest page, their family, and nobody else
+    const C = (n, first, lastN, email, days) => ({ id: `${n}`.padStart(8, "0") + "-0000-0000-0000-000000000000", firstName: first, lastName: lastN, email, phone: null, lastActivityAt: new Date(now - days * 864e5).toISOString() });
+    const db = [C(1, "Kev", "Novak", "kev@x.com", 1), C(2, "Ann", "NOVAK", "ann@x.com", 1), C(3, "Old", "Novak", "old@x.com", 400), C(4, "Nova", "Klein", "nk@x.com", 1)], asked = [], stored = [];
+    const mp = (search) => async (url) => { const u = new URL(url), q0 = u.searchParams.get("search"); asked.push(decodeURIComponent(u.pathname.replace(".data", "") + u.search));
+      const rows = /waivers/.test(url) ? [{ id: "w" + url.slice(47, 49), createdDate: new Date(now - 864e5).toISOString() }] : q0 && search ? db : [];
+      return { ok: true, text: async () => enc({ "routes/customers/x": { data: { customersTable: { rows, totalRows: /waivers/.test(url) ? 1 : q0 && search ? 4 : 8713 } } } }) }; };
+    const bks = [{ start_at: new Date(now - 864e5).toISOString(), name: "Kevin Novak", email: "KEV@x.com", phone: null, item: "Khaos • Steamboat" }, { start_at: new Date(now).toISOString(), name: "Kevin Novak", item: "Khaos • Steamboat" }, { start_at: new Date(now).toISOString(), name: "Pat Diaz", item: "Guided Fuel" }];
+    const crm2 = { from: (tb) => ({ select: () => { const x = { eq: () => x, not: () => x, like: () => x, gte: () => x, lt: () => x, order: () => x, in: async () => ({ data: [], error: null }), limit: async () => ({ data: tb === "bookings" ? bks : [{ signed_at: "x" }], error: null }) }; return x; }, upsert: async (r) => { stored.push(...r); return { error: null }; } }) };
+    const keepS = process.env.MPWR_OUTFITTER_STEAMBOAT; process.env.MPWR_OUTFITTER_STEAMBOAT = "58"; let found, ign;
+    try { found = (await V.runWaiverSync(crm2, [58], { fetchImpl: mp(true), token: "t", now, log: () => {} })).at(-1); const n = asked.filter((x) => /search=/.test(x)); found.searches = n;
+      ign = (await V.runWaiverSync(crm2, [58], { fetchImpl: mp(false), token: "t", now, log: () => {} })).at(-1); } finally { if (keepS === undefined) delete process.env.MPWR_OUTFITTER_STEAMBOAT; else process.env.MPWR_OUTFITTER_STEAMBOAT = keepS; }
+    chk("waivers: looks up each booked guest once by last name; takes them + family, not old records or other names", found.guests === 1 && found.searches.join() === "/customers?search=novak&sort=mostRelevant" && found.checked === 2 && stored.length === 2, JSON.stringify([found, stored.length]));
+    chk("waivers: if MPWR ignores the search, nothing is read and the log says so", ign.ignored === 1 && ign.checked === 0, JSON.stringify(ign));
+    chk("waivers: Kremmling rentals are looked up in the Kremmling account", V.guestsToSearch([{ name: "A Bee", item: "Khaos • Kremmling" }, { name: "Cee", item: "Tour" }]).map((g) => g.account + g.last).join() === "kremmlingbee");
     const off = await V.runWaiverSync({ from: () => ({ select: () => { const x = { eq: () => x, not: () => x, limit: async () => ({ error: { message: "column missing" } }) }; return x; } }) }, [58], { fetchImpl: page, token: "t", now, log: () => {} });
     chk("waivers: does nothing until the database columns exist", off === null);
   }
