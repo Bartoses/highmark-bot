@@ -218,11 +218,12 @@ function buildArrivalDisplay(dateStr, startTime, endTime) {
 // preset emits. We pull 90 days forward to cover the booking pipeline.
 const FETCH_DAYS_AHEAD = 90;
 
-export function buildDateRangeParam(daysAhead = FETCH_DAYS_AHEAD) {
-  const fmt = (d) => d.toISOString().slice(0, 10);
-  const today = new Date();
-  const end   = new Date(); end.setDate(end.getDate() + daysAhead);
-  return encodeURIComponent(JSON.stringify({ startDate: fmt(today), endDate: fmt(end) }));
+// Starts on today's Mountain date (the UTC date is already tomorrow after 5 pm, which skipped today) and counts calendar days,
+// so a clock change in between doesn't shorten it.
+export function buildDateRangeParam(daysAhead = FETCH_DAYS_AHEAD, now = new Date()) {
+  const startDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Denver', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+  const end = new Date(`${startDate}T00:00:00Z`); end.setUTCDate(end.getUTCDate() + daysAhead);
+  return encodeURIComponent(JSON.stringify({ startDate, endDate: end.toISOString().slice(0, 10) }));
 }
 
 // Per-order detail endpoint — exposes reservation.vehicles[] + assetFamilies[]

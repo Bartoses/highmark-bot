@@ -15427,6 +15427,8 @@ async function testPolarisConfirmations() {
     const end   = new Date(obj.endDate   + "T00:00:00Z");
     const days  = Math.round((end - start) / 86400000);
     chk("mpwr: dateRange spans ~90 days", days === 90, `got ${days} days`);
+    const eve = JSON.parse(decodeURIComponent(buildDateRangeParam(90, new Date("2026-12-23T00:10:00Z"))));     // 5:10 pm Mountain, across the March clock change
+    chk("mpwr: dateRange in the evening still starts today (Mountain) and stays 90 days", eve.startDate === "2026-12-22" && eve.endDate === "2027-03-22", JSON.stringify(eve));
     chk("mpwr: param is URL-encoded (% present, no raw quotes)",
         buildDateRangeParam(90).includes("%22") && !buildDateRangeParam(90).includes("\""),
         buildDateRangeParam(90));
