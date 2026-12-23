@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-22 — Waivers, first live run (`db2_mpwr_waivers.sql` APPLIED): 26 waivers in 14 days, no errors, matching works, but almost none for
+  rides Dec 16-22 and groups only match their booker. So the Guide app shows only waivers found, never "none"; the log now says how much of the
+  MPWR customer list was read. Extra people on a waiver = `additionalParticipantFullName1-5` (only counted). Reservations read again (MPWR moved
+  that page). Same evening: DB1 was down 18:15-19:58 MT until Sean restarted it (both Supabase projects are on Free plans, in separate orgs).
 - 2026-12-22 — Rider waivers from Polaris in the Guide app ("1 of 2 signed"). `mpwrWaivers.js` (cron :00 / :30, all three MPWR accounts) reads
   customers active in the last 3 days (14 once a day) into `waivers` (provider `mpwr`; `db2_mpwr_waivers.sql`). Matching: email / phone, then last
   name when that name is one person's booking that day; otherwise listed as "not matched" for managers. No address, birthdate, licence, PDF

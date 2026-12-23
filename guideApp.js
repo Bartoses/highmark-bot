@@ -365,11 +365,11 @@ export async function loadDay(crm, db1, { date, clientId = "csr_rea", tz = GUIDE
     if (m.equipment) b.equipment = String(m.equipment).slice(0, 120);
     if (m.booking_notes) b.notes = [{ label: "Booking note", value: String(m.booking_notes).slice(0, 300), health: false }, ...b.notes].slice(0, 8);
   }
-  // signed waivers from Polaris. "None yet" shows only for today / past days while the feed is alive (a waiver in the last 2 days).
+  // Signed waivers from Polaris. Only what we DID find is shown: on 2026-12-22 most rides Dec 16-22 had none on file, so "none found"
+  // can't yet be told apart from "signed, but we didn't get it" — and a guide must never read it as "didn't sign".
   if (waivers) {
     const m = matchWaivers(deps.flatMap(d => d.bookings), waivers.rows, date);
-    const alive = waivers.latest && Date.now() - Date.parse(waivers.latest) < 2 * 864e5 && date <= localDate(new Date(), tz);
-    for (const d of deps) for (const b of d.bookings) b.waivers = m.byPk.get(b.pk) ?? (alive ? { signed: 0, of: b.pax || 1, names: [] } : null);
+    for (const d of deps) for (const b of d.bookings) b.waivers = m.byPk.get(b.pk) ?? null;
     deps.unmatched_waivers = m.unmatched;
   }
   // sled / trailer per booking, staff notes, van runs (db2_guide_ops.sql; each read degrades to empty if missing)

@@ -19251,6 +19251,14 @@ async function testFareHarborBackup() {
     const off = await V.runWaiverSync({ from: () => ({ select: () => { const x = { eq: () => x, not: () => x, limit: async () => ({ error: { message: "column missing" } }) }; return x; } }) }, [58], { fetchImpl: page, token: "t", now, log: () => {} });
     chk("waivers: does nothing until the database columns exist", off === null);
   }
+  {
+    const enc = (v) => { const arr = [], put = (x) => { const i = arr.push(null) - 1; arr[i] = Array.isArray(x) ? x.map(put) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => ["_" + put(k), put(y)])) : x; return i; }; put(v); return JSON.stringify(arr); };
+    const was = globalThis.fetch, tok = process.env.MPWR_TOKEN, k = process.env.MPWR_OUTFITTER_KREMMLING, s0 = process.env.MPWR_OUTFITTER_STEAMBOAT; let r;
+    try { Object.assign(process.env, { MPWR_TOKEN: "x.y.z", MPWR_OUTFITTER_KREMMLING: "541" }); delete process.env.MPWR_OUTFITTER_STEAMBOAT;
+      globalThis.fetch = async () => ({ ok: true, text: async () => enc({ "routes/_authenticated/_customer-orders/orders/_layout": { data: { ordersTable: { rows: [{ customerName: "no id" }], totalRows: 1 } } } }) });
+      r = await (await import("./mpwrSync.js")).runMpwrSync({}); } finally { globalThis.fetch = was; for (const [n, v] of [["MPWR_TOKEN", tok], ["MPWR_OUTFITTER_KREMMLING", k], ["MPWR_OUTFITTER_STEAMBOAT", s0]]) { if (v === undefined) delete process.env[n]; else process.env[n] = v; } }
+    chk("mpwr reservations: read from the page's new place (orders/_layout)", r?.[0]?.total === 1 && r[0].skipped === 1, JSON.stringify(r));
+  }
   const loop = { outfitters: [{ id: 541, name: "Colorado Sled Rentals - Kremmling" }, { id: 777, name: "Colorado Sled Rentals - Rabbit Ears Adventures" }], customers: [{ id: 5, name: "Jane Guest" }] }; loop.self = loop;
   const of = W.findOutfitters(loop);
   chk("mpwr work orders: finds our Polaris accounts on the page, never a guest", of.length === 2 && of[1].id === "777" && !JSON.stringify(of).includes("Jane"), JSON.stringify(of));
