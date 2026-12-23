@@ -2,7 +2,7 @@
 // FareHarbor bookings for the Guide app ("1 of 2 signed"). Winter guests book in FareHarbor but sign in MPWR (Sean, 2026-12-22).
 // Reads MPWR, never writes to it. Stored: signer's name, email, phone, signing time, ride date, waiver type, how many others they
 // signed for. Never stored or logged: address, birthdate, licence, names of the others (often children), the PDF.
-import { getToken, decodeMpwrStream, mpwrTable, fieldNames } from './mpwrSync.js';
+import { getToken, decodeMpwrStream, mpwrTable, allMpwrRows, fieldNames } from './mpwrSync.js';
 import { normalizePhone } from './phoneUtils.js';
 export { fieldNames };
 
@@ -31,29 +31,17 @@ export function waiverRecord(row, customer) {
     participants: extraParticipants(row), status: 'completed', document_title: row.waiverTemplateName ?? null, marketing_opt_in: false };        // a waiver is never marketing consent
 }
 
-// The sort that puts recent customers first, by the names the page itself gives. Pure.
-export function recentFirst(table) {
-  const vals = (table?.sorts?.values ?? []).filter((v) => /activity/i.test(v));
-  const v = vals.find((x) => /desc|^-/i.test(x)) ?? null;
-  return v && table.sorts.name ? `${encodeURIComponent(table.sorts.name)}=${encodeURIComponent(v)}` : '';
-}
-
 async function syncAccount(crm, page, { sinceDays, cap, now }) {
   const out = { customers: 0, checked: 0, saved: 0, errors: 0, list: {} };
   const table = async (path) => { const root = await page(path); const t = Object.entries(root ?? {}).filter(([k]) => /customers/.test(k)).map(([, r]) => mpwrTable(r?.data)).find(Boolean); if (!t) throw new Error(`no list on ${path.replace(/[0-9a-f-]{36}/i, ':id')}: ${fieldNames(root).slice(0, 700)}`); return t; };
-  const since = now - sinceDays * DAY, recent = new Map(), t0 = await table('/customers'), sort = recentFirst(t0);
-  let t = sort ? await table(`/customers?${sort}`) : t0, seen = 0, undated = 0, inOrder = true, newest = 0, oldest = Infinity;
-  for (let n = 0; n < 12; n++) {
-    seen += t.rows.length;
-    for (const c of t.rows) { const at = utc(c.lastActivityAt); if (at === null) undated++; else { newest = Math.max(newest, at); oldest = Math.min(oldest, at); } if (at !== null && at >= since) recent.set(c.id, c); }
-    const times = t.rows.map((c) => utc(c.lastActivityAt) ?? 0), sorted = times.every((x, i) => !i || x <= times[i - 1]);
-    inOrder &&= sorted;
-    if (!t.rows.length || seen >= (t.totalRows ?? 0) || Math.max(...times) < since || !t.pagination?.skip?.name) break;
-    t = await table(`/customers?${[sort, `${encodeURIComponent(t.pagination.skip.name)}=${seen}`].filter(Boolean).join('&')}`);
-  }
+  // MPWR lists the most recently active customers first (Sean checked, 2026-12-22): read until the last few are older than we need.
+  const since = now - sinceDays * DAY, at = (c) => utc(c.lastActivityAt), isRecent = (c) => at(c) !== null && at(c) >= since;
+  const { rows, total, stuck, way } = await allMpwrRows((query) => table(`/customers${query}`), { maxPages: 40, enough: (all) => !all.slice(-10).some(isRecent) });
+  const recent = new Map(rows.filter(isRecent).map((c) => [c.id, c])), times = rows.map(at).filter((x) => x !== null);
   out.customers = recent.size;
-  // how much of the customer list this saw (counts and dates only), to tell "nobody signed" from "we missed them"
-  out.list = { total: t.totalRows ?? null, seen, undated, sort: sort || 'page default', in_order: inOrder, newest: newest ? localDay(newest) : null, oldest: Number.isFinite(oldest) ? localDay(oldest) : null };
+  // how much of the customer list this saw (counts and dates only). missing = there may be recent customers we couldn't reach.
+  out.list = { total, seen: rows.length, next_page: stuck ? 'STUCK' : way, undated: rows.length - times.length, newest: times.length ? localDay(Math.max(...times)) : null, oldest: times.length ? localDay(Math.min(...times)) : null,
+    ...(stuck && rows.slice(-10).some(isRecent) ? { missing: true } : {}) };
   const known = new Map(), ids = [...recent.keys()];
   for (let i = 0; i < ids.length; i += 100) {
     const { data, error } = await crm.from('waivers').select('provider_customer_id, signed_at').eq('provider', 'mpwr').in('provider_customer_id', ids.slice(i, i + 100));

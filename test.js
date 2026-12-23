@@ -19205,7 +19205,7 @@ async function testFareHarborBackup() {
   const all30 = Array.from({ length: 30 }, (_, i) => ({ shortId: "WO-" + i }));
   const paged = await M.allMpwrRows(async (q) => { pages.push(q); const s = Number(q.split("=")[1] || 0); return { rows: all30.slice(s, s + 25), totalRows: 30, pagination: { skip: { name: "skip" } } }; });
   const short = await M.allMpwrRows(async () => ({ rows: all30.slice(0, 25), totalRows: 30 }));
-  chk("mpwr: reads every page, and says so when it couldn't", paged.rows.length === 30 && paged.complete && pages.join() === ",?skip=25" && short.complete === false);
+  chk("mpwr: reads every page, and says so when it couldn't", paged.rows.length === 30 && paged.complete && pages.join() === ",?skip=25" && short.complete === false && short.stuck === true);
   // whole sync against fake Polaris pages: Rabbit Ears is found on the page and synced as its own fleet
   {
     const enc = (v) => { const arr = [], put = (x) => { const i = arr.push(null) - 1; arr[i] = Array.isArray(x) ? x.map(put) : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).map(([k, y]) => ["_" + put(k), put(y)])) : x; return i; }; put(v); return JSON.stringify(arr); };
@@ -19252,7 +19252,16 @@ async function testFareHarborBackup() {
     const q = (rows) => { const x = { eq: () => x, not: () => x, limit: async () => ({ data: [{ signed_at: "x" }], error: null }), in: async () => ({ data: rows, error: null }) }; return x; };
     const crm = { from: () => ({ select: () => q([{ provider_customer_id: people[1].id, signed_at: "2026-12-21T16:00:00Z" }]), upsert: async (r) => { saved.push(...r); return { error: null }; } }) };
     const [r] = await V.runWaiverSync(crm, [58, 58, null], { fetchImpl: page, token: "t", now, log: () => {} });
-    chk("waivers: reads only recent customers without a known waiver, newest first, each account once", r.customers === 2 && r.checked === 1 && saved.length === 1 && hit.filter((u) => /waivers/.test(u)).length === 1 && hit.some((u) => /sort=lastActivityAt%3Adesc/.test(u)), JSON.stringify([r, hit]));
+    chk("waivers: reads only recent customers without a known waiver, newest first, each account once", r.customers === 2 && r.checked === 1 && saved.length === 1 && hit.filter((u) => /waivers/.test(u)).length === 1 , JSON.stringify([r, hit]));
+    // a busy half hour: 60 signers, and a page that ignores "skip" on its own (what MPWR did until 2026-12-23)
+    const crowd = Array.from({ length: 400 }, (_, i) => ({ id: `${String(i).padStart(8, "0")}-0000-0000-0000-000000000000`, firstName: "A", lastName: "B", lastActivityAt: new Date(now - (i < 60 ? i * 30e3 : (i - 50) * 864e5)).toISOString() })), asked = [];
+    const list = (works) => async (url) => { const u = new URL(url), s = Number(u.searchParams.get("skip") || 0), l = Number(u.searchParams.get("limit") || 0); if (!/waivers/.test(url)) asked.push(u.search);
+      const rows = /waivers/.test(url) ? [{ id: "w" + url.slice(41, 49), createdDate: "2026-12-21T17:00:00Z" }] : works === "both" ? crowd.slice(l ? s : 0, (l ? s : 0) + (l || 25)) : works === "limit" ? crowd.slice(0, l || 25) : crowd.slice(0, 25);
+      return { ok: true, text: async () => enc({ "routes/customers/x": { data: { customersTable: { rows, totalRows: 400, pagination: { skip: { name: "skip" }, limit: { name: "limit" } } } } } }) }; };
+    const go = async (works) => { asked.length = 0; const [x] = await V.runWaiverSync({ from: () => ({ select: () => q([]), upsert: async () => ({ error: null }) }) }, [58], { fetchImpl: list(works), token: "t", now, log: () => {} }); return { ...x, asks: asked.length }; };
+    const both = await go("both"), lim = await go("limit"), none = await go("none");
+    chk("waivers: reads all 60 signers of a busy half hour, whichever way the page turns, then stops", both.customers === 60 && both.checked === 60 && both.asks <= 5 && both.list.next_page === "skip+limit" && lim.customers === 60 && lim.list.next_page === "limit" && lim.asks <= 5, JSON.stringify([both, lim]));
+    chk("waivers: if no next page can be read, it stops at once and says recent people may be missing", none.customers === 25 && none.list.next_page === "STUCK" && none.list.missing === true && none.asks === 4, JSON.stringify(none));
     const off = await V.runWaiverSync({ from: () => ({ select: () => { const x = { eq: () => x, not: () => x, limit: async () => ({ error: { message: "column missing" } }) }; return x; } }) }, [58], { fetchImpl: page, token: "t", now, log: () => {} });
     chk("waivers: does nothing until the database columns exist", off === null);
   }

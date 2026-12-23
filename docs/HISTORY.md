@@ -1139,6 +1139,9 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Polaris lists: turning the page works (waivers, work orders, reservations). MPWR ignored `skip` alone and sent page 1 each time,
+  so only the newest 25 rows were read; `allMpwrRows` now tries skip+limit, skip, limit and keeps the one that brings new rows, and logs
+  `next_page` (STUCK / `missing` if none does). Reservations read every page too (was the first only).
 - 2026-12-22 — Waivers: guests who sign the evening before now match (email / phone up to 14 days before, last name the day before); found
   waivers aren't cut to the booked number (passengers sign too). Sean checked MPWR: its customer list is newest-first and goes from Dec 21
   straight to Dec 11 at Steamboat, so most Dec 16-22 guests have no waiver there; how they signed is an open question for the team.
