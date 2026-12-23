@@ -652,6 +652,12 @@ export function seasonReport(daysMap, today) {
 
 // GET /guide/api/season — every day of the season with bookings. Managers: the whole season, past + future.
 // Guides / shop: from today on, only what they can see. Cached briefly (a season read is ~1–2k rows).
+/** Everything the first screens need, read once so the first person after an update doesn't wait: staff, tours, vans, units, season, today. */
+export async function warmGuide(deps) {
+  const today = localDate(deps.now ?? new Date(), GUIDE_TZ);
+  await Promise.all([loadDay(deps.crm, deps.db1, { date: today }), seasonDays(deps, seasonRange(today)), unitSuggestions(deps.crm)]);
+  await Promise.all([1, 2].map(n => loadDay(deps.crm, deps.db1, { date: addDays(today, n) })));
+}
 export async function handleGuideSeason(deps, { t, as = null }) {
   const a = await authed(deps, t); if (a.error) return a.error;
   const view = viewFor(a.me.access, as);
