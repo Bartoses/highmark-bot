@@ -19341,14 +19341,28 @@ async function testNumbers() {
       { pk: 1, status: "succeeded", type: "card", created_at: "2026-12-14T10:00:00-0700", initial_amount_paid: 50000, amount_paid: 30000, refunds: [{ created_at: "2026-12-15T10:00:00-0700", amount_refunded: 20000, is_cancelled: false }] },
       { pk: 2, status: "succeeded", type: "in-store", in_store_payment_type: "{\"pk\": 1, \"name\": \"Cash\"}", created_at: "2026-12-16T10:00:00-0700", initial_amount_paid: 10000 },
       { pk: 3, status: "succeeded", type: "card", created_at: "2026-11-01T10:00:00-0700", initial_amount_paid: 99999 }] } } },
-    { payments_old: [{ pk: 1, status: "succeeded", type: "card", created_at: "2026-12-14T10:00:00-0700", initial_amount_paid: 50000 }] }], w7.cur);
+    { raw_payload: { payments: [{ pk: 1, status: "succeeded", type: "card", created_at: "2026-12-14T10:00:00-0700", initial_amount_paid: 50000 }] } }], w7.cur);
   chk("numbers: money in = payments by their own date (full charge, refunds separate), cash named, outside the window and repeats skipped",
     pay.collected_cents === 60000 && pay.refunds_cents === 20000 && pay.net_cents === 40000 && pay.by_type.map(x => x.key).join() === "Card,Cash", JSON.stringify(pay));
   chk("numbers: sources in FareHarbor's words (online = website, staff = phone / in person), Polaris walk-ins merge in",
     N.sourceLike({ kind: "website", label: "Website" }).label === "Online (website)" && N.sourceLike({ kind: "direct", label: "Direct" }).label === "Staff (phone / in person)"
     && N.sourceLike({ kind: "mpwr", label: "Phone / walk-in" }).label === "Staff (phone / in person)" && N.sourceLike({ kind: "partner", label: "Moving Mountains" }).label === "Moving Mountains");
-  const slim = N.slimRow({ w_receipt_total: 100, o_receipt_total: null, w_pk: null, o_pk: 7, other: 1 });
-  chk("numbers: slim rows rebuild the booking from either payload shape", slim.raw_payload.booking.receipt_total === 100 && slim.raw_payload.booking.pk === 7 && slim.other === 1 && !("w_pk" in slim));
+  const big = { pk: 7, receipt_total: 100, availability: { pk: 5, start_at: "x", item: { pk: 9, name: "Grand Tour", description: "long" }, customer_type_rates: [1, 2] }, customers: [1] };
+  const wrapped = N.slimPayload({ booking: big }).booking, bare = N.slimPayload(big).booking;
+  chk("numbers: only the needed parts of a stored record are kept, from either shape", JSON.stringify(wrapped) === JSON.stringify(bare) && wrapped.receipt_total === 100 && wrapped.availability.item.name === "Grand Tour"
+    && !/customer_type_rates|description|customers/.test(JSON.stringify(wrapped)) && JSON.stringify(N.slimPayload(null)) === "{}");
+  {
+    // a pretend CRM with 3 bookings that counts how many stored records are read
+    let recordsRead = 0, stamp = "t1"; const rowsNow = () => [1, 2, 3].map(n => ({ fareharbor_pk: "#" + n, status: "booked", company: "coloradosledrentals", booked_at: "2026-12-15T18:00:00Z", start_at: "2026-12-20T18:00:00Z", customer_count: 1, updated_at: n === 3 ? stamp : "t1" }));
+    const from = (table) => { let cols = "", pks = null; const q = new Proxy({}, { get: (_t, k) => k === "select" ? (c) => { cols = c; return q; } : k === "in" ? (c, v) => { if (c === "fareharbor_pk") pks = v; return q; }
+      : k === "then" ? (ok) => { if (table !== "bookings") return ok({ data: [], error: null }); if (!pks) return ok({ data: /raw_payload/.test(cols) ? [] : rowsNow(), error: null });
+        recordsRead += pks.length; ok({ data: rowsNow().filter(r => pks.includes(r.fareharbor_pk)).map(r => ({ fareharbor_pk: r.fareharbor_pk, updated_at: r.updated_at, raw_payload: { booking: { pk: r.fareharbor_pk, receipt_total: 10000 } } })), error: null }); } : () => q }); return q; };
+    const db = { from }, at = { now: new Date("2026-12-19T19:00:00Z") }; N.clearNumbersCache();
+    const one = await N.computeNumbers({ crm: db, db1: db, ...at }, { range: "7", fresh: true }), r1 = recordsRead;
+    await N.computeNumbers({ crm: db, db1: db, ...at }, { range: "7", fresh: true }); const r2 = recordsRead; stamp = "t2";
+    await N.computeNumbers({ crm: db, db1: db, ...at }, { range: "7", fresh: true }); N.clearNumbersCache();
+    chk("numbers: each stored record is read once; a refresh reads only the booking that changed", one.sales.totals.total_cents === 30000 && r1 === 3 && r2 === 3 && recordsRead === 4, JSON.stringify([one.sales?.totals?.total_cents, r1, r2, recordsRead]));
+  }
   const todo = N.actOn({ owed: [{ name: "Austin", due_cents: 231900, ride_date: "2026-12-20" }], unassigned: [{ date: "2026-12-21", label: "Grand Tour" }], ga: { purchases_tracked: true, landing: [{ path: "(not set)", sessions: 90, engaged_pct: 10 }] } });
   chk("numbers: each to-do lists who or what, with the day to open; Google's '(not set)' is never called a page",
     todo.length === 2 && todo[0].items[0].label === "Austin owes $2,319 · rides Dec 20" && todo[0].items[0].date === "2026-12-20" && todo[1].items[0].label === "Dec 21 · Grand Tour", JSON.stringify(todo));
@@ -19359,7 +19373,7 @@ async function testNumbers() {
   // Database load (Supabase warning, 2026-12-22): warm-ups re-read this year only; last year's rows are kept for a day
   let heavy = 0;
   const q = { then: (ok) => ok({ data: [], error: null }) };
-  const chain = new Proxy(q, { get: (t, k) => (k === "then" ? t.then : k === "maybeSingle" || k === "single" ? async () => ({ data: null, error: null }) : k === "select" ? (c) => { if (/raw_payload/.test(String(c))) heavy++; return chain; } : () => chain) });
+  const chain = new Proxy(q, { get: (t, k) => (k === "then" ? t.then : k === "maybeSingle" || k === "single" ? async () => ({ data: null, error: null }) : k === "select" ? (c) => { if (/total_paid_cents|company, updated_at/.test(String(c))) heavy++; return chain; } : () => chain) });
   const fake = { from: () => chain };
   N.clearNumbersCache();
   const noon = { now: new Date("2026-12-19T19:00:00Z") };
