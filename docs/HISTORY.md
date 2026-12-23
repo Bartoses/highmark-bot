@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Settings: one list that says what's set and what's missing (tours, shuttle pickups, staff, recap email), each topic on its own short page;
+  rarely used fields are folded. "Save + next tour" walks through the tours that still need miles and stops. Leaving a form with unsaved changes asks
+  first, and uploading a route map no longer wipes what was typed. Managers don't need a home place and rentals don't need miles or stops. Sean's
+  pickup lead time "depends", so none is prefilled; he schedules guides in a Google Calendar or Sheet (not connected yet).
 - 2026-12-23 — Season tab: a month calendar (people per day, darker = busier) with a short list under it, instead of 60+ big cards (9 screens → about 2).
   The current month lists the coming days, another month lists that month. Managers see owed, pickups without a van and tours without a guide; the
   orange dot is only owed / van, because no guides are assigned in the app yet and every day would have one. BUSY = the 5 biggest coming days with 10+
