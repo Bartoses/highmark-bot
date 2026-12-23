@@ -19349,6 +19349,9 @@ async function testNumbers() {
     && N.sourceLike({ kind: "mpwr", label: "Phone / walk-in" }).label === "Staff (phone / in person)" && N.sourceLike({ kind: "partner", label: "Moving Mountains" }).label === "Moving Mountains");
   const slim = N.slimRow({ w_receipt_total: 100, o_receipt_total: null, w_pk: null, o_pk: 7, other: 1 });
   chk("numbers: slim rows rebuild the booking from either payload shape", slim.raw_payload.booking.receipt_total === 100 && slim.raw_payload.booking.pk === 7 && slim.other === 1 && !("w_pk" in slim));
+  const todo = N.actOn({ owed: [{ name: "Austin", due_cents: 231900, ride_date: "2026-12-20" }], unassigned: [{ date: "2026-12-21", label: "Grand Tour" }], ga: { purchases_tracked: true, landing: [{ path: "(not set)", sessions: 90, engaged_pct: 10 }] } });
+  chk("numbers: each to-do lists who or what, with the day to open; Google's '(not set)' is never called a page",
+    todo.length === 2 && todo[0].items[0].label === "Austin owes $2,319 · rides Dec 20" && todo[0].items[0].date === "2026-12-20" && todo[1].items[0].label === "Dec 21 · Grand Tour", JSON.stringify(todo));
   chk("numbers: the 'turn on FareHarbor GA' tip only shows for a busy period with no purchase events", !N.actOn({ ga: { purchases_tracked: false, totals: { sessions: { cur: 120 } }, landing: [] } }).length
     && N.actOn({ ga: { purchases_tracked: false, totals: { sessions: { cur: 900 } }, landing: [], events: [] } }).some(a => /Google Analytics setting/.test(a.text)));
   const quiet = await N.warmNumbers({}, { now: new Date("2026-12-19T09:00:00Z") });   // 2 am Mountain

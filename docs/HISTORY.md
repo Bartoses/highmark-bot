@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Numbers tab simplified (Sean: "always optimize for simplicity through the app"): from about 7 phone screens to under 2. Top = sales vs
+  last year, CSR vs REA, To do (tap for names), Coming up. Everything else is one row per topic that opens in place, one at a time. Each number
+  lives in one place. "Count by" moved into the Dates sheet; website + email tips live in their own topic; dropped on purpose: jump row, cities,
+  devices, sources table, "on site now". Fixed: Google's "(not set)" was shown as a page to fix. Next screen Sean wants simplified: Today.
 - 2026-12-23 — Numbers → Emails: "What guests did after the email" (`emailResults.js`, `GET /guide/api/email-results`, managers only, read only
   when opened). Per ride recap: buttons clicked (our own click log, scanners left out), photo page opened, booked again since. A repeat booking
   needs the same email or phone AND the same last name, because agencies use one address for many guests; it counts once, under the last email
