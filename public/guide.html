@@ -136,12 +136,13 @@
   .daynav button:disabled { opacity:.35; }
   .daynav .cur { background:#fff; color:var(--ink); }
   .nextcard { text-align:left; }
-  button.card.day { display:flex; justify-content:space-between; align-items:center; gap:10px; }
-  .day .dn { font-weight:800; font-size:16px; min-width:92px; }
-  .day.past { opacity:.6; }
-  .day.today { border:2px solid var(--acc); }
-  .locs { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
-  .loc { font-size:12px; font-weight:700; border-radius:999px; padding:2px 8px; background:#EEF1F4; color:var(--muted); white-space:nowrap; }
+  .cal { padding:10px; } .cnav { display:flex; justify-content:space-between; align-items:center; } .cnav b { font-size:18px; } .cnav button { width:44px; height:44px; border:0; background:none; font-size:26px; color:var(--acc); cursor:pointer; } .cnav button:disabled { opacity:.25; }
+  .cgrid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; } .cgrid em { font-style:normal; text-align:center; font-size:12px; font-weight:700; color:var(--muted); }
+  .cd { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; height:46px; border:0; border-radius:9px; padding:0; font:inherit; color:var(--muted); background:none; } .cd i { font-style:normal; font-size:11px; line-height:1.2; } .cd b { font-size:16px; line-height:1.1; }
+  button.cd { cursor:pointer; color:var(--ink); } .cd.h1 { background:#E3F0FB; } .cd.h2 { background:#B9D9F4; } .cd.h3 { background:#1670C2; color:#fff; } .cd.h4 { background:#0B3E70; color:#fff; } .cd.past { opacity:.45; } .cd.now { box-shadow:0 0 0 2px #fff, 0 0 0 4px var(--acc); }
+  .cal u { display:inline-block; width:9px; height:9px; border-radius:50%; background:#F59E0B; border:1.5px solid #fff; } .cd u { position:absolute; top:3px; right:3px; } .ckey { margin:10px 0 0; font-size:13px; }
+  .dlist { padding:0 14px; } .drow { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:56px; padding:10px 0; background:none; border:0; border-top:1px solid var(--line); font:inherit; color:inherit; text-align:left; cursor:pointer; } .dlist > .drow:first-child { border-top:0; }
+  .drow .meta { display:block; font-size:14px; } .drow .r { flex:none; text-align:center; min-width:52px; } .drow .r b { font-size:20px; } .drow .r .meta { font-size:12px; } .dflag { display:flex; flex-wrap:wrap; gap:2px 8px; font-size:12.5px; margin-top:2px; }
   h3.mo { font-size:14px; letter-spacing:.6px; text-transform:uppercase; color:var(--muted); margin:18px 0 6px; }
   .spin { display:inline-block; width:22px; height:22px; border:3px solid #D5DBE1; border-top-color:var(--acc); border-radius:50%; animation:sp .8s linear infinite; vertical-align:middle; margin-right:8px; }
   @keyframes sp { to { transform:rotate(360deg); } }
@@ -265,7 +266,7 @@
   var TEAM = null;
   try { TEAM = JSON.parse(localStorage.getItem("guideTeam") || "null"); } catch (e) { TEAM = null; }
   if (!T && TEAM && TEAM.code && TEAM.phone) T = "team:" + TEAM.code + ":" + TEAM.phone;
-  var S = { day: null, date: null, today: null, open: null, tab: "bookings", sub: "tours", admin: null, editTour: null, editStaff: null, uploading: 0, queue: [], drafts: {}, view: null, loc: null, season: false, seasonData: null, seasonTab: "days", editRun: null, num: null, numRange: (function () { try { var v = localStorage.getItem('numRange'); return ['yesterday', '7', '28', 'season', 'year'].indexOf(v) > -1 ? v : '7'; } catch (e) { return '7'; } })(), numBasis: (function () { try { return localStorage.getItem('numBasis') === 'ride' ? 'ride' : 'made'; } catch (e) { return 'made'; } })(), numBrand: (function () { try { var v = localStorage.getItem('numBrand'); return v === 'csr' || v === 'rea' ? v : 'all'; } catch (e) { return 'all'; } })(), numFrom: null, numTo: null, loadedAt: 0, snow: null, snowAt: 0, snowOpen: null, snowMore: false };
+  var S = { day: null, date: null, today: null, open: null, tab: "bookings", sub: "tours", admin: null, editTour: null, editStaff: null, uploading: 0, queue: [], drafts: {}, view: null, loc: null, season: false, seasonData: null, seasonTab: "days", editRun: null, num: null, numRange: (function () { try { var v = localStorage.getItem('numRange'); return ['yesterday', '7', '28', 'season', 'year'].indexOf(v) > -1 ? v : '7'; } catch (e) { return '7'; } })(), numBasis: (function () { try { return localStorage.getItem('numBasis') === 'ride' ? 'ride' : 'made'; } catch (e) { return 'made'; } })(), numBrand: (function () { try { var v = localStorage.getItem('numBrand'); return v === 'csr' || v === 'rea' ? v : 'all'; } catch (e) { return 'all'; } })(), numFrom: null, numTo: null, loadedAt: 0, snow: null, snowAt: 0, snowOpen: null, snowMore: false, seaMonth: null };
   var $ = function (id) { return document.getElementById(id); };
   var esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); };
   var COND = [["fresh_snow", "Fresh snow"], ["bluebird", "Bluebird"], ["snowing", "Snowing"], ["windy", "Windy"], ["cold", "Cold"]];
@@ -599,40 +600,53 @@
   // ── season / upcoming: every day with bookings (managers: the whole season, past + future) ──
   function renderSeason() {
     var mgr = S.view === "manager";
-    $("hd").innerHTML = headerTop((mgr ? "Season" : "Upcoming") + (S.seasonData ? " " + S.seasonData.season.label : "")) +
-      "<div class='sub' style='margin-top:2px'><span>" + (mgr ? "Every day with bookings, past and future" : "Days with bookings for you") + "</span></div>" +
-      (mgr ? "<button class='linkbtn' id='seasonNums' type='button'>📊 Season numbers →</button>" : "");
+    $("hd").innerHTML = headerTop((mgr ? "Season" : "Upcoming") + (S.seasonData ? " " + S.seasonData.season.label : ""));
     wireHeader();
-    if ($("seasonNums")) $("seasonNums").onclick = function () { S.numRange = "season"; S.numBasis = "ride"; S.num = null; goTab("numbers"); };
     $("bar").hidden = true;
     if (!S.seasonData || S.seasonData.view !== S.view) {
       $("main").innerHTML = "<div class='empty'><span class='spin'></span>Loading the season…</div>";
       api("GET", "/guide/api/season").then(function (j) { S.seasonData = j; if (S.tab === "season") renderSeason(); }).catch(function (e) { $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
       return;
     }
-    var sd = S.seasonData, days = sd.days.filter(function (x) { return !S.loc || x.by_location[S.loc] || (!mgr && x.mine); });
-    var tot = days.reduce(function (s, x) { s.b += x.bookings; s.r += x.people; return s; }, { b: 0, r: 0 });
-    var counts = {}; sd.days.forEach(function (x) { Object.keys(x.by_location).forEach(function (k) { counts[k] = (counts[k] || 0) + 1; }); });
-    var h = "<div class='chips' style='margin:0 0 10px'><button class='chip' data-loc='' aria-pressed='" + (S.loc === "") + "'>All · " + sd.days.length + "</button>" +
-      (sd.locations || []).map(function (l) { return "<button class='chip' data-loc='" + l.key + "' aria-pressed='" + (S.loc === l.key) + "'>" + esc(l.label) + " · " + (counts[l.key] || 0) + "</button>"; }).join("") + "</div>";
-    h += "<p class='meta' style='margin:2px 0 4px'>" + days.length + " day" + (days.length === 1 ? "" : "s") + " · " + tot.b + " bookings · " + tot.r + " people" +
-      (sd.next ? " · next: " + esc(relDay(sd.next.date)) : "") + "</p>";
-    if (!days.length) h += "<div class='empty'>No bookings " + (mgr ? "this season" : "coming up") + (S.loc ? " at " + esc(locLabel(S.loc)) : "") + " yet.</div>";
-    var month = "", anchor = null;
-    days.forEach(function (x) {
-      var m = new Date(x.date + "T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" });
-      if (m !== month) { h += "<h3 class='mo'>" + esc(m) + "</h3>"; month = m; }
-      if (!anchor && x.date >= sd.today) anchor = x.date;
-      var locs = (sd.locations || []).filter(function (l) { return x.by_location[l.key]; }).map(function (l) { return "<span class='loc'>" + esc(l.label) + " " + x.by_location[l.key] + "</span>"; }).join("");
-      h += "<button class='card day" + (x.date < sd.today ? " past" : "") + (x.date === sd.today ? " today" : "") + "' data-day='" + x.date + "' id='d" + x.date + "'>" +
-        "<div><div class='dn'>" + esc(x.date === sd.today ? "Today" : x.date === addD(sd.today, 1) ? "Tomorrow" : dayName(x.date)) + "</div>" +
-        "<div class='meta'>" + x.bookings + " booking" + (x.bookings === 1 ? "" : "s") + " · " + x.people + " people" + (x.first ? " · first " + esc(time(x.first.start_at)) : "") + (x.total_cents != null ? " · <b>" + money(x.total_cents) + "</b>" + (x.due_cents ? " <span class='owe'>(" + money(x.due_cents) + " owed)</span>" : "") : "") + "</div>" +
-        "<div class='locs'>" + locs + "</div></div>" + (x.mine ? "<span class='pill mine'>" + x.mine + " MINE</span>" : "<span class='meta'>›</span>") + "</button>";
-    });
+    // Layout (Sean, 2026-12-23): one month as a calendar (people per day, darker = busier), then a short list. The current month lists the
+    // coming days; any other month lists that month. Everything follows the place filter.
+    var sd = S.seasonData, sum = function (x) { var o = { people: 0, bookings: 0, total_cents: 0, due_cents: 0, no_guide: 0, no_van: 0 };
+      Object.keys(x.split || {}).forEach(function (k) { if (!S.loc || k === S.loc) Object.keys(o).forEach(function (f) { o[f] += x.split[k][f] || 0; }); }); return o; };
+    var places = (sd.locations || []).filter(function (l) { return S.loc === l.key || sd.days.some(function (x) { return x.by_location[l.key]; }); });
+    var days = sd.days.filter(function (x) { return !S.loc || x.by_location[S.loc]; }).map(function (x) { return Object.assign({}, x, sum(x)); }), by = {}; days.forEach(function (x) { by[x.date] = x; });
+    var ahead = days.filter(function (x) { return x.date >= sd.today; });
+    var ranked = ahead.filter(function (x) { return x.people >= 10; }).sort(function (a, b) { return b.people - a.people || a.date.localeCompare(b.date); }), cutAt = ranked.length ? ranked[Math.min(4, ranked.length - 1)].people : Infinity;
+    var busiest = function (x) { return x.date >= sd.today && x.people >= 10 && x.people >= cutAt; }, needs = function (x) { return mgr && x.date >= sd.today && (x.due_cents || x.no_van || x.no_guide); };
+    var first = (mgr ? sd.season.from : sd.today).slice(0, 7), last = sd.season.to.slice(0, 7), mon = S.seaMonth && S.seaMonth >= first && S.seaMonth <= last ? S.seaMonth : sd.today.slice(0, 7) < first ? first : sd.today.slice(0, 7);
+    var step = function (n) { var d = new Date(mon + "-15T12:00:00Z"); d.setUTCMonth(d.getUTCMonth() + n); return d.toISOString().slice(0, 7); }, monName = function (m) { return new Date(m + "-15T12:00:00Z").toLocaleDateString("en-US", { month: "long", year: "numeric", timeZone: "UTC" }); };
+    var h = places.length > 1 || S.loc ? "<div class='chips scroll'><button class='chip' data-loc='' aria-pressed='" + (S.loc === "") + "'>All places</button>" +
+      places.map(function (l) { return "<button class='chip' data-loc='" + l.key + "' aria-pressed='" + (S.loc === l.key) + "'>" + esc(l.label) + "</button>"; }).join("") + "</div>" : "";
+    // the calendar
+    var inMon = days.filter(function (x) { return x.date.slice(0, 7) === mon; }), tot = inMon.reduce(function (t, x) { t.b += x.bookings; t.p += x.people; t.c += x.total_cents; return t; }, { b: 0, p: 0, c: 0 });
+    var max = Math.max.apply(null, days.map(function (x) { return x.people; }).concat([1])), blanks = new Date(mon + "-01T12:00:00Z").getUTCDay(), len = new Date(Date.UTC(Number(mon.slice(0, 4)), Number(mon.slice(5, 7)), 0)).getUTCDate(), cells = "";
+    for (var i = 0; i < blanks; i++) cells += "<span></span>";
+    for (var n = 1; n <= len; n++) {
+      var d = mon + "-" + (n < 10 ? "0" : "") + n, x = by[d], cls = "cd" + (d === sd.today ? " now" : "") + (d < sd.today ? " past" : "");
+      cells += x ? "<button class='" + cls + " h" + Math.max(1, Math.ceil(4 * x.people / max)) + "' data-day='" + d + "' aria-label='" + esc(dayName(d) + ", " + n1(x.bookings, "booking") + ", " + x.people + " people" + (needs(x) ? ", needs something" : "")) + "'><i>" + n + "</i><b>" + x.people + "</b>" + (needs(x) && (x.due_cents || x.no_van) ? "<u></u>" : "") + "</button>" : "<span class='" + cls + "'><i>" + n + "</i></span>";
+    }
+    h += "<div class='card cal'><div class='cnav'><button data-mon='" + step(-1) + "' aria-label='Previous month'" + (step(-1) < first ? " disabled" : "") + ">‹</button><b>" + esc(monName(mon)) + "</b><button data-mon='" + step(1) + "' aria-label='Next month'" + (step(1) > last ? " disabled" : "") + ">›</button></div>" +
+      "<p class='meta' style='margin:0 0 8px;text-align:center'>" + (tot.b ? n1(tot.b, "booking") + " · " + tot.p + " people" + (mgr ? " · " + money(tot.c) : "") : "No bookings yet") + "</p>" +
+      "<div class='cgrid'>" + ["S", "M", "T", "W", "T", "F", "S"].map(function (w) { return "<em>" + w + "</em>"; }).join("") + cells + "</div>" +
+      "<p class='meta ckey'>The number is people. Darker = busier." + (mgr ? " <u></u> = money owed or a pickup without a van." : "") + "</p></div>";
+    // the list
+    var row = function (x) {
+      var f = mgr && x.date >= sd.today ? [x.due_cents ? "<span class='owe'>" + money(x.due_cents) + " owed</span>" : "", x.no_van ? "<span>🚐 " + x.no_van + (x.no_van === 1 ? " needs" : " need") + " a van</span>" : "", x.no_guide ? "<span>🧑‍🏫 " + x.no_guide + " without a guide</span>" : ""].filter(Boolean) : [];
+      return "<button class='drow' data-day='" + x.date + "'><span><b>" + esc(x.date === sd.today ? "Today" : x.date === addD(sd.today, 1) ? "Tomorrow" : dayName(x.date)) + "</b>" + (busiest(x) ? " <span class='pill started'>BUSY</span>" : "") + (x.mine ? " <span class='pill mine'>" + x.mine + " YOURS</span>" : "") +
+        "<span class='meta'>" + n1(x.bookings, "booking") + (x.first && !S.loc ? ", first at " + esc(time(x.first.start_at)) : "") + "</span>" + (f.length ? "<span class='dflag'>" + f.join("") + "</span>" : "") + "</span><span class='r'><b>" + x.people + "</b><span class='meta'>" + (x.people === 1 ? "person" : "people") + "</span></span></button>"; };
+    var thisMon = mon === sd.today.slice(0, 7), list = thisMon ? ahead : inMon, show = thisMon ? 7 : list.length;
+    h += "<h2>" + (thisMon ? "Coming up" : esc(monName(mon).split(" ")[0])) + "</h2>" + (list.length ? "<div class='card dlist'>" + list.slice(0, show).map(row).join("") + (list.length > show ? "<details class='more'><summary>" + (list.length - show) + " more days this season</summary>" + list.slice(show).map(row).join("") + "</details>" : "") + "</div>"
+      : "<div class='card'><p class='meta' style='margin:0'>No bookings " + (thisMon ? "coming up" : "in " + esc(monName(mon).split(" ")[0])) + (S.loc ? " at " + esc(locLabel(S.loc)) : "") + ".</p></div>");
+    if (mgr) h += "<button class='card navrow' id='seasonNums'><i>📊</i><span><b>Season numbers</b><span class='meta'>Sales compared with last season</span></span><em>›</em></button>";
     $("main").innerHTML = h;
     each("[data-loc]", function (c) { c.onclick = function () { S.loc = c.getAttribute("data-loc"); store.set("guideLoc", S.loc); renderSeason(); }; });
+    each("[data-mon]", function (b) { b.onclick = function () { S.seaMonth = b.getAttribute("data-mon"); renderSeason(); }; });
     each("[data-day]", function (b) { b.onclick = function () { S.tab = "bookings"; S.open = null; load(b.getAttribute("data-day")).then(function () { scrollTo(0, 0); }); }; });
-    if (anchor && mgr && $("d" + anchor)) $("d" + anchor).scrollIntoView({ block: "center" });   // the whole season: start at today / the next day
+    if ($("seasonNums")) $("seasonNums").onclick = function () { S.numRange = "season"; S.numBasis = "ride"; S.num = null; goTab("numbers"); };
   }
 
   function srcLabel(src) { return src ? src.label + (src.agent ? " · " + src.agent : "") + (src.ref ? " (" + src.ref + ")" : "") : ""; }

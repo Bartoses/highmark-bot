@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-23 — Season tab: a month calendar (people per day, darker = busier) with a short list under it, instead of 60+ big cards (9 screens → about 2).
+  The current month lists the coming days, another month lists that month. Managers see owed, pickups without a van and tours without a guide; the
+  orange dot is only owed / van, because no guides are assigned in the app yet and every day would have one. BUSY = the 5 biggest coming days with 10+
+  people. Fixed: with a place picked, a day still showed the money and people of every place (`daySplit`).
 - 2026-12-23 — Snow tab reflow (Sean's picks): the first page compares every spot in one list (ground, new, next 24 h, next 7 days, avalanche, feels +
   gusts), his main spots first (`SNOW_MAIN`), a short mountain strip on top. Tap a spot for its own page; trail grooming is its own page too.
   Fixed: "Storm coming … most on Fri" looked at 3 days while the storm total runs into the 4th morning, so it could name the wrong day.
