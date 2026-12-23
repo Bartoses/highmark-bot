@@ -320,48 +320,58 @@ export function fieldNames(v, depth = 0) {
 }
 
 // Every row of a list page. getPage(query) returns that page's table; the page itself names its skip / limit parameters.
+// MPWR ignored "skip" alone (2026-12-23: page 1 came back every time), so each way of asking is tried until one brings NEW rows, then kept.
+// enough(rows): stop early once the caller has what it needs (page 2 is always tried, so a broken "next page" shows up on quiet days too).
 // complete = false when Polaris says there are more rows than we could read, so callers never treat a missing row as gone.
-export async function allMpwrRows(getPage, maxPages = 20) {
-  const first = await getPage('');
-  const rows = [...first.rows], total = Number.isFinite(first.totalRows) ? first.totalRows : null, skip = first.pagination?.skip?.name;
-  for (let n = 1; total !== null && rows.length < total && skip && n < maxPages; n++) {
-    const more = (await getPage(`?${encodeURIComponent(skip)}=${rows.length}`)).rows;
-    const have = new Set(rows.map((r) => r?.id ?? r?.shortId)), fresh = more.filter((r) => !have.has(r?.id ?? r?.shortId));
-    if (!fresh.length) break;
-    rows.push(...fresh);
+// stuck = true when there was a next page and no way of asking brought it.
+export async function allMpwrRows(getPage, { maxPages = 20, enough = null } = {}) {
+  const first = await getPage(''), key = (r) => r?.id ?? r?.shortId ?? JSON.stringify(r);
+  const rows = [...first.rows], have = new Set(rows.map(key)), total = Number.isFinite(first.totalRows) ? first.totalRows : null, size = rows.length || 25;
+  const K = first.pagination?.skip?.name, L = first.pagination?.limit?.name, q = (o) => `?${Object.entries(o).map(([k, v]) => `${encodeURIComponent(k)}=${v}`).join('&')}`;
+  const ways = [
+    ...(K && L ? [['skip+limit', (n) => q({ [K]: n, [L]: size })]] : []),
+    ...(K ? [['skip', (n) => q({ [K]: n })]] : []),
+    ...(L ? [['limit', (n) => q({ [L]: n <= 50 ? 100 : n + 100 })]] : []),
+  ];
+  let way = null, pages = 1, stuck = false;
+  while (total !== null && rows.length < total && pages < maxPages && !(pages > 1 && enough?.(rows))) {
+    let got = 0;
+    for (const w of way ? [way] : ways) {
+      let more = [];
+      try { more = (await getPage(w[1](rows.length))).rows; } catch (e) { if (way) throw e; }      // a way of asking the page refuses: try the next
+      for (const r of more) if (!have.has(key(r))) { have.add(key(r)); rows.push(r); got++; }
+      if (got) { way = w; break; }
+    }
+    pages++;
+    if (!got) { stuck = true; break; }
   }
-  return { rows, complete: total === null || rows.length >= total, total };
+  return { rows, complete: total === null || rows.length >= total, total, stuck, way: way?.[0] ?? null };
 }
 
 async function fetchOrders(outfitterId, token, daysAhead = FETCH_DAYS_AHEAD) {
-  const url = `${MPWR_BASE}/orders.data?dateRange=${buildDateRangeParam(daysAhead)}`;
-  const res = await fetch(url, {
-    headers: {
-      'Accept':          '*/*',
-      'Cookie':          `__xauth=Bearer ${token}; __outfitter_session=${outfitterId}`,
-      'Referer':         `${MPWR_BASE}/orders`,
-      'Sec-Fetch-Mode':  'cors',
-      'Sec-Fetch-Site':  'same-origin',
-    },
-  });
-
-  if (!res.ok) {
-    const text = await res.text().catch(() => '');
-    throw new Error(`MPWR orders fetch ${res.status} for outfitter ${outfitterId}: ${text.slice(0, 200)}`);
-  }
-
-  const raw     = await res.text();
-  const decoded = decodeTurboStream(raw);
-
-  // Navigate: root → route key → data → the page's table → rows
-  // (the page moved from …/orders/index to …/orders/_layout in Dec 2026, so any orders route holding a table counts)
-  const rows     = Object.entries(decoded ?? {}).filter(([k]) => /_customer-orders\/orders\//.test(k)).map(([, r]) => mpwrTable(r?.data)).find(Boolean)?.rows;
-
-  if (!Array.isArray(rows)) {
-    console.warn(`[mpwrSync] No reservation list found for outfitter ${outfitterId}. Page: ${fieldNames(Object.fromEntries(Object.entries(decoded ?? {}).filter(([k]) => /order/i.test(k)))).slice(0, 1500)} All: ${Object.keys(decoded ?? {}).join(', ').slice(0, 400)}`);
-    return [];
-  }
-
+  const range = `dateRange=${buildDateRangeParam(daysAhead)}`;
+  const page = async (query) => {
+    const res = await fetch(`${MPWR_BASE}/orders.data?${range}${query ? `&${query.slice(1)}` : ''}`, {
+      headers: {
+        'Accept':          '*/*',
+        'Cookie':          `__xauth=Bearer ${token}; __outfitter_session=${outfitterId}`,
+        'Referer':         `${MPWR_BASE}/orders`,
+        'Sec-Fetch-Mode':  'cors',
+        'Sec-Fetch-Site':  'same-origin',
+      },
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => '');
+      throw new Error(`MPWR orders fetch ${res.status} for outfitter ${outfitterId}: ${text.slice(0, 200)}`);
+    }
+    const decoded = decodeTurboStream(await res.text());
+    // (the page moved from …/orders/index to …/orders/_layout in Dec 2026, so any orders route holding a table counts)
+    const table = Object.entries(decoded ?? {}).filter(([k]) => /_customer-orders\/orders\//.test(k)).map(([, r]) => mpwrTable(r?.data)).find(Boolean);
+    if (!table) console.warn(`[mpwrSync] No reservation list found for outfitter ${outfitterId}. Page: ${fieldNames(Object.fromEntries(Object.entries(decoded ?? {}).filter(([k]) => /order/i.test(k)))).slice(0, 1500)} All: ${Object.keys(decoded ?? {}).join(', ').slice(0, 400)}`);
+    return table ?? { rows: [] };
+  };
+  const { rows, complete, total } = await allMpwrRows(page);
+  if (!complete) console.warn(`[mpwrSync] outfitter ${outfitterId}: read ${rows.length} of ${total} reservations`);
   return rows;
 }
 
