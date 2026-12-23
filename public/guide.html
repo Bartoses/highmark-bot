@@ -329,7 +329,16 @@
     if (body) opts.body = JSON.stringify(Object.assign({ t: T, as: S.view }, body));
     var url = path + (method === "GET" ? (path.indexOf("?") > -1 ? "&" : "?") + "t=" + encodeURIComponent(T) + (S.view ? "&as=" + S.view : "") : "");
     if (!silent) busy(1);
-    return fetch(url, opts).finally(function () { if (!silent) busy(-1); }).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || "Something went wrong"); e.status = r.status; throw e; } return j; }); });
+    // reading never waits forever: a day or the season gets 10 seconds and one quiet second try, slower reports get a minute
+    var quick = method === "GET" && /\/api\/(day|season)\b/.test(path);
+    var once = function () {
+      var ac = method === "GET" && window.AbortController ? new AbortController() : null, tm = ac && setTimeout(function () { ac.abort(); }, quick ? 10e3 : 60e3);
+      return fetch(url, ac ? Object.assign({ signal: ac.signal }, opts) : opts).then(function (r) { return r.json().catch(function (x) { if (ac && ac.signal.aborted) throw x; return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || "Something went wrong"); e.status = r.status; throw e; } return j; }); })
+        .finally(function () { clearTimeout(tm); });
+    };
+    return once().catch(function (e) { if (quick && (!e.status || e.status >= 500)) return once(); throw e; })
+      .catch(function (e) { throw e.status || method !== "GET" ? e : new Error("Couldn't reach the server. Check your signal and try again."); })
+      .finally(function () { if (!silent) busy(-1); });
   }
   var pending = 0;
   function busy(n) { pending = Math.max(0, pending + n); $("busy").style.display = pending ? "block" : "none"; }
@@ -363,9 +372,9 @@
   // ── load + routing ──
   function typing() { var a = document.activeElement; return !!(a && /INPUT|TEXTAREA|SELECT/.test(a.tagName) && a.closest && a.closest("#main")); }
   function prefetch(date) {
-    if (!date || !S.view || DAYC[dayKey(date)] || prefetch.busy[date]) return;
-    prefetch.busy[date] = 1;
-    api("GET", "/guide/api/day?d=" + date, null, true).then(function (j) { DAYC[dayKey(j.date)] = j; }).catch(function () {}).then(function () { delete prefetch.busy[date]; });
+    var key = dayKey(date), into = DAYC;          // a save swaps DAYC, so a copy fetched before the save is dropped
+    if (!date || !S.view || DAYC[key]) return Promise.resolve();
+    return prefetch.busy[key] || (prefetch.busy[key] = api("GET", "/guide/api/day?d=" + date, null, true).then(function (j) { into[key] = j; }).catch(function () {}).then(function () { delete prefetch.busy[key]; }));
   }
   prefetch.busy = {};
   function warmUp(j) {     // after a day shows: the days either side, the next booking day, and the season list
@@ -392,12 +401,17 @@
     var cached = kept ? kept.j : !fresh && date && S.view && DAYC[dayKey(date)];
     if (kept) S.loadedAt = kept.at;
     if (kept && START_TAB === "numbers" && S.view === "manager") { START_TAB = null; S.tab = "numbers"; }
+    // The tap always shows at once: the new day opens right away, with its bookings filled in when they arrive.
+    var turn = ++load.turn, waited = S.wait, wait = !cached && date && S.view && S.day && (date !== S.day.date || !S.day.me || S.day.me.view !== S.view);
+    S.wait = wait ? { date: date } : null;
     if (cached) { S.day = cached; S.date = cached.date; S.today = cached.today; render(); }
+    else if (date && S.day) { S.date = date; if (wait || waited) { render(); if (wait) scrollTo(0, 0); } }
     var q = [date ? "d=" + date : "", fresh ? "fresh=1" : ""].filter(Boolean).join("&");
-    return api("GET", "/guide/api/day" + (q ? "?" + q : ""), null, !!cached).then(function (j) {
-      S.loadedAt = Date.now();
+    var ask = function () { return api("GET", "/guide/api/day" + (q ? "?" + q : ""), null, !!cached); }, early = wait && prefetch.busy[dayKey(date)];
+    return (early ? early.then(function () { return DAYC[dayKey(date)] || ask(); }) : ask()).then(function (j) {
       if (S.view && j.me && j.me.view === S.view) DAYC[dayKey(j.date)] = j;
-      if (cached && S.date !== j.date) return;                   // moved on to another day meanwhile
+      if (turn !== load.turn) return;                            // moved on to another day meanwhile
+      S.loadedAt = Date.now(); S.wait = null;
       dayKeep(j);
       if (first && S.view && ((j.me && j.me.views) || []).indexOf(S.view) < 0) { S.view = null; kept = cached = null; }   // role changed since
       if (cached && typing()) { S.day = j; return; }              // don't redraw under someone typing
@@ -415,7 +429,9 @@
       warmUp(j);
     }).catch(function (e) {
       if (T.indexOf("team:") === 0 && (e.status === 401 || e.status === 403)) { try { localStorage.removeItem("guideTeam"); localStorage.removeItem("guideDay"); } catch (x) {} T = ""; S.view = null; S.day = null; return renderTeamCode(e.message); }
-      if (cached) return toast(e.status ? e.message : "No signal. Showing the copy from " + clock(S.loadedAt || Date.now()) + ".");   // keep what is on screen
+      if (turn !== load.turn) return;
+      if (S.wait) { S.wait.err = e.message; return render(); }
+      if (cached || (S.day && S.day.date === S.date)) return toast(e.status ? e.message : "No signal. Showing the copy from " + clock(S.loadedAt || Date.now()) + ".");   // keep what is on screen
       $("hd").innerHTML = "<h1>Ride Log</h1>";
       $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>";
     });
@@ -447,6 +463,7 @@
     nav.innerHTML = navItems().map(function (t) { return "<button data-nav='" + t[0] + "'" + (S.tab === t[0] ? " aria-current='page'" : "") + "><span class='i' aria-hidden='true'>" + t[1] + "</span>" + t[2] + "</button>"; }).join("");
     each("[data-nav]", function (b) { b.onclick = function () { goTab(b.getAttribute("data-nav")); }; });
   }
+  load.turn = 0;
   function goTab(tab) {
     var again = S.tab === tab;
     S.tab = tab; S.open = null; S.editTour = null; S.editStaff = null; S.editRun = null; S.snowOpen = null; S.editPlace = null; S.sub = null; S.dirtyForm = false;
@@ -522,6 +539,13 @@
     $("prevD").onclick = function () { load(addD(S.date, -1)); };
     $("nextD").onclick = function () { load(addD(S.date, 1)); };
     $("todayD").onclick = function () { if (S.date !== S.today) load(S.today); };
+    if (S.wait) {
+      $("bar").hidden = true;
+      $("main").innerHTML = S.wait.err ? "<div class='card'><b>" + esc(dayName(S.date)) + " didn't load</b><p class='meta'>" + esc(S.wait.err) + "</p><button class='btn primary' id='dayTry'>Try again</button></div>"
+        : "<div class='empty'><span class='spin'></span>Loading " + esc(dayName(S.date)) + "…</div>";
+      if ($("dayTry")) $("dayTry").onclick = function () { load(S.date); };
+      return;
+    }
     var allDeps = S.day.departures || [];
     var counts = {}; allDeps.forEach(function (d) { counts[d.location] = (counts[d.location] || 0) + 1; });
     // Layout (Sean, 2026-12-23): bookings first, everything else below. Only places with rides that day get a button, and only when there's a choice.
@@ -604,7 +628,7 @@
     $("bar").hidden = true;
     if (!S.seasonData || S.seasonData.view !== S.view) {
       $("main").innerHTML = "<div class='empty'><span class='spin'></span>Loading the season…</div>";
-      api("GET", "/guide/api/season").then(function (j) { S.seasonData = j; if (S.tab === "season") renderSeason(); }).catch(function (e) { $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
+      api("GET", "/guide/api/season").then(function (j) { S.seasonData = j; if (S.tab === "season") renderSeason(); }).catch(function (e) { if (S.tab === "season") $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
       return;
     }
     // Layout (Sean, 2026-12-23): one month as a calendar (people per day, darker = busier), then a short list. The current month lists the
@@ -645,6 +669,8 @@
     each("[data-loc]", function (c) { c.onclick = function () { S.loc = c.getAttribute("data-loc"); store.set("guideLoc", S.loc); renderSeason(); }; });
     each("[data-mon]", function (b) { b.onclick = function () { S.seaMonth = b.getAttribute("data-mon"); renderSeason(); }; });
     each("[data-day]", function (b) { b.onclick = function () { S.tab = "bookings"; S.open = null; load(b.getAttribute("data-day")).then(function () { scrollTo(0, 0); }); }; });
+    // the next few days are what gets tapped most: have them ready, one at a time
+    ahead.slice(0, 4).reduce(function (p, x) { return p.then(function () { return prefetch(x.date); }); }, Promise.resolve());
     if ($("seasonNums")) $("seasonNums").onclick = function () { S.numRange = "season"; S.numBasis = "ride"; S.num = null; goTab("numbers"); };
   }
 
@@ -1063,7 +1089,7 @@
     if (S.tab === "numbers") { if (force && S.after) S.after.at = 0; return loadNumbers(!!force); }
     if (S.tab === "snow") return loadSnow(!!force);
     if (S.tab === "season") { S.seasonData = null; return renderSeason(); }
-    if (S.tab === "bookings") { DAYC = {}; return load(S.date, true).then(function () { if (force) toast("Up to date"); }); }
+    if (S.tab === "bookings") { DAYC = {}; return load(S.date, true).then(function () { if (force && !S.wait && Date.now() - S.loadedAt < 3000) toast("Up to date"); }); }
   }
   document.addEventListener("click", function (e) { if (e.target && e.target.id === "refreshB") refreshNow(true); });
   function autoRefresh() { if (document.visibilityState === "visible" && topLevel() && !typing() && Date.now() - (S.loadedAt || 0) > 60000) refreshNow(false); }
