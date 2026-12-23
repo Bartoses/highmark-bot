@@ -1178,7 +1178,7 @@
       "</div>";
     var gt = [], gOn = null; (r.grooming || []).forEach(function (a) { a.trails.forEach(function (t) { if ((t.places || []).indexOf(p.key) > -1) { gt.push(t); gOn = a.reported_on; } }); });
     if (gt.length) { var gn = gt.filter(function (t) { return t.groomed !== "no"; });
-      h += "<button class='linkb strong' id='goGroom' type='button' style='margin-top:6px;text-align:left;padding-left:0'>🚜 " + (gn.length ? esc(gn.slice(0, 2).map(function (t) { return trailName(t.name).replace(/^(FS|FR|FSR)\s*\d+\s+/, ""); }).join(", ")) + " groomed" + (gn[0].groomed_on ? " " + esc(dayAgo(gn[0].groomed_on)) : "") : "No grooming reported" + (gOn ? " (report from " + esc(dayAgo(gOn)) + ")" : "")) + " ›</button>"; }
+      h += "<button class='linkb strong' id='goGroom' type='button' style='margin-top:6px;text-align:left;padding-left:0'>🚜 " + (gn.length ? esc(gn.slice(0, 2).map(function (t) { return String(t.name).replace(/^(FS|FR|FSR)\s*\d+\s+/, ""); }).join(", ")) + " groomed" + (gn[0].groomed_on ? " " + esc(dayAgo(gn[0].groomed_on)) : "") : "No grooming reported" + (gOn ? " (report from " + esc(dayAgo(gOn)) + ")" : "")) + " ›</button>"; }
     if (cams.length) h += "<div class='camrow'>" + cams.map(function (l) { return "<a class='camb' href='" + esc(l.url) + "' target='_blank' rel='noopener'>📷 " + esc(l.label) + "</a>"; }).join("") + "</div>";
     if (p.now && (p.now.wind_mph != null || p.now.feels_f != null)) h += "<div class='meta' style='margin-top:4px'>Feels " + deg(p.now.feels_f) + " · wind " + (p.now.wind_mph == null ? "—" : p.now.wind_mph + " mph") + (p.now.gust_mph ? ", gusts " + p.now.gust_mph : "") +
 "</div>";
