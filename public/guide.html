@@ -268,6 +268,9 @@
   var START_TAB = new URLSearchParams(location.search).get("tab");   // the morning text's link opens Numbers (managers)
   var TEAM = null;
   try { TEAM = JSON.parse(localStorage.getItem("guideTeam") || "null"); } catch (e) { TEAM = null; }
+  // Staff link: /guide#team=<code>. The part after # never reaches the server or its logs; it stays in the address so a home-screen icon keeps working.
+  var LINK_CODE = ""; try { LINK_CODE = decodeURIComponent((/^#team=(.+)$/.exec(location.hash) || [])[1] || "").trim(); } catch (e) {}
+  if (!T && LINK_CODE && TEAM && TEAM.phone && TEAM.code !== LINK_CODE) { TEAM.code = LINK_CODE; try { localStorage.setItem("guideTeam", JSON.stringify(TEAM)); } catch (e) {} }
   if (!T && TEAM && TEAM.code && TEAM.phone) T = "team:" + TEAM.code + ":" + TEAM.phone;
   var S = { day: null, date: null, today: null, open: null, tab: "bookings", sub: null, editPlace: null, dirtyForm: false, admin: null, editTour: null, editStaff: null, uploading: 0, queue: [], drafts: {}, view: null, loc: null, season: false, seasonData: null, seasonTab: "days", editRun: null, num: null, numRange: (function () { try { var v = localStorage.getItem('numRange'); return ['yesterday', '7', '28', 'season', 'year'].indexOf(v) > -1 ? v : '7'; } catch (e) { return '7'; } })(), numBasis: (function () { try { return localStorage.getItem('numBasis') === 'ride' ? 'ride' : 'made'; } catch (e) { return 'made'; } })(), numBrand: (function () { try { var v = localStorage.getItem('numBrand'); return v === 'csr' || v === 'rea' ? v : 'all'; } catch (e) { return 'all'; } })(), numFrom: null, numTo: null, loadedAt: 0, snow: null, snowAt: 0, snowOpen: null, snowMore: false, seaMonth: null };
   var $ = function (id) { return document.getElementById(id); };
@@ -428,7 +431,7 @@
       render();
       warmUp(j);
     }).catch(function (e) {
-      if (T.indexOf("team:") === 0 && (e.status === 401 || e.status === 403)) { try { localStorage.removeItem("guideTeam"); localStorage.removeItem("guideDay"); } catch (x) {} T = ""; S.view = null; S.day = null; return renderTeamCode(e.message); }
+      if (T.indexOf("team:") === 0 && (e.status === 401 || e.status === 403)) { try { localStorage.removeItem("guideTeam"); localStorage.removeItem("guideDay"); } catch (x) {} T = ""; S.view = null; S.day = null; return LINK_CODE && e.status === 403 ? signIn() : renderTeamCode(e.message); }
       if (turn !== load.turn) return;
       if (S.wait) { S.wait.err = e.message; return render(); }
       if (cached || (S.day && S.day.date === S.date)) return toast(e.status ? e.message : "No signal. Showing the copy from " + clock(S.loadedAt || Date.now()) + ".");   // keep what is on screen
@@ -1520,7 +1523,12 @@
       var people = list.filter(function (x) { return g[0] ? x.role === g[0] : known.indexOf(x.role) < 0; }); if (!people.length) return "";
       return "<h2>" + g[1] + "</h2><div class='card setlist'>" + people.map(function (x) {
         return srowHtml("data-si='" + list.indexOf(x) + "'", x.display_name, (x.phone ? esc(x.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")) : "<b>Add a phone</b>") + (x.home_location ? " · " + esc(locLabel(x.home_location)) : needsHome(x) ? " · <b>Add a home place</b>" : "") + (x.active === false ? " · not working this season" : ""), !x.phone || needsHome(x) ? "todo" : ""); }).join("") + "</div>"; }).join("") || "<div class='empty'>Nobody added yet.</div>";
-    $("bar").hidden = false; $("barIn").innerHTML = "<button class='btn primary' id='addStaff'>Add a person</button>";
+    $("bar").hidden = false; $("barIn").innerHTML = (T.indexOf("team:") === 0 ? "<button class='btn' id='staffLink'>Share staff link</button>" : "") + "<button class='btn primary' id='addStaff'>Add a person</button>";
+    if ($("staffLink")) $("staffLink").onclick = function () {
+      var url = location.origin + "/guide#team=" + encodeURIComponent(T.split(":")[1]);
+      var copy = function () { if (!navigator.clipboard) return window.prompt("Copy this link", url); navigator.clipboard.writeText(url).then(function () { toast("Link copied. Send it to staff only."); }, function () { window.prompt("Copy this link", url); }); };
+      if (navigator.share) navigator.share({ title: "Ride app", url: url }).catch(function (e) { if (e.name !== "AbortError") copy(); }); else copy();
+    };
     $("addStaff").onclick = function () { enter(function () { S.editStaff = { role: "guide", active: true }; }); };
     each("[data-si]", function (b) { b.onclick = function () { enter(function () { S.editStaff = Object.assign({}, list[Number(b.getAttribute("data-si"))]); }); }; });
   }
@@ -1609,12 +1617,23 @@
     $("main").innerHTML = (msg ? "<div class='card err'>" + esc(msg) + "</div>" : "") +
       "<div class='card'><label class='f' for='code'>Team code</label><input id='code' type='text' autocomplete='off' autocapitalize='off' inputmode='text'>" +
       "<p class='hint'>Ask a manager for it. You only enter it once on this phone.</p><button class='btn primary' id='go' style='margin-top:8px'>Continue</button></div>";
-    var go = function () {
-      var code = $("code").value.trim(); if (!code) return;
-      fetch("/guide/api/team?code=" + encodeURIComponent(code)).then(function (r) { return r.json().then(function (j) { if (!r.ok) throw new Error(j.error || "Try again"); return j; }); })
-        .then(function (j) { renderWho(code, j.people || []); }).catch(function (e) { renderTeamCode(e.message); });
-    };
+    var go = function () { var code = $("code").value.trim(); if (code) openTeam(code); };
     $("go").onclick = go; $("code").onkeydown = function (e) { if (e.key === "Enter") go(); };
+  }
+  function openTeam(code) {
+    fetch("/guide/api/team?code=" + encodeURIComponent(code)).then(function (r) { return r.json().catch(function () { return {}; }).then(function (j) { if (!r.ok) { var e = new Error(j.error || "Try again"); e.status = r.status; throw e; } return j; }); })
+      .then(function (j) { renderWho(code, j.people || []); })
+      .catch(function (e) {
+        if (code !== LINK_CODE) return renderTeamCode(e.message);
+        if (e.status === 401) { LINK_CODE = ""; return renderTeamCode("This staff link is out of date. Ask a manager for the new one."); }
+        $("main").innerHTML = "<div class='card err'>Couldn't connect. Check your signal.</div><button class='btn primary' id='again'>Try again</button>";   // weak signal: never fall back to asking for the code
+        $("again").onclick = signIn;
+      });
+  }
+  // a staff link goes straight to "who are you?"; otherwise ask for the code
+  function signIn() {
+    if (!LINK_CODE) return renderTeamCode();
+    renderTeamCode(); $("main").innerHTML = "<p class='empty'>Loading…</p>"; openTeam(LINK_CODE);
   }
   function renderWho(code, people) {
     $("main").innerHTML = "<h2>Who are you?</h2>" + (people.length ? people.map(function (p, i) {
@@ -1626,8 +1645,9 @@
       T = "team:" + code + ":" + p.phone; S.view = null; load();
     }; });
   }
-  window.__signOut = function () { try { localStorage.removeItem("guideTeam"); localStorage.removeItem("guideView"); localStorage.removeItem("guideDay"); JSON.parse(localStorage.getItem("numKeys") || "[]").forEach(function (k) { localStorage.removeItem("num:" + k); }); localStorage.removeItem("numKeys"); } catch (e) {} S.num = null; S.after = null; T = ""; S.view = null; S.day = null; renderTeamCode(); };
-  if (!T) renderTeamCode();
+  window.__signOut = function () { try { localStorage.removeItem("guideTeam"); localStorage.removeItem("guideView"); localStorage.removeItem("guideDay"); JSON.parse(localStorage.getItem("numKeys") || "[]").forEach(function (k) { localStorage.removeItem("num:" + k); }); localStorage.removeItem("numKeys"); } catch (e) {} S.num = null; S.after = null; T = ""; S.view = null; S.day = null; signIn(); };
+  window.addEventListener("hashchange", function () { if (!T) location.reload(); });   // link opened in a tab already showing the code screen
+  if (!T) signIn();
   else load();
 })();
 </script>
