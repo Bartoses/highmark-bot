@@ -1139,6 +1139,7 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-27 — Rabbit Ears recaps ask for a review on the Rabbit Ears Google listing (it had 1 review; both brands shared CSR's link before).
 - 2026-12-24 — Staff link: `/guide#team=<code>` goes straight to "Who are you?". Shared from Settings → Staff. The code sits after the `#`, so it
   never reaches the server or its logs. The team code itself stays: without it the app (guest names, phones, sales) would be open to anyone with the address.
 - 2026-12-23 — No slow spell after an update: `GET /` (Railway's healthcheck) answers 503 until the new server has loaded the Guide app, Snow and
