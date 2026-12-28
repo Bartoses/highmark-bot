@@ -19362,7 +19362,8 @@ async function testNumbers() {
     const one = await N.computeNumbers({ crm: db, db1: db, ...at }, { range: "7", fresh: true }), r1 = recordsRead;
     await N.computeNumbers({ crm: db, db1: db, ...at }, { range: "7", fresh: true }); const r2 = recordsRead; stamp = "t2";
     await N.computeNumbers({ crm: db, db1: db, ...at }, { range: "7", fresh: true }); N.clearNumbersCache();
-    chk("numbers: each stored record is read once; a refresh reads only the booking that changed", one.sales.totals.total_cents === 30000 && r1 === 3 && r2 === 3 && recordsRead === 4, JSON.stringify([one.sales?.totals?.total_cents, r1, r2, recordsRead]));
+    // 6 = 3 for the sales numbers + 3 for the next week's tours, which keep different parts of the record
+    chk("numbers: each stored record is read once per use; a refresh reads only the booking that changed", one.sales.totals.total_cents === 30000 && r1 === 6 && r2 === 6 && recordsRead === 8, JSON.stringify([one.sales?.totals?.total_cents, r1, r2, recordsRead]));
   }
   const todo = N.actOn({ owed: [{ name: "Austin", due_cents: 231900, ride_date: "2026-12-20" }], unassigned: [{ date: "2026-12-21", label: "Grand Tour" }], ga: { purchases_tracked: true, landing: [{ path: "(not set)", sessions: 90, engaged_pct: 10 }] } });
   chk("numbers: each to-do lists who or what, with the day to open; Google's '(not set)' is never called a page",
@@ -19390,7 +19391,9 @@ async function testNumbers() {
     later = { old: old.refreshing, now: now2.refreshing, newer: now2.generated_at > old.generated_at, reads: heavy - a };
   } finally { Date.now = realNow; }
   chk("numbers: an older prepared view shows at once with its real time, refreshes behind, and the next look has the new copy", later.old === true && later.now === false && later.newer && later.reads > 0, JSON.stringify(later));
-  chk("numbers: the first warm-up of the day prepares 4 views, the next only 2; opening a prepared view reads nothing", warmed === 4 && warmed2 === 2 && second < first / 2 && tap === 0, JSON.stringify({ warmed, warmed2, first, second, tap }));
+  const beforeRide = heavy; await N.computeNumbers({ crm: fake, db1: fake, ...noon }, { range: "7", basis: "ride" }); const rideTap = heavy - beforeRide;
+  chk("numbers: \"7 days by ride\" is prepared too, so opening it reads nothing", rideTap === 0, String(rideTap));
+  chk("numbers: the first warm-up of the day prepares 6 views, the next only 4; opening a prepared view reads nothing", warmed === 6 && warmed2 === 4 && second < first && tap === 0, JSON.stringify({ warmed, warmed2, first, second, tap }));
   N.clearNumbersCache();
   const no = await N.handleNumbers({ requireManager: async () => ({ error: { status: 403, body: { error: "Managers only" } } }) }, { t: "x" });
   chk("numbers: guides and shop staff get 403", no.status === 403);
@@ -19740,6 +19743,9 @@ async function testWarmStart() {
   const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, `expected truthy ${detail}`);
   const { warmStart, isReady } = await import("./warmStart.js");
   chk("start: tests and local runs are ready at once", isReady() === true);
+  const refresh = (await import("fs")).readFileSync(new URL("./mpwrTokenRefresh.js", import.meta.url), "utf8");
+  chk("start: the daily Polaris login refresh goes to highmark-cron only, so the website isn't restarted every day",
+    refresh.includes("4fa2a047-aef1-4631-a19a-90cb9621dd68") && !refresh.includes("f19d84b0-8f97-4f8c-9391-616386560329") && /\.filter\(s => FALLBACK_SERVICES\.some/.test(refresh));
   let go; const lines = [], log = (x) => lines.push(x);
   const run = warmStart([{ name: "slow", run: () => new Promise((r) => { go = r; }) }, { name: "bad", run: async () => { throw new Error("db down"); } }], { log });
   await new Promise((r) => setTimeout(r, 5));

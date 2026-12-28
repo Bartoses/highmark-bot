@@ -2482,12 +2482,13 @@ async function main() {
   initClients(supabase).catch(console.error);
   // Guide app Numbers: keep the common views ready (6 am – 10 pm MT) so managers rarely wait. Never in TEST_MODE.
   if (crmSupabase && process.env.TEST_MODE !== "true") {
-    const warm = () => warmNumbers(guideDeps()).catch((e) => console.warn("[NUMBERS] warm-up:", e.message));
-    setInterval(warm, 30 * 60e3).unref?.();
+    const warm = (only) => warmNumbers(guideDeps(), { only }).catch((e) => console.warn("[NUMBERS] warm-up:", e.message));
+    setInterval(() => warm(null), 30 * 60e3).unref?.();
     // Snow comes from six public weather sources (~4 s the first time): read it ahead, so the tab opens at once.
     const snow = () => { const h = Number(new Date().toLocaleString("en-US", { timeZone: "America/Denver", hour: "numeric", hourCycle: "h23" })); if (h >= 5 && h < 22) return getSnowReport().catch((e) => console.warn("[SNOW] warm-up:", e.message)); };
     setInterval(snow, 20 * 60e3).unref?.();
-    await warmStart([{ name: "guide app", run: () => warmGuide(guideDeps()) }, { name: "snow", run: snow }, { name: "numbers", run: warm }]);
+    await warmStart([{ name: "guide app", run: () => warmGuide(guideDeps()) }, { name: "snow", run: snow }, { name: "numbers", run: () => warm("small") }]);
+    setTimeout(() => warm("big"), 10e3);      // season and 28 days read thousands of bookings: after the switch, gently
   }
 }
 

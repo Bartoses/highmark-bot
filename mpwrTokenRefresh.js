@@ -7,7 +7,7 @@
 //   1. Launches headless Chrome and logs into mpwr-hq.poladv.com
 //   2. Extracts the fresh __xauth JWT cookie
 //   3. Updates local .env (MPWR_TOKEN=...)
-//   4. If RAILWAY_API_TOKEN is set — pushes the new token to all Railway services
+//   4. If RAILWAY_API_TOKEN is set — pushes the new token to highmark-cron (the only reader)
 //
 // Required env vars: MPWR_EMAIL, MPWR_PASSWORD
 // Optional env vars: RAILWAY_API_TOKEN (enables auto-push to Railway)
@@ -59,13 +59,13 @@ async function railwayGql(query, variables = {}) {
   throw lastErr;
 }
 
-// Known IDs for the production environment + the two services that read
-// MPWR_TOKEN. Used when the token (e.g. a project token) isn't allowed to run
+// Known IDs for the production environment + the one service that reads
+// MPWR_TOKEN (highmark-cron). The website doesn't use it, and changing a
+// variable restarts the service — it was restarting every day for nothing. Used when the token (e.g. a project token) isn't allowed to run
 // the project lookup query but can still write variables.
 const FALLBACK_ENV_ID   = 'a52fd6c4-ccc5-4d4c-9742-3c3c49fb59ba';
 const FALLBACK_SERVICES = [
   { id: '4fa2a047-aef1-4631-a19a-90cb9621dd68', name: 'highmark-cron' },
-  { id: 'f19d84b0-8f97-4f8c-9391-616386560329', name: 'highmark-bot' },
 ];
 
 async function lookupRailwayTargets() {
@@ -80,7 +80,7 @@ async function lookupRailwayTargets() {
     `, { id: PROJECT_ID });
     return {
       envId:    data.project.environments.edges.find(e => e.node.name === 'production')?.node.id,
-      services: data.project.services.edges.map(e => e.node),
+      services: data.project.services.edges.map(e => e.node).filter(s => FALLBACK_SERVICES.some(k => k.id === s.id)),
     };
   } catch (err) {
     console.warn(`[refresh] Railway project lookup failed (${err.message}) — using known env/service IDs`);

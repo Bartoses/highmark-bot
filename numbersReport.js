@@ -3,6 +3,7 @@
 // Sean, 2026-12-19: "one source", date picker = Yesterday · 7 days · 28 days · Season to date · Custom; compare with the same
 // time last year; count by the day a booking was MADE, with a switch to the RIDE date. Replaces the New tab, the Insights tab
 // and Season → Report (their numbers overlapped).
+import { AsyncLocalStorage } from "node:async_hooks";
 import { newBookingItem, loadDays, seasonReport, requireManager, GUIDE_TZ } from "./guideApp.js";
 import { localDate, addDays } from "./rideRecap.js";
 import { bookingFacts, loadConnection, buildInsights, googleConfigured, redirectUri, accessToken, listSites, fetchGsc } from "./googleInsights.js";
@@ -57,6 +58,7 @@ export function slimPayload(raw) {
 }
 const records = new WeakMap();                      // per database client: fareharbor_pk → { u: updated_at, raw }
 const BATCH = 60, KEEP = 6000;
+const background = new AsyncLocalStorage();           // set while preparing views ahead: rest between batches, so people using the app don't wait
 let reading = Promise.resolve();                    // one batch at a time across the whole process, so other screens get their turn between them
 async function attachRecords(crm, rows) {
   let have = records.get(crm); if (!have) records.set(crm, have = new Map());
@@ -71,7 +73,9 @@ async function attachRecords(crm, rows) {
       for (const r of data ?? []) { have.delete(r.fareharbor_pk); have.set(r.fareharbor_pk, { u: r.updated_at, raw: slimPayload(r.raw_payload) }); }
     });
     reading = turn.catch(() => {});
-    await turn;
+    const t0 = Date.now(); await turn;
+    // the rest happens outside the queue, so somebody's own tap goes straight through
+    if (background.getStore() && i + BATCH < need.length) await new Promise((r) => setTimeout(r, Math.min(3000, (Date.now() - t0) * 2)));
   }
   const out = rows.map((r) => ({ ...r, raw_payload: have.get(r.fareharbor_pk)?.raw ?? {} }));
   for (const k of have.keys()) { if (have.size <= KEEP) break; have.delete(k); }      // oldest first
@@ -270,6 +274,14 @@ const windows = new Map();            // window|basis → { at, p }
 const TTL = 35 * 60e3;                // a little longer than the 30-min warm-up, so warmed views never lapse between runs
 const SHOW_OLD = 8 * 3600e3;          // older than TTL but under this: show it, refresh behind
 const loading = new Map();            // window|basis → the refresh in progress (never two at once)
+const pays = new Map();               // this period's payments, "start|end" → { at, p }: the same whether counted by booking or by ride
+function sharePay(key, load, fresh) {
+  const hit = pays.get(key);
+  if (!fresh && hit && Date.now() - hit.at < 5 * 60e3) return hit.p;
+  if (pays.size >= 12) pays.clear();
+  const p = load(); pays.set(key, { at: Date.now(), p }); p.catch(() => { if (pays.get(key)?.p === p) pays.delete(key); });
+  return p;
+}
 const lastYear = new Map();           // "rows|field|start|end" / "pay|start|end" → { at, p }
 function keepDay(key, load) {
   const hit = lastYear.get(key);
@@ -298,7 +310,7 @@ function loadShared(deps, today, fresh) {
   return shared.p;
 }
 
-function loadWindow(deps, w, basis, conn, today, fresh) {
+function loadWindow(deps, w, basis, conn, today, fresh, freshCommon = fresh) {
   const key = `${w.cur.start}|${w.cur.end}|${basis}`;
   const hit = windows.get(key);
   const age = hit ? Date.now() - hit.at : Infinity;
@@ -312,9 +324,9 @@ function loadWindow(deps, w, basis, conn, today, fresh) {
     const [curRows, prevRows, payCur, payPrev, mkt, rea, staffDays] = await Promise.all([
       curP,
       keepDay(`rows|${field}|${w.prev.start}|${w.prev.end}`, () => retry(() => loadRows(deps.crm, field, w.prev))).catch(() => []),
-      retry(() => loadPaymentRows(deps.crm, w.cur)).catch(() => null),
+      sharePay(`${w.cur.start}|${w.cur.end}`, () => retry(() => loadPaymentRows(deps.crm, w.cur)), freshCommon).catch(() => null),
       keepDay(`pay|${w.prev.start}|${w.prev.end}`, () => retry(() => loadPaymentRows(deps.crm, w.prev))).catch(() => null),
-      buildInsights({ crm: deps.crm, conn, w: { cur: w.cur, prev: w.prev, days: w.days }, fresh, fetchImpl: fx }).catch((e) => ({ errors: { insights: e.message } })),
+      buildInsights({ crm: deps.crm, conn, w: { cur: w.cur, prev: w.prev, days: w.days }, fresh: freshCommon, fetchImpl: fx }).catch((e) => ({ errors: { insights: e.message } })),
       // Google search for Rabbit Ears' own site (its Google Analytics comes with buildInsights as ga_rea)
       (async () => {
         if (!conn || !googleConfigured()) return { site: null, gsc: null };
@@ -343,7 +355,7 @@ function loadWindow(deps, w, basis, conn, today, fresh) {
   return age < SHOW_OLD ? p.then((d) => (d.errors.sales ? hit.p : d), () => hit.p) : p;   // a failed refresh shows the last good copy
 }
 
-export async function computeNumbers(deps, { range = "7", from = null, to = null, basis = "made", brand = "all", fresh = false, freshShared = fresh }) {
+export async function computeNumbers(deps, { range = "7", from = null, to = null, basis = "made", brand = "all", fresh = false, freshShared = fresh, freshCommon = fresh }) {
   const now = deps.now ?? new Date();
   const today = localDate(now, GUIDE_TZ);
   const w = numbersWindow({ range, from, to, today });
@@ -355,7 +367,7 @@ export async function computeNumbers(deps, { range = "7", from = null, to = null
 
   if (fresh) for (const b of ["all", "csr", "rea"]) cache.delete(`${w.cur.start}|${w.cur.end}|${basis}|${b}`);   // every company view moves together
   const S = await loadShared(deps, today, freshShared);
-  const D = await loadWindow(deps, w, basis, S.conn, today, fresh);
+  const D = await loadWindow(deps, w, basis, S.conn, today, fresh, freshCommon);
   const { tours } = S, { curRows, prevRows, payCur, payPrev, mkt } = D;
   const mine = (rows) => (brand === "all" ? rows : rows.filter((r) => brandOf(r) === brand));
   const in7 = addDays(today, 6);
@@ -399,15 +411,19 @@ export async function handleNumbers(deps, args) {
 
 // Background warm-up (web process): the views people open most are ready before anyone taps. 6 am – 10 pm Mountain only.
 let bigAt = 0;
-export async function warmNumbers(deps, { now = new Date() } = {}) {
+export async function warmNumbers(deps, { now = new Date(), only = null } = {}) {
   const hour = Number(new Intl.DateTimeFormat("en-US", { timeZone: GUIDE_TZ, hour: "numeric", hour12: false }).format(now));
   if (hour < 6 || hour >= 22) return 0;
   let n = 0;
-  const big = Date.now() - bigAt >= 3.75 * 3600e3;      // season + 28 days: first run of the day, then about every 4 h
+  const big = only !== "small" && Date.now() - bigAt >= 3.75 * 3600e3;      // season + 28 days: first run of the day, then about every 4 h
   if (big) bigAt = Date.now();
-  for (const range of big ? ["7", "yesterday", "28", "season"] : ["7", "yesterday"]) {
-    try { await computeNumbers(deps, { range, basis: "made", brand: "all", fresh: true, freshShared: range === "7" }); n++; } catch { /* next time */ }
-  }
+  // "by ride" comes right after the same dates "by booking": payments, Google and emails are the same, so only the rides are read (Sean, 2026-12-28)
+  const views = [...(only === "big" ? [] : [["7", "made"], ["7", "ride"], ["yesterday", "made"], ["yesterday", "ride"]]), ...(big ? [["28", "made"], ["season", "made"]] : [])];
+  await background.run(true, async () => {
+    for (const [range, basis] of views) {
+      try { await computeNumbers(deps, { range, basis, brand: "all", fresh: true, freshShared: range === "7" && basis === "made", freshCommon: basis === "made" }); n++; } catch { /* next time */ }
+    }
+  });
   return n;
 }
-export const clearNumbersCache = () => { cache.clear(); windows.clear(); loading.clear(); lastYear.clear(); bigAt = 0; shared.p = null; };
+export const clearNumbersCache = () => { cache.clear(); windows.clear(); loading.clear(); lastYear.clear(); pays.clear(); bigAt = 0; shared.p = null; };

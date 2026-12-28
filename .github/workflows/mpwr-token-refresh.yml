@@ -1,8 +1,8 @@
 # Daily MPWR (Polaris) token refresh — cloud-hosted so it no longer depends on
 # a laptop being awake + online at 8am. Mirrors mpwrTokenRefresh.js exactly:
 # headless-logs into mpwr-hq.poladv.com, extracts the fresh __xauth JWT, and
-# pushes it to both Railway services (highmark-cron + highmark-bot) via the
-# Railway GraphQL API, which auto-redeploys them with the new token.
+# pushes it to highmark-cron (the only service that uses it) via the
+# Railway GraphQL API, which auto-redeploys it with the new token.
 #
 # Why this exists: MPWR_TOKEN is a ~24h JWT. When it expires, highmark-cron
 # (the Railway cron service running the MPWR sync every 5 min) crash-loops
