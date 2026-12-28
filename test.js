@@ -19743,7 +19743,7 @@ async function testWarmStart() {
   const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, `expected truthy ${detail}`);
   const { warmStart, isReady } = await import("./warmStart.js");
   chk("start: tests and local runs are ready at once", isReady() === true);
-  const refresh = fs.readFileSync(new URL("./mpwrTokenRefresh.js", import.meta.url), "utf8");
+  const refresh = (await import("fs")).readFileSync(new URL("./mpwrTokenRefresh.js", import.meta.url), "utf8");
   chk("start: the daily Polaris login refresh goes to highmark-cron only, so the website isn't restarted every day",
     refresh.includes("4fa2a047-aef1-4631-a19a-90cb9621dd68") && !refresh.includes("f19d84b0-8f97-4f8c-9391-616386560329") && /\.filter\(s => FALLBACK_SERVICES\.some/.test(refresh));
   let go; const lines = [], log = (x) => lines.push(x);
