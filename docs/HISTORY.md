@@ -1139,9 +1139,16 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2026-12-28 — Speed (Sean waited 15 s for Numbers "7 days by ride", 8 s for Today). "By ride" for 7 days and yesterday is prepared ahead like "by
+  booking", sharing the same payments and Google answers. Today, Season and Numbers keep each booking's stored record until it changes (`updated_at`)
+  without FareHarbor's price list, instead of re-reading ~40 KB per booking every 30 s – 2 min. The Polaris login refresh only goes to highmark-cron: the
+  website doesn't use it, and was restarting every day. Start-up loading runs one step at a time with rests; season + 28 days load after the switch.
 - 2026-12-23 — Gentler start after an update (follow-up to #87): the first switch stayed online, but loading everything at once took 73 s and kept
   the small database so busy that days took 5–12 s on the old server. Now one thing at a time with rests, the 28-day and season numbers only after
   the switch, and the Season screen reads each stored booking once per change instead of all of them every 2 minutes. Cap 150 s, healthcheck 300 s.
+- 2026-12-27 — Rabbit Ears recaps ask for a review on the Rabbit Ears Google listing (it had 1 review; both brands shared CSR's link before).
+- 2026-12-24 — Staff link: `/guide#team=<code>` goes straight to "Who are you?". Shared from Settings → Staff. The code sits after the `#`, so it
+  never reaches the server or its logs. The team code itself stays: without it the app (guest names, phones, sales) would be open to anyone with the address.
 - 2026-12-23 — No slow spell after an update: `GET /` (Railway's healthcheck) answers 503 until the new server has loaded the Guide app, Snow and
   Numbers (`warmStart.js`), so the old server keeps answering meanwhile. Capped at 75 s and a failed step never blocks an update; healthcheckTimeout
   went from 30 to 150 s. On SIGTERM the old server finishes answers already under way. Before: the first day opened after an update got no answer for 15 s.

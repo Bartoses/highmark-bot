@@ -373,8 +373,7 @@ export async function loadDay(crm, db1, { date, clientId = "csr_rea", tz = GUIDE
   const to = new Date(`${date}T00:00:00Z`); to.setUTCHours(to.getUTCHours() + 36);
   // round A: everything that doesn't depend on the bookings, in parallel
   const [{ data: rows, error }, tours, staff, runs, shuttle] = await Promise.all([
-    memo(crm, `bookings:${clientId}:${date}`, TTL.bookings, () => crm.from("bookings").select("fareharbor_pk, company, status, start_at, end_at, customer_count, product_title, updated_at, raw_payload")
-      .like("fareharbor_pk", "#%").gte("start_at", from.toISOString()).lt("start_at", to.toISOString()).then(r => { if (r.error) throw new Error(`bookings read failed: ${r.error.message}`); return r; })),
+    memo(crm, `bookings:${clientId}:${date}`, TTL.bookings, async () => ({ data: await loadBookingRows(crm, from.toISOString(), to.toISOString()), error: null })),
     loadTours(crm, clientId),
     loadStaff(db1, clientId, crm),
     (async () => { try { const { data, error: e } = await crm.from("shuttle_runs").select("*").eq("client_id", clientId).eq("run_date", date); return e ? [] : (data ?? []); } catch { return []; } })(),

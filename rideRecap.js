@@ -40,8 +40,8 @@ export const DEFAULT_RECAP_SETTINGS = Object.freeze({
 });
 
 export const RECAP_LINKS = Object.freeze({
-  // Sean, 2026-11-22: one Google review link for both brands.
-  review: { csr: "https://g.page/r/CfQGQSBK_KsOEAg/review", rea: "https://g.page/r/CfQGQSBK_KsOEAg/review" },
+  // Each brand has its own Google listing (Sean checked the Rabbit Ears link, 2026-12-27; until then both used CSR's).
+  review: { csr: "https://g.page/r/CfQGQSBK_KsOEAg/review", rea: "https://g.page/r/Cb1NaVJrBEG-EAg/review" },
   book: {
     rea: "https://fareharbor.com/embeds/book/rabbitearsadventures/?ref=followupemail&full-items=yes&flow=1491038",
     guided: "https://fareharbor.com/embeds/book/coloradosledrentals/?ref=followupemail&full-items=yes&flow=1262220",
