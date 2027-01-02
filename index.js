@@ -99,6 +99,8 @@ import { renderSharePage, renderRidePage, renderPhotosPage, loadShareContext } f
 import { warmGuide, handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew, handleGuideSnow, requireManager as guideRequireManager } from "./guideApp.js";
 import { handleInsights, handleGoogleConnect, handleGoogleCallback, handleGoogleSettings } from "./googleInsights.js";
 import { handleNumbers, warmNumbers } from "./numbersReport.js";
+import { handleAppUse, handleAppUsage } from "./appUsage.js";
+import { authed as guideAuthed, loadStaff as guideStaff } from "./guideApp.js";
 import { handleEmailResults } from "./emailResults.js";
 import { getSnowReport } from "./snowReport.js";
 import { warmStart, isReady } from "./warmStart.js";
@@ -2318,6 +2320,8 @@ app.post("/guide/api/assign-booking", guideWrap((req) => handleGuideAssignBookin
 app.post("/guide/api/equipment", guideWrap((req) => handleGuideEquipment(guideDeps(), req.body ?? {})));
 app.post("/guide/api/note", guideWrap((req) => handleGuideNote(guideDeps(), req.body ?? {})));
 app.post("/guide/api/run", guideWrap((req) => handleGuideRun(guideDeps(), req.body ?? {})));
+app.post("/guide/api/use", guideWrap((req) => handleAppUse({ ...guideDeps(), authed: guideAuthed }, req.body ?? {})));
+app.get("/guide/api/usage", guideWrap((req) => handleAppUsage({ ...guideDeps(), authed: guideAuthed, loadStaff: guideStaff }, { t: req.query.t })));
 app.post("/guide/api/claim", guideWrap((req) => handleGuideClaim(guideDeps(), req.body ?? {})));
 app.post("/guide/api/log", guideWrap((req) => handleGuideLog(guideDeps(), req.body ?? {})));
 app.post("/guide/api/photo", guideWrap((req) => handleGuidePhoto(guideDeps(), req.body ?? {})));

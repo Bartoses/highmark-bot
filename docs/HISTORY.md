@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2027-01-02 — Guide's picture + app use. **Guide**: Today opens on "Which one is yours?" (one tap claims the tour), then that tour only: start time, people and
+  sleds, first names, health notes, guest notes, van, photo by 6 pm, avalanche danger for that day, snow, wind. **App use** (`appUsage.js`, `db2_app_usage.sql`):
+  the phone adds up opens and screens and sends one row when the app is put away; Settings → App use, owners only, by the name picked at sign-in. Staff
+  are told in the name menu. No guest data, never under TEST_MODE, and the app works without the table.
 - 2027-01-02 — Today opens as one picture for managers (Sean: "like an infographic, see exactly what they need for their day"). **The day**: people, a
   bar per start time (tours / rentals), up to 3 things to do, next day, snow. **The business**: season booked vs last, each company, money to collect,
   what's ahead. Owners (operator role `owner`) open on the business, other managers on the day; the phone remembers the last choice. Ride list is

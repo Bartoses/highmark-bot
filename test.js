@@ -3273,7 +3273,8 @@ async function main() {
     await testGoogleInsights();       // Guide app Insights: Google Analytics + Search Console + bookings + emails
     await testSnowReport();           // Snow tab: SNOTEL + NWS + CAIC + alerts, and the bot's snow knowledge
     await testGuideApp();
-    await testWarmStart();             // Guide Ride Log slice 1: signed links, departures, claim/split, log, photos, recap uses them
+    await testAppUsage();
+  await testWarmStart();             // Guide Ride Log slice 1: signed links, departures, claim/split, log, photos, recap uses them
     await testEmailTracking();        // opens + clicks: signed links (no open redirect), footer/unsubscribe untouched, bot filter, stats, public routes
   } catch (e) {
     fail("Test server", e.message);
@@ -19739,6 +19740,31 @@ async function testSnowReport() {
     && (await evaluateTrigger(kb({ a: { snow_depth_in: 22, new_snow_24h_in: 0 } }), "snow_fresh", { threshold_inches: 6 }, "csr_rea")) === false);
 }
 
+async function testAppUsage() {
+  const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, `expected truthy ${detail}`);
+  const U = await import("./appUsage.js");
+  chk("app use: only known names and sane numbers are kept", JSON.stringify(U.cleanEvents({ open: 2, snow: 1.9, junk: 9, constructor: 4, ride: -1, call: "x", today: 1e9 })) === JSON.stringify({ open: 2, snow: 1, today: 200 }), JSON.stringify(U.cleanEvents({ open: 2, snow: 1.9, junk: 9, constructor: 4, ride: -1, today: 1e9 })));
+  const staff = [{ phone: "+1", display_name: "Olive", role: "manager", owner: true }, { phone: "+2", display_name: "Gus", role: "guide" }, { phone: "+3", display_name: "New", role: "guide" }];
+  const rows = [{ phone: "+1", at: "2027-01-02T20:00:00+00:00", events: { open: 2, numbers: 3 } }, { phone: "+1", at: "2027-01-01T20:00:00+00:00", events: { open: 1, today: 1 } }, { phone: "+2", at: "2026-12-24T20:00:00+00:00", events: { open: 2, snow: 1 } },
+    { phone: "+2", at: "2027-01-03T05:30:00+00:00", events: { open: 1, snow: 2 } }, { phone: "+9", at: "2027-01-02T20:00:00+00:00", events: { open: 1 } }, { phone: "+1", at: "2026-12-01T20:00:00+00:00", events: { open: 50 } }];
+  const r = U.summarizeUsage(rows, staff, "2027-01-02");
+  chk("app use: last 7 days in Mountain time, compared with the 7 before", r.opens === 5 && r.prev_opens === 2 && r.change_pct === 150 && r.used === 2 && r.staff === 3, JSON.stringify(r));
+  chk("app use: each person's opens, days and top screens; people who never open it are listed too", r.people[0].name === "Olive" && r.people[0].opens === 3 && r.people[0].days === 2 && r.people[0].top[0] === "Numbers" && r.people[2].name === "New" && r.people[2].last === null);
+  chk("app use: what nobody used is named", r.unused.includes("Directions") && !r.unused.includes("Snow"));
+  let wrote = 0; const crm = { from: () => ({ insert: async () => { wrote++; return { error: null }; } }) }, as = (phone) => async () => ({ me: { phone }, date: "2027-01-02" }), was = process.env.TEST_MODE;
+  try {
+    process.env.TEST_MODE = "true"; await U.handleAppUse({ crm, authed: as("+1") }, { t: "x", n: { open: 1 } });
+    chk("app use: tests never write to the live table", wrote === 0);
+    process.env.TEST_MODE = "false"; await U.handleAppUse({ crm, authed: as("+1") }, { t: "x", n: { junk: 1 } }); const none = wrote;
+    await U.handleAppUse({ crm, authed: as("+1") }, { t: "x", view: "guide", n: { open: 1 } });
+    const broken = await U.handleAppUse({ crm: { from: () => { throw new Error("db down"); } }, authed: as("+1") }, { t: "x", n: { open: 1 } });
+    chk("app use: one small row per visit, nothing for an empty one, and a database problem never reaches the phone", none === 0 && wrote === 1 && broken.status === 200);
+  } finally { if (was === undefined) delete process.env.TEST_MODE; else process.env.TEST_MODE = was; }
+  const q = { select: () => q, eq: () => q, gte: () => q, order: () => q, range: async () => ({ data: null, error: { code: "PGRST205", message: "no app_usage" } }) };
+  const d = { crm: { from: () => q }, db1: {}, loadStaff: async () => staff };
+  const mgr = await U.handleAppUsage({ ...d, authed: as("+2") }, { t: "x" }), own = await U.handleAppUsage({ ...d, authed: as("+1") }, { t: "x" });
+  chk("app use: owners only; before the table exists the page just says it isn't on", mgr.status === 403 && own.status === 200 && own.body.ready === false);
+}
 async function testWarmStart() {
   const chk = (label, cond, detail = "") => cond ? pass(label) : fail(label, `expected truthy ${detail}`);
   const { warmStart, isReady } = await import("./warmStart.js");
