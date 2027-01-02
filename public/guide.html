@@ -56,6 +56,9 @@
   .poster .chg { font-size:inherit; } .poster .chg.up { color:#8FDCB0; } .poster .chg.down { color:#FFB9A8; } .hdseg { margin:0 0 2px; }
   .poster .who { margin:12px 0 0; font-size:16px; line-height:1.5; } .poster .who b { font-weight:600; } .poster h3 { margin:0 0 4px; font-size:22px; }
   .ptour { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--panel); border-radius:10px; padding:10px 12px; margin-top:8px; } .ptour b { display:block; font-size:16px; } .ptour span { color:var(--on2); font-size:14px; } .ptour .btn { width:auto; flex:none; min-height:46px; padding:10px 16px; }
+  .poster h4 { margin:12px 0 0; font-size:14px; font-weight:600; color:var(--on2); } .poster .none { margin:0; font-size:14px; color:var(--on2); }
+  .srun { display:grid; grid-template-columns:52px 84px 1fr 56px; align-items:center; gap:8px; width:100%; min-height:40px; padding:0; border:0; background:none; color:#fff; font:inherit; text-align:left; cursor:pointer; } .srun.one { grid-template-columns:52px 1fr 56px; } .srun span:first-child, .srun b { font-weight:600; white-space:nowrap; } .srun b { text-align:right; }
+  .srun i { display:block; height:14px; min-width:3px; border-radius:0 4px 4px 0; background:#3B8BE0; } .srun em { font-style:normal; font-size:14px; color:var(--on2); white-space:nowrap; } .outrow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); } .outrow .btn { width:auto; flex:none; } .outrow .due { font-size:14px; font-weight:600; } .outrow .due.now { color:var(--amber); } .outrow .due.late { color:var(--warn); } .outrow .due.ok { color:var(--ok); } .outrow .acts { display:flex; gap:6px; flex:none; }
   .ptiles .wide { grid-column:1 / -1; } .ptiles .warn { background:var(--warnbg); color:var(--warn); } .ptiles .warn span { color:var(--warn); }
   .urow { margin-top:12px; } .urow .n { display:flex; justify-content:space-between; gap:10px; font-weight:600; } .urow .ubar { height:12px; border-radius:0 4px 4px 0; background:var(--acc); min-width:2px; margin:4px 0; } .urow .meta { font-size:14px; }
   main { padding:16px var(--gut) calc(110px + env(safe-area-inset-bottom)); }
@@ -455,7 +458,7 @@
     setTimeout(function () {
       prefetch(addD(j.date, 1)); prefetch(addD(j.date, -1));
       if (j.next && j.next.date) prefetch(j.next.date);
-      if (!S.seasonData && !warmUp.season) { warmUp.season = 1; api("GET", "/guide/api/season", null, true).then(function (sd) { S.seasonData = sd; if (S.tab === "bookings" && !S.open && !S.editRun && !S.wait && posterKind() === "day") renderList(); }).catch(function () {}).then(function () { warmUp.season = 0; }); }
+      if (!S.seasonData && !warmUp.season) { warmUp.season = 1; api("GET", "/guide/api/season", null, true).then(function (sd) { S.seasonData = sd; if (S.tab === "bookings" && !S.open && !S.editRun && !S.wait && (posterKind() === "day" || S.view === "shop")) renderList(); }).catch(function () {}).then(function () { warmUp.season = 0; }); }
     }, 150);
   }
   // Today, kept on this phone, so the app opens on it at once and then updates (Sean, 2026-12-23). Phone numbers are left out of the copy.
@@ -670,6 +673,63 @@
       pTiles([["day", today.p + " people", "today · " + money(today.c)], ["season", money(rest.total_cents), "still to ride this season"], ["season", money(n7.total_cents), "riding next 7 days"], snowTile()]) + "</div></section>" +
       "<button class='btn ghost' data-pgo='numbers'>See all the numbers</button>";
   }
+  // The shop's day: sleds out, sleds due back (multi-day rentals on their real last day), gear to get ready, money, waivers.
+  function posterShop(list) {
+    var P = S.day.shop; if (!P) return "";
+    var rs = P.rentals.filter(function (r) { return !S.loc || r.location === S.loc; }), D = S.date, sum = function (l) { return l.reduce(function (n, r) { return n + r.sleds; }, 0); }, uniq = function (l) { var k = {}; l.forEach(function (r) { k[r.pk] = 1; }); return Object.keys(k).length; };
+    var go = rs.filter(function (r) { return r.start_date === D; }), back = rs.filter(function (r) { return r.back_date === D; }), stay = rs.filter(function (r) { return r.back_date > D && !r.returned; }), late = rs.filter(function (r) { return r.late && !r.returned; }), inn = back.filter(function (r) { return r.returned; }), check = P.returns_ok && D === S.today;
+    if (!rs.length && !(P.extras || []).some(function (x) { return !S.loc || x.location === S.loc; })) return "";
+    var topOf = function () { var m = {}; go.concat(back).forEach(function (r) { [["start_at", go], ["end_at", back]].forEach(function (x) { if (x[1].indexOf(r) >= 0) { var k = x[0] + time(r[x[0]]) + r.location; m[k] = (m[k] || 0) + r.sleds; } }); }); return Math.max.apply(null, Object.keys(m).map(function (k) { return m[k]; }).concat([1])); };
+    var top = topOf();
+    var rows = function (l, key, title) {
+      var by = {}, ord = [];
+      l.forEach(function (r) { var t = time(r[key]), k = t + "|" + r.location, g = by[k]; if (!g) { g = by[k] = { t: t, hm: new Date(r[key]).toLocaleTimeString("en-GB", { timeZone: "America/Denver" }), loc: r.location, n: 0, go: r.start_date === D ? "t:" + r.dep : "out" }; ord.push(g); } g.n += r.sleds; g.go = check && key === "end_at" ? "out" : r.start_date === D ? "t:" + r.dep : g.go; });
+      ord.sort(function (a, b) { return a.hm < b.hm ? -1 : a.hm > b.hm ? 1 : b.n - a.n; });
+      var ex = {}; (P.extras || []).forEach(function (x) { if ((!S.loc || x.location === S.loc) && x[key === "start_at" ? "start_date" : "back_date"] === D) ex[x.kind] = (ex[x.kind] || 0) + x.count; });
+      var also = Object.keys(ex).sort().reverse().map(function (k) { return n1(ex[k], k); }).join(", ");
+      return "<h4>" + title + "</h4>" + (ord.length ? ord.map(function (g) { return "<button class='srun" + (S.loc ? " one" : "") + "' data-pgo='" + esc(g.go) + "'><span>" + esc(g.t) + "</span>" + (S.loc ? "" : "<em>" + esc(locLabel(g.loc)) + "</em>") + "<span class='w'><i style='width:" + Math.round(100 * g.n / top) + "%'></i></span><b>" + n1(g.n, "sled") + "</b></button>"; }).join("") : (also ? "" : "<p class='none'>None</p>")) + (also ? "<p class='none'>" + (ord.length ? "Plus " : "") + also + "</p>" : "");
+    };
+    var todo = [], deps = list.filter(function (d) { return d.type !== "rea"; }), owe = [], sick = [], suits = go.reduce(function (n, r) { return n + r.suits; }, 0), dl = go.filter(function (r) { return r.deliver; }), s1 = go.filter(function (r) { return r.suits; })[0];
+    deps.forEach(function (d) { d.bookings.forEach(function (b) { if (b.due_cents >= 500) owe.push({ pk: d.availability_pk, c: b.due_cents }); }); if (d.bookings.some(function (b) { return (b.notes || []).some(function (n) { return n.health; }); })) sick.push(d); });
+    if (late.length) todo.push(["out", ic("warn") + " " + n1(sum(late), "sled") + " late"]);
+    if (D >= S.today) {
+      if (dl.length) todo.push(["o:" + dl[0].dep, ic("van") + " Deliver " + n1(sum(dl), "sled")]);
+      if (suits) todo.push(["o:" + s1.dep, ic("gear") + " Get " + n1(suits, "suit or boot rental") + " ready"]);
+      if (sick.length) todo.push(["o:" + sick[0].availability_pk, ic("health") + " Read the health note" + (sick.length > 1 ? "s on " + sick.length + " bookings" : "")]);
+    }
+    if (owe.length) todo.push(["o:" + owe[0].pk, ic("money") + " Collect " + money(owe.reduce(function (n, x) { return n + x.c; }, 0)) + " from " + n1(owe.length, "booking")]);
+    var wb = [], people = 0; deps.forEach(function (d) { if (d.type === "rental" && d.details) { people += d.riders; d.bookings.forEach(function (b) { if (b.waivers) wb.push(b.waivers.signed); }); } });
+    var found = wb.reduce(function (n, x) { return n + x; }, 0), tiles = [];
+    if (people) tiles.push(["t:" + deps.filter(function (d) { return d.type === "rental"; })[0].availability_pk, Math.min(found, people) + " of " + people, "waivers found so far"]);
+    if (stay.length) tiles.push(["out", n1(sum(stay), "sled"), "out overnight · next back " + esc(dayName(stay.map(function (r) { return r.back_date; }).sort()[0]))]);
+    tiles.push(nextTile(), snowTile()); if (tiles.length === 3) tiles.pop();
+    var when = D === S.today ? " today" : D === addD(S.today, 1) ? " tomorrow" : D === addD(S.today, -1) ? " yesterday" : "";
+    return "<section class='poster' aria-label='The shop at a glance'><div class='hero'><b>" + sum(go) + "</b><span>" + (sum(go) === 1 ? "sled" : "sleds") + " going out" + when + (S.loc ? " · " + esc(locLabel(S.loc)) : "") + "<i>" + n1(uniq(go), "booking") + " · " + (inn.length ? sum(inn) + " of " + sum(back) + " back" : sum(back) + " due back") + "</i></span></div>" +
+      rows(go, "start_at", "Going out") + rows(back, "end_at", "Due back") + (P.earlier_ok ? "" : "<p class='none'>Couldn't check sleds out from earlier days. Tap Refresh.</p>") +
+      "<div class='pdo'>" + (todo.length ? todo.map(function (x) { return "<button data-pgo='" + x[0] + "'><span>" + x[1] + "</span><span>›</span></button>"; }).join("") : D >= S.today ? "<p>✓ No gear, deliveries or money to chase</p>" : "") + "</div>" + pTiles(tiles) + "</section>";
+  }
+  // who has the sleds that are due: late ones first, then today, then multi-day rentals still out. Today's list has the Returned button.
+  function outCard() {
+    var P = S.day.shop || { rentals: [] }, check = P.returns_ok && S.date === S.today, names = {};
+    var l = P.rentals.filter(function (r) { return (!S.loc || r.location === S.loc) && (r.late || r.days > 1 || (check && r.back_date === S.date)); }).sort(function (a, b) { return a.back_date < b.back_date ? -1 : a.back_date > b.back_date ? 1 : a.end_at < b.end_at ? -1 : a.end_at > b.end_at ? 1 : 0; });
+    if (!l.length) return "";
+    (S.day.departures || []).forEach(function (d) { d.bookings.forEach(function (b) { names[b.pk] = b; }); });
+    var row = function (r) {
+      var b = names[r.pk] || {}, nm = r.name || b.name || "Guest", ph = r.phone || b.phone, at = "data-ret='" + esc(r.pk) + "' data-due='" + esc(r.back_date) + "'";
+      var day = r.back_date === S.today ? "today" : dayName(r.back_date);
+      return "<div class='outrow'><span><b>" + esc(nm) + "</b> <span class='meta'>" + n1(r.sleds, "sled") + "</span><span class='meta' style='display:block'>" + esc(locLabel(r.location)) + (r.days > 1 ? " · " + r.days + " days from " + esc(dayName(r.start_date)) : "") + "</span>" +
+        (r.returned ? "<span class='due ok'>✓ Back " + esc(time(r.returned.at)) + (r.returned.by ? " · " + esc(r.returned.by) : "") + "</span>" : "<span class='due" + (r.late ? " late" : r.back_date === S.date ? " now" : "") + "'>" + (r.late ? "Late, was due " : "Due ") + esc(day) + ", " + esc(time(r.end_at)) + "</span>") + "</span>" +
+        "<span class='acts'>" + (r.returned ? (check ? "<button class='btn small ghost' " + at + " data-undo='1'>Undo</button>" : "") : (ph ? "<a class='btn small ghost' href='tel:" + esc(ph) + "'>Call</a>" : "") + (check ? "<button class='btn small dark' " + at + ">Returned</button>" : "")) + "</span></div>"; };
+    var out = l.filter(function (r) { return !r.returned; }), inn = l.filter(function (r) { return r.returned; }), sum = function (x) { return x.reduce(function (n, r) { return n + r.sleds; }, 0); };
+    return "<div class='card' id='outCard'><h3 style='margin:0 0 4px;font-size:16px'>" + (check ? "Sleds due back" : "Multi-day rentals") + "</h3>" + (check ? (out.length ? "" : "<p class='meta'>✓ Everything due is back.</p>") : "<p class='meta'>This is when they're due, not when they came back.</p>") + out.map(row).join("") +
+      (inn.length ? "<details class='more'" + (S.retOpen ? " open" : "") + " id='retIn'><summary>" + n1(sum(inn), "sled") + " returned</summary>" + inn.map(row).join("") + "</details>" : "") + "</div>";
+  }
+  function wireReturns() {
+    each("[data-ret]", function (b) { b.onclick = function () { var undo = !!b.getAttribute("data-undo"); b.disabled = true; b.textContent = "Saving…";
+      api("POST", "/guide/api/returned", { booking_pk: b.getAttribute("data-ret"), back_date: b.getAttribute("data-due"), undo: undo }).then(function () { toast(undo ? "Back on the list" : "Returned"); return load(S.date); })
+        .catch(function (e) { b.disabled = false; b.textContent = undo ? "Undo" : "Returned"; toast(e.message); }); }; });
+    if ($("retIn")) $("retIn").addEventListener("toggle", function () { S.retOpen = $("retIn").open; });
+  }
   function wirePoster() {
     each("[data-pgo]", function (b) { b.onclick = function () {
       var g = b.getAttribute("data-pgo"), a = g.slice(2);
@@ -677,11 +737,12 @@
       if (g === "day") { store.set("guidePoster", "day"); render(); return scrollTo(0, 0); }
       if (g === "biz") { S.bizErr = null; return renderList(); }
       if (g === "van") return toCard($("vans"));
+      if (g === "out") return toCard($("outCard"));
       if (g.indexOf("d:") === 0) { S.dayPick = true; load(a); return scrollTo(0, 0); }
       if (g.indexOf("o:") === 0) return enter(function () { S.open = a; S.bkOpen = {}; S.bkGo = null; });
       if (g.indexOf("t:") === 0) return toCard(document.querySelector("#main button[data-pk='" + a + "']"));
     }; });
-    if (!S.snow && !wirePoster.snow) { wirePoster.snow = 1; api("GET", "/guide/api/snow", null, true).then(function (j) { S.snow = j; S.snowAt = Date.now(); if (S.tab === "bookings" && !S.open && !S.editRun && !S.wait && (posterKind() || S.view === "guide")) renderList(); }, function () {}).then(function () { wirePoster.snow = 0; }); }
+    if (!S.snow && !wirePoster.snow) { wirePoster.snow = 1; api("GET", "/guide/api/snow", null, true).then(function (j) { S.snow = j; S.snowAt = Date.now(); if (S.tab === "bookings" && !S.open && !S.editRun && !S.wait && (posterKind() || S.view !== "manager")) renderList(); }, function () {}).then(function () { wirePoster.snow = 0; }); }
   }
   function toCard(el) { if (el) scrollTo({ top: el.getBoundingClientRect().top + pageYOffset - document.querySelector("header").offsetHeight - 8, behavior: "smooth" }); }
   // ── guide's picture (Sean, 2027-01-02): first "which one is yours?", then that tour: when, who, health notes, van, photos, snow, avalanche ──
@@ -733,7 +794,7 @@
     var a = e.target.closest && e.target.closest("a,button"); if (!a) return;
     var h = a.getAttribute("href") || "";
     if (h.indexOf("tel:") === 0) use("call"); else if (/maps\.google/.test(h)) use("directions"); else if (/fareharbor\.com/.test(h)) use("fareharbor");
-    else if (a.id === "claim" || a.hasAttribute("data-mine")) use("claim"); else if (a.id === "add") use("photo"); else if (/^Finish ride/.test(a.textContent.trim())) use("finish");
+    else if (a.id === "claim" || a.hasAttribute("data-mine")) use("claim"); else if (a.id === "add") use("photo"); else if (a.hasAttribute("data-ret")) use("returned"); else if (/^Finish ride/.test(a.textContent.trim())) use("finish");
   }, true);
   function usePage() {        // one count each time a screen is opened, not each redraw
     var k = S.open ? "ride" : S.tab === "bookings" ? (posterKind() === "biz" ? "business" : "today") : S.tab, key = k + "|" + (S.open || "");
@@ -767,7 +828,7 @@
       $("hd").innerHTML = headerTop("") + seg; wireHeader(); wireSeg(); $("bar").hidden = true;
       $("main").innerHTML = posterBiz(); return wirePoster();
     }
-    $("hd").innerHTML = headerTop(mgr || S.view === "guide" ? "" : S.date === S.today ? "Today's bookings" : "Bookings") + seg +
+    $("hd").innerHTML = headerTop(mgr || S.view === "guide" || S.day.shop ? "" : S.date === S.today ? "Today's bookings" : "Bookings") + seg +
       "<div class='daynav'><button id='prevD' aria-label='Previous day'" + (!mgr && S.date <= addD(S.today, -1) ? " disabled" : "") + ">‹</button>" +
       "<button id='todayD' class='" + (S.date === S.today ? "cur" : "") + "' aria-label='" + (S.date === S.today ? "Today" : "Back to today") + "'>" + esc(relDay(S.date).replace(/^(Today|Tomorrow|Yesterday) · \w+, /, "$1 · ")) + "</button>" +
       "<button id='nextD' aria-label='Next day'" + (!mgr && S.date >= addD(S.today, 60) ? " disabled" : "") + ">›</button></div>" +
@@ -841,12 +902,12 @@
     if (S.view === "manager") $("main").innerHTML = "<div class='cols'><div class='stick'>" + head + posterDay(list, noVan) + "</div><div><h2>" + (S.date === S.today ? "Today's rides" : "Rides") + (tot.t ? " · " + money(tot.t) : "") + "</h2>" + chips + list.map(card).join("") + "<div id='vans'>" + shuttleCard(list) + "</div>" + umCard + "</div></div>";
     else {
       var mineL = list.filter(function (d) { return d.mine; }), open = list.filter(function (d) { return !d.mine; });
-      var pic = S.view === "guide" ? posterGuide(list) : "";
+      var pic = S.view === "guide" ? posterGuide(list) : S.view === "shop" ? posterShop(list) : "";
       $("main").innerHTML = (pic ? "<div class='cols'><div class='stick'>" + myRunsHtml() + pic + "</div><div>" + chips : chips + head) + (mineL.length ? "<h2 style='margin-top:4px'>Your bookings</h2>" + mineL.map(card).join("") : "") +
-        (open.length ? "<h2>Not assigned yet</h2>" + (mineL.length || pic ? "" : "<p class='meta' style='margin:0 0 8px'>None of these are yours yet. Open one to take it.</p>") + open.map(card).join("") : "") + (mineL.length ? "" : nextCard) + (pic ? "</div></div>" : "");
+        (open.length ? (S.view === "shop" && !mineL.length ? "<h2>Bookings</h2>" : "<h2>Not assigned yet</h2>") + (mineL.length || pic ? "" : "<p class='meta' style='margin:0 0 8px'>None of these are yours yet. Open one to take it.</p>") + open.map(card).join("") : "") + (S.view === "shop" ? outCard() : "") + (mineL.length ? "" : nextCard) + (pic ? "</div></div>" : "");
     }
-    wireChips(); wireNext(); wireRuns();
-    if (mgr || S.view === "guide") wirePoster();
+    wireChips(); wireNext(); wireRuns(); wireReturns();
+    wirePoster();
     each("[data-mine]", function (b) { b.onclick = function () { b.disabled = true; b.textContent = "Saving…"; api("POST", "/guide/api/claim", { availability_pk: b.getAttribute("data-mine"), d: S.date }).then(function () { toast("It's yours"); return load(S.date); }).catch(function (e) { b.disabled = false; b.textContent = "Mine"; toast(e.message); }); }; });
     each("button[data-pk]", function (b) { b.onclick = function () { enter(function () { S.open = b.getAttribute("data-pk"); S.bkOpen = {}; S.bkGo = b.getAttribute("data-go"); if (S.bkGo) S.bkOpen[S.bkGo] = true; }); }; });
   }
@@ -1354,10 +1415,10 @@
   function rangeSvg(places) {
     var W = 360, base = 66, step = W / places.length, vals = places.map(function (p) { return p.next_7d_in; }), max = Math.max.apply(null, vals.map(function (v) { return v || 0; }).concat([1]));
     return "<svg viewBox='0 0 " + W + " 94' role='img' aria-label='Snow in the next 7 days by place, south to north'>" + places.map(function (p, i) {
-      var v = vals[i], cx = step * i + step / 2, top = base - 12 - 34 * ((v || 0) / max), lbl = String(p.short).split(" ");
+      var v = vals[i], cx = step * i + step / 2, h = 46 * ((v || 0) / max), top = base - h, cap = Math.min(9, h * 0.25), cw = h ? cap * step * 0.56 / h : 0, lbl = String(p.short).split(" ");
       return "<g class='peak' data-spot='" + esc(p.key) + "'><rect x='" + (cx - step / 2) + "' y='0' width='" + step + "' height='94' fill='transparent'/>" +
         "<path class='pk' d='M" + (cx - step * 0.56) + " " + base + " L" + cx + " " + top + " L" + (cx + step * 0.56) + " " + base + "Z' fill='#2E4A66'/>" +
-        "<path d='M" + (cx - 6) + " " + (top + 7) + " L" + cx + " " + top + " L" + (cx + 6) + " " + (top + 7) + " L" + (cx + 2) + " " + (top + 5) + " L" + (cx - 2) + " " + (top + 7) + "Z' fill='#fff'/>" +
+        (h ? "<path d='M" + (cx - cw) + " " + (top + cap) + " L" + cx + " " + top + " L" + (cx + cw) + " " + (top + cap) + " L" + (cx + cw / 3) + " " + (top + cap * 0.7) + " L" + (cx - cw / 3) + " " + (top + cap) + "Z' fill='#fff'/>" : "") +
         "<text x='" + cx + "' y='" + (top - 5) + "' text-anchor='middle' font-size='13' font-weight='800' fill='#1670C2'>" + esc(v == null ? "—" : inch(v)) + "</text>" +
         lbl.slice(0, 2).map(function (w, n) { return "<text x='" + cx + "' y='" + (base + 12 + 11 * n) + "' text-anchor='middle' font-size='10' font-weight='700' fill='#4F5D6B'>" + esc(w) + "</text>"; }).join("") + "</g>"; }).join("") + "</svg>";
   }

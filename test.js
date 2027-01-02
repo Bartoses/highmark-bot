@@ -19843,6 +19843,7 @@ async function testGuideApp() {
     // ── day view by role ──
     const day = async (phone) => G.handleGuideDay(deps, { t: t(phone) });
     const dj = await day(JAKE), ds = await day(SHOP), dm = await day(BOSS), dw = await day(WRENCH);
+    chk("shop: the sled list goes to the shop view only", ds.body.shop?.earlier_ok === true && ds.body.shop.rentals.length === 1 && ds.body.shop.rentals[0].dep === "6001" && !("shop" in dj.body) && !("shop" in dm.body), JSON.stringify(ds.body.shop));
     chk("day: a guide sees today's unclaimed tours (not rentals, not other days); shop sees the rental; a manager sees all; mechanic refused",
       dj.status === 200 && dj.body.departures.map(d => d.availability_pk).join() === "5001" && ds.body.departures.some(d => d.availability_pk === "6001")
       && dm.body.departures.length === 2 && dw.status === 403 && (await G.handleGuideDay(deps, { t: "bad" })).status === 401);
@@ -20040,6 +20041,14 @@ async function testGuideApp() {
       const DAN = "+19705550109";
       const od = { ...ob, now: NOW, cache: false };
       // equipment
+      {
+        const now0 = (await G.handleGuideDay(od, { t: t(SHOP) })).body.shop, due = now0.rentals[0], hit = (who, o = {}) => G.handleGuideReturned(od, { t: t(who), booking_pk: due.pk, back_date: due.back_date, ...o });
+        const no = await hit(JAKE), ok = await hit(SHOP), seen = (await G.handleGuideDay(od, { t: t(SHOP) })).body.shop.rentals[0], row = dbs.crm.tables.rental_returns?.[0] ?? od.crm.tables.rental_returns[0];
+        const un = await hit(BOSS, { undo: true }), back = (await G.handleGuideDay(od, { t: t(SHOP) })).body.shop.rentals[0];
+        chk("returned: the shop checks a sled in and it says who; a manager can undo; guides can't; only rentals on today's list",
+          now0.returns_ok && no.status === 403 && ok.status === 200 && !!seen.returned?.at && row.sleds === due.sleds && un.status === 200 && back.returned === null
+          && (await hit(SHOP, { booking_pk: "#nope" })).status === 404, JSON.stringify([no.status, ok.status, seen, back]));
+      }
       const e1 = await G.handleGuideEquipment(od, { t: t(SHOP), booking_pk: "#3", kind: "sled", unit: "  K-12 " });
       const e2 = await G.handleGuideEquipment(od, { t: t(BOSS), booking_pk: "#1", kind: "trailer", unit: "4-place #2" });
       const eg = await G.handleGuideEquipment(od, { t: t(JAKE), booking_pk: "#1", kind: "sled", unit: "K-1" });
@@ -20287,6 +20296,28 @@ async function testGuideApp() {
         r.answers[0].value === "Beginner ×3, Intermediate" && r.extras.join() === "Mono/ boot rental ×3" && r.not_taken.join() === "Damage Cap Upgrade"
         && !JSON.stringify(r).includes("Forest Service") && !JSON.stringify(r).includes("Tunnel"));
       chk("rental: no customers → nothing", G.rentalDetails({}) === null && G.rentalDetails(null) === null);
+      // The shop's picture (Sean, 2027-01-02): FareHarbor ends a "3 Day Rental" the same afternoon; the shop needs the real last day.
+      const ride = (pk, rate, n, day, item, extra = {}) => ({ fareharbor_pk: "#" + pk, status: "booked", start_at: day + "T15:00:00Z", end_at: day + "T23:00:00Z", updated_at: day + "T00:00:00Z",
+        raw_payload: { booking: { pk, status: "booked", customer_count: n, contact: { name: "Guest " + pk, phone: "+19705550101" }, availability: { pk: 9000 + pk, start_at: day + "T08:00:00-0700", end_at: day + "T16:00:00-0700", item: { name: item } },
+          customers: Array.from({ length: n }, (_, i) => ({ customer_type_rate: { customer_prototype: { display_name: rate } }, custom_field_values: [cf("Mono/ boot rental", "yes-no", i ? "No" : "Yes")] })), ...extra } } });
+      const SLED = 'Polaris 850 Khaos 155" • Steamboat', POL = [{ match: "Polaris", type: "rental", label: "Polaris rental", active: true }, { match: "Grand Tour", type: "rea", label: "Grand Tour", active: true }];
+      const now1 = [ride(1, "1 Day Rental", 2, "2027-01-02", SLED, { custom_field_values: [cf("Sled Delivery (NEW)", "yes-no", "Yes")] }), ride(2, "3 Day Rental", 1, "2027-01-02", SLED), ride(3, "Snowmobile", 4, "2027-01-02", "3 Hour - Grand Tour")];
+      const was = [ride(4, "4 Day Rental", 1, "2026-12-30", SLED), ride(5, "1 Day Rental", 5, "2027-01-01", SLED), ride(6, "5 Day Rental", 2, "2027-01-01", SLED)];
+      const sr = G.shopRentals(G.groupDepartures(now1, POL), G.groupDepartures(was, POL), "2027-01-02"), by = (pk) => sr.find(x => x.pk === "#" + pk), sleds = (f) => sr.filter(f).reduce((n, x) => n + x.sleds, 0);
+      chk("shop: a multi-day rental is due back on its real last day; sleds from earlier days count until then; REA tours and returned rentals don't",
+        by(1).back_date === "2027-01-02" && by(2).back_date === "2027-01-04" && by(4).back_date === "2027-01-02" && by(6).back_date === "2027-01-05" && !by(3) && !by(5)
+        && sleds(x => x.start_date === "2027-01-02") === 3 && sleds(x => x.back_date === "2027-01-02") === 3 && sleds(x => x.back_date > "2027-01-02") === 3, JSON.stringify(sr));
+      chk("shop: suits to get ready and sleds to deliver come from the booking's answers; a count field works too",
+        by(1).suits === 1 && by(1).deliver === true && by(2).deliver === false && G.rentalUse({ custom_field_values: [cf("Monosuit / Boot Rentals", "count", "3")] }).suits === 3 && G.rentalUse({}).suits === 0);
+      const all9 = G.shopRentals([], G.groupDepartures([...was, ride(10, "1 Day Rental", 1, "2026-12-31", SLED)], POL), "2027-01-02", { past: true });
+      const ret = (pk, due, at) => ({ booking_pk: "#" + pk, back_date: due, returned_at: at, returned_by: "Sam" });
+      const wr = (rs) => G.withReturns(all9, rs, "2027-01-02").map(x => x.pk + (x.returned ? "+" : "") + (x.late ? "!" : "")).sort().join(" ");
+      chk("returned: checked in today shows as back; nothing looks late on days nobody used the button; once used, a missed sled stays on as late; gone the day after it's back",
+        wr([]) === "#4 #6" && wr([ret(4, "2027-01-02", "2027-01-02T22:00:00Z")]) === "#4+ #6" && wr([ret(99, "2027-01-01", "2027-01-01T22:00:00Z")]) === "#4 #5! #6"
+        && wr([ret(6, "2027-01-05", "2027-01-01T22:00:00Z")]) === "#4", [wr([]), wr([ret(99, "2027-01-01", "2027-01-01T22:00:00Z")])].join(" | "));
+      const ex = G.shopExtras([ride(7, "2 Day Rental", 1, "2027-01-01", "4-Place Trailer - Kremmling"), ride(8, "1 Day Rental", 1, "2027-01-01", "2-Place Trailer - Steamboat"), ride(9, "5 Day Rental", 1, "2026-12-30", "Steamboat Ortovox Ava Bag"), ...now1], "2027-01-02");
+      chk("shop: trailers and avalanche bags are counted apart, by place, only while they're out",
+        ex.length === 2 && ex[0].kind === "trailer" && ex[0].location === "kremmling" && ex[0].back_date === "2027-01-02" && ex[1].kind === "avalanche bag" && ex[1].back_date === "2027-01-03", JSON.stringify(ex));
       const dep = G.groupDepartures([{ fareharbor_pk: "#77", status: "booked", start_at: "2026-12-18T15:00:00Z", end_at: "2026-12-18T23:00:00Z", updated_at: "2026-12-18T00:00:00Z",
         raw_payload: { booking: { pk: 77, status: "booked", customer_count: 4, contact: { name: "Scott Belton", phone: "+19705550101" }, ...raw,
           availability: { pk: 501, start_at: "2026-12-18T08:00:00-0700", end_at: "2026-12-18T16:00:00-0700", item: { name: 'Polaris 850 Khaos 155" Slash • Steamboat' } } } } }],

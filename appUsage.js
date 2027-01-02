@@ -6,7 +6,7 @@ const TZ = "America/Denver";
 // what can be counted, in plain words; anything else is dropped
 export const USE_LABELS = Object.freeze({
   today: "Today", business: "The business", season: "Season", numbers: "Numbers", snow: "Snow", settings: "Settings", ride: "A ride",
-  call: "Call a guest", directions: "Directions", fareharbor: "Open in FareHarbor", claim: "This is mine", photo: "Add photos", finish: "Finish ride",
+  call: "Call a guest", directions: "Directions", fareharbor: "Open in FareHarbor", claim: "This is mine", photo: "Add photos", finish: "Finish ride", returned: "Sled returned",
 });
 
 /** {open:2, snow:1, junk:9} → only known names, whole numbers, capped. Pure. */
