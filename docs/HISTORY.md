@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2027-01-02 — Shop's picture on Today: sleds going out and due back by time and place, trailers and avalanche bags, deliveries, suits/boots, money owed, waivers
+  found, and a "Multi-day rentals" list with call buttons. FareHarbor ends every rental the same afternoon, so the return day is worked out from the rate name
+  ("3 Day Rental", `rentalUse`) and the shop view also reads the 9 days before (`shopRentals`, `shopExtras`). Nothing records that a sled actually came back,
+  so the page says "due". Snow tab: mountain heights now match the real inches.
 - 2027-01-02 — Ride app visual cleanup, no data or server changes (`public/guide.html`). One set of rules, written at the top of its `<style>`: 8 text sizes,
   3 corner sizes, named colors, one drawn icon set (`ic()`) instead of emoji. Real tablet and computer layouts (side menu from 1000 px, two columns where a
   screen has two parts); phones keep the same order. Visible keyboard focus. Fixed on the way: a day tapped in Season or Numbers opened "The business" for
