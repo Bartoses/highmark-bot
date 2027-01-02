@@ -40,7 +40,7 @@
   .seg button[aria-pressed="true"] { background:#fff; color:var(--ink); }
   /* the day (or the business) as one picture: big number, one chart, what to do (Sean, 2027-01-02) */
   .poster { background:linear-gradient(180deg,#06121F,#0A2036); color:#fff; border-radius:18px; padding:16px; margin:0 0 14px; }
-  .poster .hero { display:flex; align-items:flex-end; gap:12px; } .poster .hero b { font-size:64px; line-height:.95; font-weight:800; letter-spacing:-1.5px; } .poster .hero.m b { font-size:46px; }
+  .poster .hero { display:flex; align-items:flex-end; gap:12px; } .poster .hero b { font-size:64px; line-height:.95; font-weight:800; letter-spacing:-1.5px; } .poster .hero.m b { font-size:46px; white-space:nowrap; }
   .poster .hero span { font-size:17px; font-weight:700; line-height:1.3; padding-bottom:4px; } .poster .hero span i { display:block; font-style:normal; font-weight:400; font-size:15px; color:#B8C2CC; }
   .pcols { display:flex; align-items:flex-end; gap:8px; margin-top:14px; } .pcols button { flex:1; min-width:0; max-width:150px; border:0; background:none; padding:0; font:inherit; color:#fff; cursor:pointer; }
   .pcols .v { display:block; font-weight:800; font-size:17px; } .pcols .st { display:flex; flex-direction:column; justify-content:flex-end; gap:2px; width:56px; max-width:80%; margin:3px auto 0; } .pcols .st i { display:block; } .pcols .st i:first-child { border-radius:4px 4px 0 0; }
@@ -52,6 +52,10 @@
   .ptiles b { display:block; font-size:19px; line-height:1.25; } .ptiles span { display:block; font-size:14px; line-height:1.3; color:#B8C2CC; }
   .prow { margin-top:12px; } .prow .n { display:flex; justify-content:space-between; font-size:15px; font-weight:700; } .prow .b { display:flex; align-items:center; gap:8px; margin-top:4px; font-size:14px; color:#DCE4EC; } .prow .b i { display:block; height:16px; border-radius:0 4px 4px 0; min-width:2px; flex:none; }
   .poster .chg { font-size:inherit; } .poster .chg.up { color:#8FDCB0; } .poster .chg.down { color:#FFB9A8; } .hdseg { margin:0 0 2px; }
+  .poster .who { margin:12px 0 0; font-size:16px; line-height:1.5; } .poster .who b { font-weight:700; } .poster h3 { margin:0 0 4px; font-size:22px; }
+  .pick { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#12283D; border-radius:12px; padding:10px 12px; margin-top:8px; } .pick b { display:block; font-size:18px; } .pick span { color:#B8C2CC; font-size:15px; } .pick .btn { width:auto; flex:none; min-height:46px; padding:10px 16px; }
+  .ptiles .wide { grid-column:1 / -1; } .ptiles .warn { background:#FFE2D6; color:#7A2413; } .ptiles .warn span { color:#7A2413; }
+  .urow { margin-top:12px; } .urow .n { display:flex; justify-content:space-between; gap:10px; font-weight:700; } .urow .ubar { height:12px; border-radius:0 4px 4px 0; background:var(--acc); min-width:2px; margin:4px 0; } .urow .meta { font-size:14px; }
   main { max-width:640px; margin:0 auto; padding:12px 16px calc(110px + env(safe-area-inset-bottom)); }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:0 0 10px; }
   button.card { width:100%; text-align:left; font:inherit; color:inherit; display:block; cursor:pointer; }
@@ -492,6 +496,7 @@
     captureDraft();
     renderScreen();
     renderNav();
+    usePage();
   }
   function renderScreen() {
     if (S.tab === "settings" && S.view === "manager") {
@@ -499,6 +504,7 @@
       if (S.sub === "tours") return S.editTour ? renderTourEdit() : renderTours();
       if (S.sub === "staff") return S.editStaff ? renderStaffEdit() : renderStaff();
       if (S.sub === "shuttle") return S.editPlace ? renderPlaceEdit() : renderPlaces();
+      if (S.sub === "usage") return renderUsage();
       return S.sub === "email" ? renderSettings() : renderSettingsHome();
     }
     if (S.editRun) return renderRunEdit();
@@ -527,7 +533,7 @@
   function openMe() {
     var me = (S.day && S.day.me) || {}, views = me.views || [];
     var el = document.createElement("div"); el.className = "sheet"; el.setAttribute("role", "dialog");
-    el.innerHTML = "<div class='in'><div class='label'>" + esc(me.name || "") + "</div><p class='meta' style='margin:2px 0 8px'>Working as " + esc(VIEW_INFO[S.view][0]) + "</p>" +
+    el.innerHTML = "<div class='in'><div class='label'>" + esc(me.name || "") + "</div><p class='meta' style='margin:2px 0 8px'>Working as " + esc(VIEW_INFO[S.view][0]) + "<br>The app counts which screens get used so we can improve it. The owners can see that.</p>" +
       (views.length > 1 ? views.map(function (v) { return "<button class='btn " + (v === S.view ? "dark" : "ghost") + "' data-v='" + v + "'>Work as " + esc(VIEW_INFO[v][0]) + "</button>"; }).join("") : "") +
       (T.indexOf("team:") === 0 ? "<button class='btn ghost' id='signOut'>Not you? Sign out</button>" : "") + "<button class='btn' id='closeMe' style='background:#EEF1F4'>Close</button></div>";
     document.body.appendChild(el);
@@ -620,9 +626,81 @@
       if (g.indexOf("o:") === 0) return enter(function () { S.open = a; S.bkOpen = {}; S.bkGo = null; });
       if (g.indexOf("t:") === 0) return toCard(document.querySelector("#main button[data-pk='" + a + "']"));
     }; });
-    if (!S.snow && !wirePoster.snow) { wirePoster.snow = 1; api("GET", "/guide/api/snow", null, true).then(function (j) { S.snow = j; S.snowAt = Date.now(); if (S.tab === "bookings" && !S.open && !S.editRun && posterKind()) renderList(); }, function () {}).then(function () { wirePoster.snow = 0; }); }
+    if (!S.snow && !wirePoster.snow) { wirePoster.snow = 1; api("GET", "/guide/api/snow", null, true).then(function (j) { S.snow = j; S.snowAt = Date.now(); if (S.tab === "bookings" && !S.open && !S.editRun && !S.wait && (posterKind() || S.view === "guide")) renderList(); }, function () {}).then(function () { wirePoster.snow = 0; }); }
   }
   function toCard(el) { if (el) scrollTo({ top: el.getBoundingClientRect().top + pageYOffset - document.querySelector("header").offsetHeight - 8, behavior: "smooth" }); }
+  // ── guide's picture (Sean, 2027-01-02): first "which one is yours?", then that tour: when, who, health notes, van, photos, snow, avalanche ──
+  var SPOT = { rabbit_ears: "rabbit_ears", north_routt: "hahns_peak", steamboat: "buff_pass", kremmling: "lynx_pass" };      // where a tour goes → its spot in the snow report
+  function guideTiles(loc) {
+    var p = S.snow && (S.snow.places || []).filter(function (x) { return x.key === (SPOT[loc] || "rabbit_ears"); })[0];
+    if (!p) return "<div class='ptiles'><button class='wide' data-pgo='snow'><b>❄️ Snow and avalanche</b><span>Open the report</span></button></div>";
+    var now = p.now, day = p.avalanche && (p.avalanche.days || []).filter(function (x) { return new Date(x.date).toLocaleDateString("en-CA", { timeZone: "America/Denver" }) === S.date; })[0], top = day && day.top;
+    var snow = p.new_24h_in > 0 ? p.new_24h_in + "″ new" : (p.depth_in != null ? p.depth_in + "″ deep" : "Snow");
+    return "<div class='ptiles'>" + (top && top.level ? "<button data-pgo='snow'" + (top.level >= 3 ? " class='warn'" : "") + "><b>" + (top.level >= 3 ? "⚠️ " : "🏔️ ") + esc(top.word) + "</b><span>avalanche danger, " + top.level + " of 5</span></button>" : "<button data-pgo='snow'><b>🏔️ Avalanche</b><span>No rating yet. Open the report</span></button>") +
+      "<button data-pgo='snow'><b>❄️ " + esc(snow) + "</b><span>" + esc(p.short || p.name) + " · " + esc(p.next_24h_range || "0″") + " next 24 h</span></button>" +
+      (now && now.feels_f != null && S.date === S.today ? "<button class='wide' data-pgo='snow'><b>🌬️ Feels like " + Math.round(now.feels_f) + "°</b><span>now at " + esc(p.short || p.name) + " · wind " + Math.round(now.wind_mph || 0) + " mph, gusts " + Math.round(now.gust_mph || 0) + "</span></button>" : "") + "</div>";
+  }
+  function posterGuide(list) {
+    var tours = list.filter(function (d) { return d.type !== "rental"; }), mine = list.filter(function (d) { return d.mine; }), now = Date.now();
+    if (!mine.length) {
+      if (!tours.length || S.date < S.today) return "";
+      return "<section class='poster' aria-label='Pick your tour'><h3>Which one is yours?</h3>" + tours.map(function (d) {
+        return "<div class='pick'><div><b>" + esc(time(d.start_at)) + " · " + esc(d.label) + "</b><span>" + esc(countTxt(d, d)) + " · " + esc(locLabel(d.location)) + "</span></div><button class='btn primary' data-mine='" + esc(d.availability_pk) + "'>Mine</button></div>"; }).join("") + guideTiles(tours[0].location) + "</section>";
+    }
+    var d = mine.filter(function (x) { return !x.end_at || Date.parse(x.end_at) > now; })[0] || mine[mine.length - 1], over = d.end_at && Date.parse(d.end_at) < now, pk = d.availability_pk, todo = [];
+    var sick = d.bookings.filter(function (b) { return (b.notes || []).some(function (n) { return n.health; }); }).length;
+    var told = d.bookings.filter(function (b) { return (b.notes || []).some(function (n) { return !n.health && !/shuttle|address|pickup|guide/i.test(n.label); }); }).length;
+    var vans = d.bookings.filter(function (b) { return b.shuttle && b.shuttle.seats; }), seats = vans.reduce(function (n, b) { return n + b.shuttle.seats; }, 0), at = vans.map(function (b) { return b.pickup_time; }).filter(Boolean)[0];
+    if (!over && sick) todo.push("🩺 Read " + n1(sick, "health note") + " first");
+    if (!over && told) todo.push("📝 " + n1(told, "guest note") + " to read");
+    if (!over && seats) todo.push("🚐 Van: " + n1(seats, "seat") + (at ? ", first pickup " + at : ""));
+    if (!d.photos.length && S.date === S.today) todo.push(over ? "📷 Add the group photo by 6 PM" : "📷 After the ride: photo by 6 PM"); else if (over && !(d.log && d.log.highlight) && S.date === S.today) todo.push("⭐ Add the best moment by 6 PM");
+    var rest = mine.filter(function (x) { return x !== d; });
+    return "<section class='poster' aria-label='Your tour at a glance'><div class='hero m'><b>" + esc(time(d.start_at)) + "</b><span>" + esc(d.label) + "<i>" + esc(countTxt(d, d)) + " · " + esc(locLabel(d.location)) + "</i></span></div>" +
+      "<p class='who'>" + d.bookings.slice(0, 8).map(function (b) { return "<b>" + esc(String(b.name || "Guest").split(" ")[0]) + "</b> " + (b.people != null ? b.people : b.pax); }).join(" · ") + (d.bookings.length > 8 ? " · +" + (d.bookings.length - 8) + " more" : "") + "</p>" +
+      "<div class='pdo'>" + (todo.length ? todo.map(function (x) { return "<button data-pgo='o:" + esc(pk) + "'><span>" + esc(x) + "</span><span>›</span></button>"; }).join("") : "<p>" + (over ? "✓ All done. Nice work" : "✓ No notes, no van. Good to go") + "</p>") + "</div>" + (over ? "" : guideTiles(d.location)) +
+      (rest.length ? "<p class='who'>Also yours: " + rest.map(function (x) { return esc(time(x.start_at)) + " " + esc(x.label); }).join(", ") + "</p>" : "") + "</section>";
+  }
+  // ── app use: opens and screens, added up on this phone and sent when the app is put away (owners see it in Settings → App use) ──
+  var USE = {}, usedAt = 0;
+  function use(k) { USE[k] = (USE[k] || 0) + 1; }
+  function sendUse() {
+    if (!T || !S.view || !Object.keys(USE).length) return;
+    var body = JSON.stringify({ t: T, view: S.view, n: USE }); USE = {};
+    try { if (navigator.sendBeacon && navigator.sendBeacon("/guide/api/use", new Blob([body], { type: "application/json" }))) return; } catch (e) {}
+    try { fetch("/guide/api/use", { method: "POST", headers: { "Content-Type": "application/json" }, body: body, keepalive: true }).catch(function () {}); } catch (e) {}
+  }
+  function seen() { if (Date.now() - usedAt > 30 * 60e3) use("open"); usedAt = Date.now(); }      // back within 30 minutes is the same visit
+  seen();
+  document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") { usedAt = Date.now(); sendUse(); } else seen(); });
+  window.addEventListener("pagehide", sendUse);
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a,button"); if (!a) return;
+    var h = a.getAttribute("href") || "";
+    if (h.indexOf("tel:") === 0) use("call"); else if (/maps\.google/.test(h)) use("directions"); else if (/fareharbor\.com/.test(h)) use("fareharbor");
+    else if (a.id === "claim" || a.hasAttribute("data-mine")) use("claim"); else if (a.id === "add") use("photo"); else if (/^Finish ride/.test(a.textContent.trim())) use("finish");
+  }, true);
+  function usePage() {        // one count each time a screen is opened, not each redraw
+    var k = S.open ? "ride" : S.tab === "bookings" ? (posterKind() === "biz" ? "business" : "today") : S.tab, key = k + "|" + (S.open || "");
+    if (!S.view || !S.day || key === usePage.last) return; usePage.last = key; use(k);
+  }
+  function renderUsage() {
+    subHead("App use", "Who opens the app and what they use. Only owners see this."); $("bar").hidden = true;
+    var U = S.usage;
+    if (!U || Date.now() - U.at > 60e3) { if (!U) $("main").innerHTML = "<div class='empty'><span class='spin'></span>Loading…</div>";
+      if (!renderUsage.busy) { renderUsage.busy = 1; api("GET", "/guide/api/usage", null, !!U).then(function (j) { S.usage = { at: Date.now(), j: j }; }, function (e) { S.usage = { at: Date.now(), err: e.message }; }).then(function () { renderUsage.busy = 0; if (S.tab === "settings" && S.sub === "usage") renderUsage(); }); }
+      if (!U) return; }
+    if (U.err) { $("main").innerHTML = "<div class='card err'>" + esc(U.err) + "</div>"; return; }
+    var j = U.j; if (!j.ready) { $("main").innerHTML = "<div class='card'>Counting isn't switched on yet.</div>"; return; }
+    var max = Math.max.apply(null, j.people.map(function (p) { return p.opens; }).concat([1])), smax = Math.max.apply(null, j.screens.map(function (x) { return x.count; }).concat([1]));
+    var ago = function (iso) { if (!iso) return "not in the last 2 weeks"; var d = new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/Denver" }); return d === S.today ? "today " + time(iso) : d === addD(S.today, -1) ? "yesterday" : dayName(d); };
+    var bar = function (v, m) { return "<div class='ubar' style='width:" + Math.round(100 * v / m) + "%'></div>"; };
+    $("main").innerHTML = "<section class='poster'><div class='hero'><b>" + j.used + "</b><span>of " + n1(j.staff, "person").replace("persons", "people") + " used it<i>last 7 days · opened " + n1(j.opens, "time") + (j.change_pct != null ? " " + chgHtml(j.change_pct) : "") + "</i></span></div></section>" +
+      "<div class='card'><b>People</b>" + j.people.map(function (p) { return "<div class='urow'><div class='n'><span>" + esc(p.name) + "</span><span>" + (p.opens ? n1(p.opens, "open") : "–") + "</span></div>" + (p.opens ? bar(p.opens, max) : "") + "<div class='meta'>" + (p.days ? n1(p.days, "day") + " this week · " : "") + "last: " + esc(ago(p.last)) + (p.top.length ? " · uses " + esc(p.top.join(", ")) : "") + "</div></div>"; }).join("") + "</div>" +
+      (j.screens.length ? "<div class='card'><b>Most used</b>" + j.screens.map(function (x) { return "<div class='urow'><div class='n'><span>" + esc(x.label) + "</span><span>" + x.count + "</span></div>" + bar(x.count, smax) + "</div>"; }).join("") + "</div>" : "") +
+      (j.opens && j.unused.length ? "<div class='card'><b>Nobody used this week</b><p class='meta'>" + esc(j.unused.join(", ")) + "</p></div>" : "") +
+      "<p class='hint'>Goes by the name picked when signing in. Coming back within 30 minutes counts as one open.</p>";
+  }
   // ── rides list ──
   function locLabel(k) { var l = (S.day.locations || []).filter(function (x) { return x.key === k; })[0]; return l ? l.label : ""; }
   function renderList() {
@@ -634,7 +712,7 @@
       $("hd").innerHTML = headerTop("") + seg; wireHeader(); wireSeg(); $("bar").hidden = true;
       $("main").innerHTML = posterBiz(); return wirePoster();
     }
-    $("hd").innerHTML = headerTop(mgr ? "" : S.date === S.today ? "Today's bookings" : "Bookings") + seg +
+    $("hd").innerHTML = headerTop(mgr || S.view === "guide" ? "" : S.date === S.today ? "Today's bookings" : "Bookings") + seg +
       "<div class='daynav'><button id='prevD' aria-label='Previous day'" + (!mgr && S.date <= addD(S.today, -1) ? " disabled" : "") + ">‹</button>" +
       "<button id='todayD' class='" + (S.date === S.today ? "cur" : "") + "' aria-label='" + (S.date === S.today ? "Today" : "Back to today") + "'>" + esc(relDay(S.date).replace(/^(Today|Tomorrow|Yesterday) · \w+, /, "$1 · ")) + "</button>" +
       "<button id='nextD' aria-label='Next day'" + (!mgr && S.date >= addD(S.today, 60) ? " disabled" : "") + ">›</button></div>" +
@@ -708,11 +786,13 @@
     if (S.view === "manager") $("main").innerHTML = head + posterDay(list, noVan) + "<h2>" + (S.date === S.today ? "Today's rides" : "Rides") + (tot.t ? " · " + money(tot.t) : "") + "</h2>" + chips + list.map(card).join("") + "<div id='vans'>" + shuttleCard(list) + "</div>" + umCard;
     else {
       var mineL = list.filter(function (d) { return d.mine; }), open = list.filter(function (d) { return !d.mine; });
-      $("main").innerHTML = chips + head + (mineL.length ? "<h2 style='margin-top:4px'>Your bookings</h2>" + mineL.map(card).join("") : "") +
-        (open.length ? "<h2>Not assigned yet</h2>" + (mineL.length ? "" : "<p class='meta' style='margin:0 0 8px'>None of these are yours yet. Open one to take it.</p>") + open.map(card).join("") : "") + (mineL.length ? "" : nextCard);
+      var pic = S.view === "guide" ? posterGuide(list) : "";
+      $("main").innerHTML = (pic ? myRunsHtml() + pic + chips : chips + head) + (mineL.length ? "<h2 style='margin-top:4px'>Your bookings</h2>" + mineL.map(card).join("") : "") +
+        (open.length ? "<h2>Not assigned yet</h2>" + (mineL.length || pic ? "" : "<p class='meta' style='margin:0 0 8px'>None of these are yours yet. Open one to take it.</p>") + open.map(card).join("") : "") + (mineL.length ? "" : nextCard);
     }
     wireChips(); wireNext(); wireRuns();
-    if (mgr) wirePoster();
+    if (mgr || S.view === "guide") wirePoster();
+    each("[data-mine]", function (b) { b.onclick = function () { b.disabled = true; b.textContent = "Saving…"; api("POST", "/guide/api/claim", { availability_pk: b.getAttribute("data-mine"), d: S.date }).then(function () { toast("It's yours"); return load(S.date); }).catch(function (e) { b.disabled = false; b.textContent = "Mine"; toast(e.message); }); }; });
     each("button[data-pk]", function (b) { b.onclick = function () { enter(function () { S.open = b.getAttribute("data-pk"); S.bkOpen = {}; S.bkGo = b.getAttribute("data-go"); if (S.bkGo) S.bkOpen[S.bkGo] = true; }); }; });
   }
 
@@ -901,6 +981,7 @@
     var done = rows.filter(function (x) { return x[4]; }).length;
     $("main").innerHTML = "<div class='setprog'><b>" + (done === rows.length ? "Everything is set up 👍" : done + " of " + rows.length + " set up") + "</b><i><u style='width:" + Math.round(100 * done / rows.length) + "%'></u></i></div>" + rows.map(function (x) {
       return "<button class='card navrow' data-set='" + x[0] + "'><i>" + x[1] + "</i><span><b>" + x[2] + "</b><span class='meta" + (x[4] ? "" : " todo2") + "'>" + esc(x[3]) + "</span></span>" + (x[4] ? "<em class='ok'>✓</em>" : "<em>›</em>") + "</button>"; }).join("") +
+      (S.day && S.day.me && S.day.me.owner ? "<button class='card navrow' data-set='usage'><i>👀</i><span><b>App use</b><span class='meta'>Who opens the app and what they use. Owners only</span></span><em>›</em></button>" : "") +
       "<p class='hint'>Tours fill in the guests' recap email. Shuttle pickups let the app plan the vans.</p>";
     each("[data-set]", function (b) { b.onclick = function () { enter(function () { S.sub = b.getAttribute("data-set"); }); }; });
   }

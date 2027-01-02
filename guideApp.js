@@ -343,7 +343,7 @@ export function bust(db, prefix = "") {
   for (const k of [...m.keys()]) if (k.startsWith(prefix)) m.delete(k);
 }
 
-async function loadStaff(db1, clientId, crm = null) {
+export async function loadStaff(db1, clientId, crm = null) {
   if (!crm) { const { data } = await db1.from("operator_phones").select("phone, role, label, display_name").eq("client_id", clientId); return data ?? []; }
   return memo(crm, `staff:${clientId}`, TTL.staff, async () => {
     const [opsRes, staff] = await Promise.all([
@@ -487,7 +487,7 @@ export async function handleGuideTeam(deps, { code }) {
   return { status: 200, body: { people: staff.filter(x => x.phone).map(x => ({ name: x.display_name, phone: x.phone, role: x.role, home_location: x.home_location })) } };
 }
 
-async function authed({ db1, crm, now }, token) {
+export async function authed({ db1, crm, now }, token) {
   if (typeof token === "string" && token.startsWith("team:")) {
     const [, code, phone] = token.split(":");
     if (!teamCodeOk(code)) return { error: { status: 401, body: { error: "That team code isn't right. Ask a manager for the current one." } } };
