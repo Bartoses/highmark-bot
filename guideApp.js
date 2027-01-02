@@ -117,7 +117,7 @@ export function rentalUse(raw) {
 
 // The shop's sleds on one day: what goes out, what is due back, what stays out. REA tours run on the Ranch's own sleds, so they're left out.
 // deps = that day's departures, earlier = departures of the days before it (only their multi-day rentals that are still out count). Pure.
-export function shopRentals(deps, earlier, date) {
+export function shopRentals(deps, earlier, date, { past = false } = {}) {
   const out = [];
   const add = (d, start, old) => {
     for (const b of d.bookings ?? []) {
@@ -125,7 +125,7 @@ export function shopRentals(deps, earlier, date) {
       const spans = d.type === "rental" && use.days.length ? use.days : [{ days: 1, sleds: b.sleds || 0 }];
       spans.forEach((s, i) => {
         const back = addDays(start, s.days - 1);
-        if (!s.sleds || (old && back < date)) return;
+        if (!s.sleds || (old && back < date && !past)) return;
         out.push({ pk: b.pk, dep: String(d.availability_pk), location: d.location ?? null, start_date: start, back_date: back, start_at: d.start_at, end_at: d.end_at, days: s.days, sleds: s.sleds,
           suits: i ? 0 : use.suits, deliver: use.deliver, ...(old ? { name: b.full_name, phone: b.phone ?? null } : {}) });
       });
@@ -133,6 +133,20 @@ export function shopRentals(deps, earlier, date) {
   };
   for (const d of deps ?? []) if (d.type !== "rea") add(d, date, false);
   for (const d of earlier ?? []) if (d.type === "rental" && d.ride_date < date) add(d, d.ride_date, true);
+  return out;
+}
+
+// Put the shop's "Returned" taps on the list. A sled not checked in on its last day stays on as late, but only for days the shop was using the
+// button (someone checked in at least one sled due that day), so a day without it doesn't make everything look late. Pure.
+export function withReturns(rentals, returns, date) {
+  const key = (pk, d) => pk + "|" + String(d).slice(0, 10), got = new Map((returns ?? []).map(r => [key(r.booking_pk, r.back_date), r]));
+  const used = new Set((returns ?? []).map(r => String(r.back_date).slice(0, 10)));
+  const out = [];
+  for (const r of rentals) {
+    const x = got.get(key(r.pk, r.back_date)), late = r.back_date < date;
+    if (x ? localDate(x.returned_at) < date : late && !used.has(r.back_date)) continue;
+    out.push({ ...r, returned: x ? { at: x.returned_at, by: x.returned_by ?? null } : null, ...(late ? { late: true } : {}) });
+  }
   return out;
 }
 
@@ -888,6 +902,41 @@ async function findBooking(deps, a, d, bookingPk) {
   if (!(a.me.access === "manager" || mine || (a.me.access === "shop" && dep.type === "rental"))) return { error: { status: 403, body: { error: "not your booking" } } };
   return { dep, all, date, booking: dep.bookings.find(b => b.pk === bookingPk) };
 }
+// The shop's list for a day. Needs the days before it too (sleds still out); if that read fails the page says so instead of showing too few.
+// returns_ok = the rental_returns table is there (db2_rental_returns.sql); without it there's no Returned button.
+async function shopBoard(deps, all, date) {
+  const from = addDays(date, 1 - MAX_RENTAL_DAYS);
+  let earlier = null, extras = [], returns = null;
+  await Promise.all([
+    (async () => { try {
+      const rows = await memo(deps.crm, `bookings:csr_rea:to:${date}`, TTL.season, () => loadBookingRows(deps.crm, dayStartIso(from), new Date(Date.parse(`${date}T00:00:00Z`) + 36 * 36e5).toISOString()));
+      earlier = groupDepartures(rows.filter(r => r.start_at && localDate(r.start_at) >= from && localDate(r.start_at) < date), (await loadTours(deps.crm, "csr_rea") ?? []).filter(x => x.active !== false));
+      extras = shopExtras(rows, date);
+    } catch (e) { console.error("[GUIDE] earlier rentals read failed:", e.message); } })(),
+    (async () => { try {
+      const { data, error } = await deps.crm.from("rental_returns").select("booking_pk, back_date, returned_at, returned_by").eq("client_id", "csr_rea").gte("back_date", from);
+      returns = error ? null : (data ?? []);
+    } catch { returns = null; } })(),
+  ]);
+  return { rentals: withReturns(shopRentals(all, earlier, date, { past: !!returns }), returns, date), extras, earlier_ok: !!earlier, returns_ok: !!returns };
+}
+// POST /guide/api/returned — a rented sled is back in the shop (shop + managers). { booking_pk, back_date, undo? }
+export async function handleGuideReturned(deps, { t, booking_pk, back_date, undo = false }) {
+  const a = await authed(deps, t); if (a.error) return a.error;
+  if (!["manager", "shop"].includes(a.me.access)) return { status: 403, body: { error: "Managers and the shop check sleds in" } };
+  const all = await loadDay(deps.crm, deps.db1, { date: a.date }), board = await shopBoard(deps, all, a.date);
+  const r = board.rentals.find(x => x.pk === String(booking_pk ?? "") && x.back_date === String(back_date ?? ""));
+  if (!r) return { status: 404, body: { error: "That rental isn't on today's list" } };
+  if (undo) {
+    const { error } = await deps.crm.from("rental_returns").delete().eq("booking_pk", r.pk).eq("back_date", r.back_date);
+    return error ? { status: 500, body: { error: "could not save" } } : written(deps, { ok: true });
+  }
+  const who = (all.staff ?? []).find(x => x.phone === a.me.phone);
+  const { error } = await deps.crm.from("rental_returns").upsert({ client_id: "csr_rea", booking_pk: r.pk, back_date: r.back_date, sleds: r.sleds,
+    returned_at: (deps.now ?? new Date()).toISOString(), returned_by: who?.display_name ?? a.me.display_name ?? null, source: "app" }, { onConflict: "booking_pk,back_date" });
+  return error ? { status: 500, body: { error: "could not save" } } : written(deps, { ok: true });
+}
+
 // POST /guide/api/equipment — a sled / trailer on a booking (managers + shop). { booking_pk, kind, unit, note? } or { remove_id }
 export async function handleGuideEquipment(deps, { t, d = null, booking_pk, kind = "sled", unit, note = null, remove_id = null }) {
   const a = await authed(deps, t); if (a.error) return a.error;
@@ -1051,18 +1100,7 @@ export async function handleGuideDay(deps, { t, d, as = null, fresh = false }) {
   if (!list.length || (view === "guide" && !list.some(x => x.mine))) {
     try { next = await findNextDay(deps, { date, access: view, phone: a.me.phone }); } catch { next = null; }
   }
-  // the shop also needs the sleds still out from earlier days; if that read fails the page says so instead of showing too few
-  let shop = null;
-  if (view === "shop") {
-    const from = addDays(date, 1 - MAX_RENTAL_DAYS);
-    let earlier = null, extras = [];
-    try {
-      const rows = await memo(deps.crm, `bookings:csr_rea:to:${date}`, TTL.season, () => loadBookingRows(deps.crm, dayStartIso(from), new Date(Date.parse(`${date}T00:00:00Z`) + 36 * 36e5).toISOString()));
-      earlier = groupDepartures(rows.filter(r => r.start_at && localDate(r.start_at) >= from && localDate(r.start_at) < date), (await loadTours(deps.crm, "csr_rea") ?? []).filter(x => x.active !== false));
-      extras = shopExtras(rows, date);
-    } catch (e) { console.error("[GUIDE] earlier rentals read failed:", e.message); }
-    shop = { rentals: shopRentals(all, earlier, date), extras, earlier_ok: !!earlier };
-  }
+  const shop = view === "shop" ? await shopBoard(deps, all, date) : null;
   return { status: 200, body: {
     ...(shop ? { shop } : {}),
     me: { name: meStaff?.display_name ?? a.me.display_name ?? a.me.label ?? null, access: a.me.access, views: VIEWS_FOR[a.me.access] ?? [], view, home_location: meStaff?.home_location ?? null, owner: !!meStaff?.owner },

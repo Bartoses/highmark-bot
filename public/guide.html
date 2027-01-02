@@ -58,7 +58,7 @@
   .ptour { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--panel); border-radius:10px; padding:10px 12px; margin-top:8px; } .ptour b { display:block; font-size:16px; } .ptour span { color:var(--on2); font-size:14px; } .ptour .btn { width:auto; flex:none; min-height:46px; padding:10px 16px; }
   .poster h4 { margin:12px 0 0; font-size:14px; font-weight:600; color:var(--on2); } .poster .none { margin:0; font-size:14px; color:var(--on2); }
   .srun { display:grid; grid-template-columns:52px 84px 1fr 56px; align-items:center; gap:8px; width:100%; min-height:40px; padding:0; border:0; background:none; color:#fff; font:inherit; text-align:left; cursor:pointer; } .srun.one { grid-template-columns:52px 1fr 56px; } .srun span:first-child, .srun b { font-weight:600; white-space:nowrap; } .srun b { text-align:right; }
-  .srun i { display:block; height:14px; min-width:3px; border-radius:0 4px 4px 0; background:#3B8BE0; } .srun em { font-style:normal; font-size:14px; color:var(--on2); white-space:nowrap; } .outrow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); } .outrow .btn { width:auto; flex:none; } .outrow .due { font-size:14px; font-weight:600; } .outrow .due.now { color:var(--amber); }
+  .srun i { display:block; height:14px; min-width:3px; border-radius:0 4px 4px 0; background:#3B8BE0; } .srun em { font-style:normal; font-size:14px; color:var(--on2); white-space:nowrap; } .outrow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); } .outrow .btn { width:auto; flex:none; } .outrow .due { font-size:14px; font-weight:600; } .outrow .due.now { color:var(--amber); } .outrow .due.late { color:var(--warn); } .outrow .due.ok { color:var(--ok); } .outrow .acts { display:flex; gap:6px; flex:none; }
   .ptiles .wide { grid-column:1 / -1; } .ptiles .warn { background:var(--warnbg); color:var(--warn); } .ptiles .warn span { color:var(--warn); }
   .urow { margin-top:12px; } .urow .n { display:flex; justify-content:space-between; gap:10px; font-weight:600; } .urow .ubar { height:12px; border-radius:0 4px 4px 0; background:var(--acc); min-width:2px; margin:4px 0; } .urow .meta { font-size:14px; }
   main { padding:16px var(--gut) calc(110px + env(safe-area-inset-bottom)); }
@@ -677,13 +677,13 @@
   function posterShop(list) {
     var P = S.day.shop; if (!P) return "";
     var rs = P.rentals.filter(function (r) { return !S.loc || r.location === S.loc; }), D = S.date, sum = function (l) { return l.reduce(function (n, r) { return n + r.sleds; }, 0); }, uniq = function (l) { var k = {}; l.forEach(function (r) { k[r.pk] = 1; }); return Object.keys(k).length; };
-    var go = rs.filter(function (r) { return r.start_date === D; }), back = rs.filter(function (r) { return r.back_date === D; }), stay = rs.filter(function (r) { return r.back_date > D; });
+    var go = rs.filter(function (r) { return r.start_date === D; }), back = rs.filter(function (r) { return r.back_date === D; }), stay = rs.filter(function (r) { return r.back_date > D && !r.returned; }), late = rs.filter(function (r) { return r.late && !r.returned; }), inn = back.filter(function (r) { return r.returned; }), check = P.returns_ok && D === S.today;
     if (!rs.length && !(P.extras || []).some(function (x) { return !S.loc || x.location === S.loc; })) return "";
     var topOf = function () { var m = {}; go.concat(back).forEach(function (r) { [["start_at", go], ["end_at", back]].forEach(function (x) { if (x[1].indexOf(r) >= 0) { var k = x[0] + time(r[x[0]]) + r.location; m[k] = (m[k] || 0) + r.sleds; } }); }); return Math.max.apply(null, Object.keys(m).map(function (k) { return m[k]; }).concat([1])); };
     var top = topOf();
     var rows = function (l, key, title) {
       var by = {}, ord = [];
-      l.forEach(function (r) { var t = time(r[key]), k = t + "|" + r.location, g = by[k]; if (!g) { g = by[k] = { t: t, hm: new Date(r[key]).toLocaleTimeString("en-GB", { timeZone: "America/Denver" }), loc: r.location, n: 0, go: r.start_date === D ? "t:" + r.dep : "out" }; ord.push(g); } g.n += r.sleds; if (r.start_date === D) g.go = "t:" + r.dep; });
+      l.forEach(function (r) { var t = time(r[key]), k = t + "|" + r.location, g = by[k]; if (!g) { g = by[k] = { t: t, hm: new Date(r[key]).toLocaleTimeString("en-GB", { timeZone: "America/Denver" }), loc: r.location, n: 0, go: r.start_date === D ? "t:" + r.dep : "out" }; ord.push(g); } g.n += r.sleds; g.go = check && key === "end_at" ? "out" : r.start_date === D ? "t:" + r.dep : g.go; });
       ord.sort(function (a, b) { return a.hm < b.hm ? -1 : a.hm > b.hm ? 1 : b.n - a.n; });
       var ex = {}; (P.extras || []).forEach(function (x) { if ((!S.loc || x.location === S.loc) && x[key === "start_at" ? "start_date" : "back_date"] === D) ex[x.kind] = (ex[x.kind] || 0) + x.count; });
       var also = Object.keys(ex).sort().reverse().map(function (k) { return n1(ex[k], k); }).join(", ");
@@ -691,6 +691,7 @@
     };
     var todo = [], deps = list.filter(function (d) { return d.type !== "rea"; }), owe = [], sick = [], suits = go.reduce(function (n, r) { return n + r.suits; }, 0), dl = go.filter(function (r) { return r.deliver; }), s1 = go.filter(function (r) { return r.suits; })[0];
     deps.forEach(function (d) { d.bookings.forEach(function (b) { if (b.due_cents >= 500) owe.push({ pk: d.availability_pk, c: b.due_cents }); }); if (d.bookings.some(function (b) { return (b.notes || []).some(function (n) { return n.health; }); })) sick.push(d); });
+    if (late.length) todo.push(["out", ic("warn") + " " + n1(sum(late), "sled") + " late"]);
     if (D >= S.today) {
       if (dl.length) todo.push(["o:" + dl[0].dep, ic("van") + " Deliver " + n1(sum(dl), "sled")]);
       if (suits) todo.push(["o:" + s1.dep, ic("gear") + " Get " + n1(suits, "suit or boot rental") + " ready"]);
@@ -703,17 +704,31 @@
     if (stay.length) tiles.push(["out", n1(sum(stay), "sled"), "out overnight · next back " + esc(dayName(stay.map(function (r) { return r.back_date; }).sort()[0]))]);
     tiles.push(nextTile(), snowTile()); if (tiles.length === 3) tiles.pop();
     var when = D === S.today ? " today" : D === addD(S.today, 1) ? " tomorrow" : D === addD(S.today, -1) ? " yesterday" : "";
-    return "<section class='poster' aria-label='The shop at a glance'><div class='hero'><b>" + sum(go) + "</b><span>" + (sum(go) === 1 ? "sled" : "sleds") + " going out" + when + (S.loc ? " · " + esc(locLabel(S.loc)) : "") + "<i>" + n1(uniq(go), "booking") + " · " + sum(back) + " due back</i></span></div>" +
+    return "<section class='poster' aria-label='The shop at a glance'><div class='hero'><b>" + sum(go) + "</b><span>" + (sum(go) === 1 ? "sled" : "sleds") + " going out" + when + (S.loc ? " · " + esc(locLabel(S.loc)) : "") + "<i>" + n1(uniq(go), "booking") + " · " + (inn.length ? sum(inn) + " of " + sum(back) + " back" : sum(back) + " due back") + "</i></span></div>" +
       rows(go, "start_at", "Going out") + rows(back, "end_at", "Due back") + (P.earlier_ok ? "" : "<p class='none'>Couldn't check sleds out from earlier days. Tap Refresh.</p>") +
       "<div class='pdo'>" + (todo.length ? todo.map(function (x) { return "<button data-pgo='" + x[0] + "'><span>" + x[1] + "</span><span>›</span></button>"; }).join("") : D >= S.today ? "<p>✓ No gear, deliveries or money to chase</p>" : "") + "</div>" + pTiles(tiles) + "</section>";
   }
-  // sleds rented on an earlier day that are still out: who has them and when they're due
+  // who has the sleds that are due: late ones first, then today, then multi-day rentals still out. Today's list has the Returned button.
   function outCard() {
-    var l = (S.day.shop ? S.day.shop.rentals : []).filter(function (r) { return (!S.loc || r.location === S.loc) && r.back_date >= S.date && (r.start_date < S.date || r.back_date > S.date); }).sort(function (a, b) { return a.back_date < b.back_date ? -1 : a.back_date > b.back_date ? 1 : 0; });
+    var P = S.day.shop || { rentals: [] }, check = P.returns_ok && S.date === S.today, names = {};
+    var l = P.rentals.filter(function (r) { return (!S.loc || r.location === S.loc) && (r.late || r.days > 1 || (check && r.back_date === S.date)); }).sort(function (a, b) { return a.back_date < b.back_date ? -1 : a.back_date > b.back_date ? 1 : a.end_at < b.end_at ? -1 : a.end_at > b.end_at ? 1 : 0; });
     if (!l.length) return "";
-    var names = {}; (S.day.departures || []).forEach(function (d) { d.bookings.forEach(function (b) { names[b.pk] = b; }); });
-    return "<div class='card' id='outCard'><h3 style='margin:0 0 4px;font-size:16px'>Multi-day rentals</h3><p class='meta'>FareHarbor doesn't say when a sled is back in the shop, so this is when it's due.</p>" + l.map(function (r) { var b = names[r.pk] || {}, nm = r.name || b.name || "Guest", ph = r.phone || b.phone;
-      return "<div class='outrow'><span><b>" + esc(nm) + "</b> <span class='meta'>" + n1(r.sleds, "sled") + "</span><span class='meta' style='display:block'>" + esc(locLabel(r.location)) + " · " + r.days + " days from " + esc(dayName(r.start_date)) + "</span><span class='due" + (r.back_date === S.date ? " now" : "") + "'>Due " + (r.back_date === S.today ? "today" : esc(dayName(r.back_date))) + ", " + esc(time(r.end_at)) + "</span></span>" + (ph ? "<a class='btn small ghost' href='tel:" + esc(ph) + "'>Call</a>" : "") + "</div>"; }).join("") + "</div>";
+    (S.day.departures || []).forEach(function (d) { d.bookings.forEach(function (b) { names[b.pk] = b; }); });
+    var row = function (r) {
+      var b = names[r.pk] || {}, nm = r.name || b.name || "Guest", ph = r.phone || b.phone, at = "data-ret='" + esc(r.pk) + "' data-due='" + esc(r.back_date) + "'";
+      var day = r.back_date === S.today ? "today" : dayName(r.back_date);
+      return "<div class='outrow'><span><b>" + esc(nm) + "</b> <span class='meta'>" + n1(r.sleds, "sled") + "</span><span class='meta' style='display:block'>" + esc(locLabel(r.location)) + (r.days > 1 ? " · " + r.days + " days from " + esc(dayName(r.start_date)) : "") + "</span>" +
+        (r.returned ? "<span class='due ok'>✓ Back " + esc(time(r.returned.at)) + (r.returned.by ? " · " + esc(r.returned.by) : "") + "</span>" : "<span class='due" + (r.late ? " late" : r.back_date === S.date ? " now" : "") + "'>" + (r.late ? "Late, was due " : "Due ") + esc(day) + ", " + esc(time(r.end_at)) + "</span>") + "</span>" +
+        "<span class='acts'>" + (r.returned ? (check ? "<button class='btn small ghost' " + at + " data-undo='1'>Undo</button>" : "") : (ph ? "<a class='btn small ghost' href='tel:" + esc(ph) + "'>Call</a>" : "") + (check ? "<button class='btn small dark' " + at + ">Returned</button>" : "")) + "</span></div>"; };
+    var out = l.filter(function (r) { return !r.returned; }), inn = l.filter(function (r) { return r.returned; }), sum = function (x) { return x.reduce(function (n, r) { return n + r.sleds; }, 0); };
+    return "<div class='card' id='outCard'><h3 style='margin:0 0 4px;font-size:16px'>" + (check ? "Sleds due back" : "Multi-day rentals") + "</h3>" + (check ? (out.length ? "" : "<p class='meta'>✓ Everything due is back.</p>") : "<p class='meta'>This is when they're due, not when they came back.</p>") + out.map(row).join("") +
+      (inn.length ? "<details class='more'" + (S.retOpen ? " open" : "") + " id='retIn'><summary>" + n1(sum(inn), "sled") + " returned</summary>" + inn.map(row).join("") + "</details>" : "") + "</div>";
+  }
+  function wireReturns() {
+    each("[data-ret]", function (b) { b.onclick = function () { var undo = !!b.getAttribute("data-undo"); b.disabled = true; b.textContent = "Saving…";
+      api("POST", "/guide/api/returned", { booking_pk: b.getAttribute("data-ret"), back_date: b.getAttribute("data-due"), undo: undo }).then(function () { toast(undo ? "Back on the list" : "Returned"); return load(S.date); })
+        .catch(function (e) { b.disabled = false; b.textContent = undo ? "Undo" : "Returned"; toast(e.message); }); }; });
+    if ($("retIn")) $("retIn").addEventListener("toggle", function () { S.retOpen = $("retIn").open; });
   }
   function wirePoster() {
     each("[data-pgo]", function (b) { b.onclick = function () {
@@ -779,7 +794,7 @@
     var a = e.target.closest && e.target.closest("a,button"); if (!a) return;
     var h = a.getAttribute("href") || "";
     if (h.indexOf("tel:") === 0) use("call"); else if (/maps\.google/.test(h)) use("directions"); else if (/fareharbor\.com/.test(h)) use("fareharbor");
-    else if (a.id === "claim" || a.hasAttribute("data-mine")) use("claim"); else if (a.id === "add") use("photo"); else if (/^Finish ride/.test(a.textContent.trim())) use("finish");
+    else if (a.id === "claim" || a.hasAttribute("data-mine")) use("claim"); else if (a.id === "add") use("photo"); else if (a.hasAttribute("data-ret")) use("returned"); else if (/^Finish ride/.test(a.textContent.trim())) use("finish");
   }, true);
   function usePage() {        // one count each time a screen is opened, not each redraw
     var k = S.open ? "ride" : S.tab === "bookings" ? (posterKind() === "biz" ? "business" : "today") : S.tab, key = k + "|" + (S.open || "");
@@ -891,7 +906,7 @@
       $("main").innerHTML = (pic ? "<div class='cols'><div class='stick'>" + myRunsHtml() + pic + "</div><div>" + chips : chips + head) + (mineL.length ? "<h2 style='margin-top:4px'>Your bookings</h2>" + mineL.map(card).join("") : "") +
         (open.length ? (S.view === "shop" && !mineL.length ? "<h2>Bookings</h2>" : "<h2>Not assigned yet</h2>") + (mineL.length || pic ? "" : "<p class='meta' style='margin:0 0 8px'>None of these are yours yet. Open one to take it.</p>") + open.map(card).join("") : "") + (S.view === "shop" ? outCard() : "") + (mineL.length ? "" : nextCard) + (pic ? "</div></div>" : "");
     }
-    wireChips(); wireNext(); wireRuns();
+    wireChips(); wireNext(); wireRuns(); wireReturns();
     wirePoster();
     each("[data-mine]", function (b) { b.onclick = function () { b.disabled = true; b.textContent = "Saving…"; api("POST", "/guide/api/claim", { availability_pk: b.getAttribute("data-mine"), d: S.date }).then(function () { toast("It's yours"); return load(S.date); }).catch(function (e) { b.disabled = false; b.textContent = "Mine"; toast(e.message); }); }; });
     each("button[data-pk]", function (b) { b.onclick = function () { enter(function () { S.open = b.getAttribute("data-pk"); S.bkOpen = {}; S.bkGo = b.getAttribute("data-go"); if (S.bkGo) S.bkOpen[S.bkGo] = true; }); }; });

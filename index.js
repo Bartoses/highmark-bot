@@ -96,7 +96,7 @@ import {
 } from "./adminEmailCampaigns.js";
 import { handleTrackClick, handleTrackOpen } from "./emailTracking.js";
 import { renderSharePage, renderRidePage, renderPhotosPage, loadShareContext } from "./rideRecap.js";
-import { warmGuide, handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew, handleGuideSnow, requireManager as guideRequireManager } from "./guideApp.js";
+import { warmGuide, handleGuideReturned, handleGuideDay, handleGuideClaim, handleGuideLog, handleGuidePhoto, handleGuideMedia, handleGuideAdmin, handleGuideAdminTour, handleGuideAdminMap, handleGuideAdminSettings, handleGuideAdminStaff, handleGuideAssign, handleGuideTeam, handleGuideSeason, handleGuideAssignBooking, handleGuideEquipment, handleGuideNote, handleGuideRun, handleGuideAdminShuttle, handleGuideNew, handleGuideSnow, requireManager as guideRequireManager } from "./guideApp.js";
 import { handleInsights, handleGoogleConnect, handleGoogleCallback, handleGoogleSettings } from "./googleInsights.js";
 import { handleNumbers, warmNumbers } from "./numbersReport.js";
 import { handleAppUse, handleAppUsage } from "./appUsage.js";
@@ -2317,6 +2317,7 @@ app.post("/guide/api/admin/staff", guideWrap((req) => handleGuideAdminStaff(guid
 app.post("/guide/api/admin/shuttle", guideWrap((req) => handleGuideAdminShuttle(guideDeps(), req.body ?? {})));
 app.post("/guide/api/assign", guideWrap((req) => handleGuideAssign(guideDeps(), req.body ?? {})));
 app.post("/guide/api/assign-booking", guideWrap((req) => handleGuideAssignBooking(guideDeps(), req.body ?? {})));
+app.post("/guide/api/returned", guideWrap((req) => handleGuideReturned(guideDeps(), req.body ?? {})));
 app.post("/guide/api/equipment", guideWrap((req) => handleGuideEquipment(guideDeps(), req.body ?? {})));
 app.post("/guide/api/note", guideWrap((req) => handleGuideNote(guideDeps(), req.body ?? {})));
 app.post("/guide/api/run", guideWrap((req) => handleGuideRun(guideDeps(), req.body ?? {})));
