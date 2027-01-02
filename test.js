@@ -20151,6 +20151,10 @@ async function testGuideApp() {
       G.departureLocation({ type: "rea", item: "3 Hour - Grand Tour" }) === "rabbit_ears" && G.departureLocation({ type: "backcountry", item: "Pro-Ride Private Guided Backcountry" }) === "north_routt"
       && G.departureLocation({ type: "rental", item: "Polaris 850 Khaos Slash 155\" • Kremmling" }) === "kremmling" && G.departureLocation({ type: "rental", item: "Polaris 850 Khaos • Steamboat" }) === "steamboat"
       && dm.body.departures.find(d => d.availability_pk === "5001").location === "rabbit_ears" && dm.body.locations.length === 4);
+    { const own = G.mergeStaff([{ id: "o1", name: "Olive", role: "manager", phone: "+15550001111" }, { id: "o2", name: "Mo", role: "manager", phone: "+15550002222" }], [{ phone: "+15550001111", role: "owner" }, { phone: "+15550002222", role: "general_manager" }]);
+      chk("guide: owners are marked (they open on the business picture), other managers aren't", own.find(x => x.display_name === "Olive").owner === true && !own.find(x => x.display_name === "Mo").owner, JSON.stringify(own));
+      const page = (await import("fs")).readFileSync(new URL("./public/guide.html", import.meta.url), "utf8");
+      chk("guide: the day and business pictures are for managers only, and a balance under $5 isn't a to-do", page.includes('S.view !== "manager" ? ""') && page.includes("b.due_cents >= 500")); }
     const merged = G.mergeStaff([{ id: "s1", name: "Jake Moss", role: "guide", home_location: "rabbit_ears", phone: JAKE }, { id: "s2", name: "Old Hand", role: "guide", active: false, phone: "+1" }],
       [{ phone: JAKE, display_name: "Jake", role: "guide" }, { phone: SHOP, display_name: "Sam", role: "reservations" }]);
     chk("staff: one list = the app's staff (inactive left out) + people only on the briefing list (role mapped), no duplicates by phone",

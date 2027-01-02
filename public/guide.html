@@ -38,6 +38,20 @@
   .seg { display:flex; gap:6px; margin-top:10px; }
   .seg button { flex:1; min-height:40px; border-radius:10px; border:1px solid #3A4654; background:transparent; color:#fff; font-family:inherit; font-weight:700; font-size:15px; }
   .seg button[aria-pressed="true"] { background:#fff; color:var(--ink); }
+  /* the day (or the business) as one picture: big number, one chart, what to do (Sean, 2027-01-02) */
+  .poster { background:linear-gradient(180deg,#06121F,#0A2036); color:#fff; border-radius:18px; padding:16px; margin:0 0 14px; }
+  .poster .hero { display:flex; align-items:flex-end; gap:12px; } .poster .hero b { font-size:64px; line-height:.95; font-weight:800; letter-spacing:-1.5px; } .poster .hero.m b { font-size:46px; }
+  .poster .hero span { font-size:17px; font-weight:700; line-height:1.3; padding-bottom:4px; } .poster .hero span i { display:block; font-style:normal; font-weight:400; font-size:15px; color:#B8C2CC; }
+  .pcols { display:flex; align-items:flex-end; gap:8px; margin-top:14px; } .pcols button { flex:1; min-width:0; max-width:150px; border:0; background:none; padding:0; font:inherit; color:#fff; cursor:pointer; }
+  .pcols .v { display:block; font-weight:800; font-size:17px; } .pcols .st { display:flex; flex-direction:column; justify-content:flex-end; gap:2px; width:56px; max-width:80%; margin:3px auto 0; } .pcols .st i { display:block; } .pcols .st i:first-child { border-radius:4px 4px 0 0; }
+  .pcols .t { display:block; border-top:1px solid #3A4654; padding-top:5px; font-size:14px; color:#DCE4EC; white-space:nowrap; } .pcols .past { opacity:.5; }
+  .plegend { display:flex; gap:14px; font-size:14px; color:#B8C2CC; margin-top:8px; } .plegend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; }
+  .pdo { margin-top:12px; } .pdo button, .pdo p { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:46px; margin:0 0 6px; padding:8px 12px; border:0; border-radius:12px; font:inherit; font-size:16px; font-weight:700; text-align:left; }
+  .pdo button { background:#FFF3DF; color:#6B430A; cursor:pointer; } .pdo p { background:#12324F; color:#DCE4EC; }
+  .ptiles { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .ptiles button { min-width:0; border:0; background:#12283D; color:#fff; border-radius:12px; padding:10px 12px; font:inherit; text-align:left; cursor:pointer; }
+  .ptiles b { display:block; font-size:19px; line-height:1.25; } .ptiles span { display:block; font-size:14px; line-height:1.3; color:#B8C2CC; }
+  .prow { margin-top:12px; } .prow .n { display:flex; justify-content:space-between; font-size:15px; font-weight:700; } .prow .b { display:flex; align-items:center; gap:8px; margin-top:4px; font-size:14px; color:#DCE4EC; } .prow .b i { display:block; height:16px; border-radius:0 4px 4px 0; min-width:2px; flex:none; }
+  .poster .chg { font-size:inherit; } .poster .chg.up { color:#8FDCB0; } .poster .chg.down { color:#FFB9A8; } .hdseg { margin:0 0 2px; }
   main { max-width:640px; margin:0 auto; padding:12px 16px calc(110px + env(safe-area-inset-bottom)); }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:0 0 10px; }
   button.card { width:100%; text-align:left; font:inherit; color:inherit; display:block; cursor:pointer; }
@@ -384,7 +398,7 @@
     setTimeout(function () {
       prefetch(addD(j.date, 1)); prefetch(addD(j.date, -1));
       if (j.next && j.next.date) prefetch(j.next.date);
-      if (!S.seasonData && !warmUp.season) { warmUp.season = 1; api("GET", "/guide/api/season", null, true).then(function (sd) { S.seasonData = sd; }).catch(function () {}).then(function () { warmUp.season = 0; }); }
+      if (!S.seasonData && !warmUp.season) { warmUp.season = 1; api("GET", "/guide/api/season", null, true).then(function (sd) { S.seasonData = sd; if (S.tab === "bookings" && !S.open && !S.editRun && !S.wait && posterKind() === "day") renderList(); }).catch(function () {}).then(function () { warmUp.season = 0; }); }
     }, 150);
   }
   // Today, kept on this phone, so the app opens on it at once and then updates (Sean, 2026-12-23). Phone numbers are left out of the copy.
@@ -508,7 +522,7 @@
   function headerTop(title) {
     var me = (S.day && S.day.me) || {};
     return "<div class='brandbar'><span class='bl'><img src='" + LOGO + "' alt='CSR' onerror=\"this.style.display='none'\"><b>Ride Log</b></span>" +
-      "<button class='mebtn' id='meBtn' aria-haspopup='dialog'>" + esc((me.name || "Me").split(" ")[0]) + " · " + VIEW_INFO[S.view][0] + " ▾</button></div><h1>" + esc(title) + "</h1>";
+      "<button class='mebtn' id='meBtn' aria-haspopup='dialog'>" + esc((me.name || "Me").split(" ")[0]) + " · " + VIEW_INFO[S.view][0] + " ▾</button></div>" + (title ? "<h1>" + esc(title) + "</h1>" : "");
   }
   function openMe() {
     var me = (S.day && S.day.me) || {}, views = me.views || [];
@@ -528,17 +542,104 @@
   function wireHeader() {
     if ($("meBtn")) $("meBtn").onclick = openMe;
   }
+  // ── the picture at the top of Today (managers): "day" = who is coming and what to do; "biz" = how the season is going (owners open on this) ──
+  var P_TOUR = "#3B8BE0", P_RENT = "#C08A36";                     // checked for color blindness on the navy background
+  function posterKind() { return S.view !== "manager" ? "" : store.get("guidePoster") || ((S.day && S.day.me && S.day.me.owner) ? "biz" : "day"); }
+  function pTiles(list) { return "<div class='ptiles'>" + list.map(function (x) { return "<button data-pgo='" + x[0] + "'><b>" + x[1] + "</b><span>" + x[2] + "</span></button>"; }).join("") + "</div>"; }
+  function snowTile() {
+    var p = S.snow && (S.snow.places || []).filter(function (x) { return x.key === "rabbit_ears"; })[0];
+    if (!p) return ["snow", "❄️ Snow", "See the report"];
+    var n = p.new_24h_in;
+    return n > 0 ? ["snow", "❄️ " + n + "″ new", "Rabbit Ears · " + esc(p.next_72h_range || "0″") + " more coming"] : ["snow", "❄️ " + esc(p.next_72h_range || "0″"), "Rabbit Ears, next 3 days"];
+  }
+  function nextTile() {
+    var n = S.seasonData && (S.seasonData.days || []).filter(function (x) { return x.date > S.date; })[0];
+    if (!n) return ["season", "🗓️ Season", "See what's coming"];
+    return ["d:" + n.date, n.people + " people", esc(n.date === addD(S.today, 1) ? "tomorrow" : dayName(n.date)) + (n.first ? " · " + esc(time(n.first.start_at)) + " start" : "")];
+  }
+  function posterDay(list, noVan) {
+    var people = 0, more = false, sleds = 0, utvs = 0, by = [], at = {}, now = Date.now();
+    list.forEach(function (d) {
+      people += d.people; more = more || d.more; sleds += d.sleds || 0; utvs += d.utvs || 0;
+      var k = time(d.start_at), g = at[k]; if (!g) { g = at[k] = { t: k, ms: Date.parse(d.start_at), tour: 0, rent: 0, pk: d.availability_pk }; by.push(g); }
+      g[d.type === "rental" ? "rent" : "tour"] += d.people;
+    });
+    by.sort(function (a, b) { return a.ms - b.ms; });
+    var max = Math.max.apply(null, by.map(function (g) { return g.tour + g.rent; }).concat([1])), H = 84, both = by.some(function (g) { return g.tour; }) && by.some(function (g) { return g.rent; });
+    var px = function (n) { return n ? "height:" + Math.max(3, Math.round(H * n / max)) + "px;" : "display:none;"; };
+    var cols = "<div class='pcols'>" + by.map(function (g) { var n = g.tour + g.rent, say = g.t + ": " + n + " people" + (g.tour && g.rent ? ", " + g.tour + " on tours and " + g.rent + " on rentals" : g.tour ? " on tours" : " on rentals");
+      return "<button data-pgo='t:" + esc(g.pk) + "' title='" + esc(say) + "' aria-label='" + esc(say) + "'" + (S.date < S.today || (S.date === S.today && g.ms < now - 15 * 60e3) ? " class='past'" : "") + "><span class='v'>" + n + "</span><span class='st'><i style='" + px(g.tour) + "background:" + P_TOUR + (g.rent ? "" : ";border-radius:4px 4px 0 0") + "'></i><i style='" + px(g.rent) + "background:" + P_RENT + (g.tour ? "" : ";border-radius:4px 4px 0 0") + "'></i></span><span class='t'>" + esc(g.t) + "</span></button>"; }).join("") + "</div>" +
+      "<div class='plegend'>" + (both || by.some(function (g) { return g.tour; }) ? "<span><i style='background:" + P_TOUR + "'></i>Tours</span>" : "") + (both || by.some(function (g) { return g.rent; }) ? "<span><i style='background:" + P_RENT + "'></i>Rentals</span>" : "") + "</div>";
+    // what to do: money to collect, vans, health notes, photos before the 6 pm recap. Under $5 is rounding, not a debt.
+    var todo = [], owe = [], sick = [], pics = [];
+    list.forEach(function (d) {
+      var o = d.bookings.reduce(function (n, b) { return n + (b.due_cents >= 500 ? b.due_cents : 0); }, 0); if (o) owe.push({ pk: d.availability_pk, c: o, n: d.bookings.filter(function (b) { return b.due_cents >= 500; }).length });
+      if (S.date >= S.today && d.bookings.some(function (b) { return (b.notes || []).some(function (n) { return n.health; }); })) sick.push(d);
+      if (S.date === S.today && d.type !== "rental" && d.end_at && Date.parse(d.end_at) < now && !d.photos.length) pics.push(d);
+    });
+    if (owe.length) todo.push(["o:" + owe[0].pk, "💵 Collect " + money(owe.reduce(function (n, x) { return n + x.c; }, 0)) + " from " + n1(owe.reduce(function (n, x) { return n + x.n; }, 0), "booking")]);
+    if (noVan) todo.push(["van", "🚐 " + n1(noVan, "pickup") + (noVan === 1 ? " needs" : " need") + " a van"]);
+    if (sick.length) todo.push(["o:" + sick[0].availability_pk, "🩺 Read the health note" + (sick.length > 1 ? "s on " + sick.length + " rides" : " · " + esc(time(sick[0].start_at)))]);
+    if (pics.length && new Date().toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Denver" }) < 18) todo.push(["o:" + pics[0].availability_pk, "📷 Add photos to " + n1(pics.length, "tour") + " before 6 PM"]);
+    var when = S.date === S.today ? "today" : S.date === addD(S.today, 1) ? "tomorrow" : S.date === addD(S.today, -1) ? "yesterday" : "";
+    return "<section class='poster' aria-label='The day at a glance'><div class='hero'><b>" + people + (more ? "+" : "") + "</b><span>" + (people === 1 && !more ? "person" : "people") + (when ? " " + when : "") + (S.loc ? " · " + esc(locLabel(S.loc)) : "") + "<i>" +
+      n1(list.length, "ride") + (sleds ? " · " + n1(sleds, "sled") : "") + (utvs ? " · " + n1(utvs, "UTV") : "") + "</i></span></div>" + cols +
+      "<div class='pdo'>" + (todo.length ? todo.slice(0, 3).map(function (x) { return "<button data-pgo='" + x[0] + "'><span>" + x[1] + "</span><span>›</span></button>"; }).join("") : S.date >= S.today ? "<p>✓ Everything paid, nothing to chase</p>" : "") + "</div>" + pTiles([nextTile(), snowTile()]) + "</section>";
+  }
+  var BIZ_Q = "range=season&basis=made&brand=all";
+  function loadBiz() {
+    if (loadBiz.busy || (S.biz && Date.now() - S.biz.loadedAt < 10 * 60e3)) return;
+    loadBiz.busy = true;
+    api("GET", "/guide/api/numbers?" + BIZ_Q, null, true).then(function (j) { j.q = BIZ_Q; j.loadedAt = Date.now(); S.biz = j; S.bizErr = null; numCachePut(j); }, function (e) { S.bizErr = e.message; })
+      .then(function () { loadBiz.busy = false; if (S.tab === "bookings" && !S.open && !S.editRun && posterKind() === "biz") renderList(); });
+  }
+  function posterBiz() {
+    if (!S.biz) S.biz = numCacheGet(BIZ_Q);
+    if (!S.bizErr) loadBiz();
+    var N = S.biz;
+    if (!N) return S.bizErr ? "<div class='card'><b>The season's numbers didn't load</b><p class='meta'>" + esc(S.bizErr) + "</p><button class='btn primary' data-pgo='biz'>Try again</button></div>" : "<div class='empty'><span class='spin'></span>Adding up the season…</div>";
+    var t = N.sales.totals, c = N.sales.compare.total_cents, rest = N.upcoming.rest_of_season, n7 = N.upcoming.next7, sp = N.brand_split || {}, rows = [["csr", "Colorado Sled Rentals"], ["rea", "Rabbit Ears"]].map(function (x) { var b = sp[x[0]], m = b && b.compare && b.compare.total_cents; return { name: x[1], cur: b ? b.totals.total_cents : 0, prev: m ? m.prev : 0, p: m ? m.change_pct : null }; });
+    var max = Math.max.apply(null, rows.map(function (r) { return Math.max(r.cur, r.prev); }).concat([1])), bar = function (v, color) { return "<div class='b'><i style='background:" + color + ";width:" + Math.round(72 * v / max) + "%'></i>" + money(v) + "</div>"; };
+    var today = (S.day && S.day.date === S.today ? S.day.departures : []).reduce(function (n, d) { n.p += d.people; n.c += d.total_cents || 0; return n; }, { p: 0, c: 0 });
+    var owed = (N.act_on || []).filter(function (a) { return a.tone === "money"; })[0];        // website and guide tips stay in Numbers: this is the one to act on today
+    return "<section class='poster' aria-label='The business at a glance'><div class='hero m'><b>" + money(t.total_cents) + "</b></div><div class='hero'><span>booked this season" + (c && c.change_pct != null ? " · " + chgHtml(c.change_pct) : "") + "<i>vs last year · " + t.bookings + " bookings, Nov 1 to " + esc(dayName(N.window.cur.end).replace(/^\w+, /, "")) + "</i></span></div>" +
+      rows.map(function (r) { return "<div class='prow'><div class='n'><span>" + r.name + "</span><span>" + chgHtml(r.p) + "</span></div>" + bar(r.cur, P_TOUR) + (r.prev ? bar(r.prev, "#6B7B8C") : "") + "</div>"; }).join("") +
+      "<div class='plegend'><span><i style='background:" + P_TOUR + "'></i>This season</span><span><i style='background:#6B7B8C'></i>Same dates last season</span></div>" +
+      "<div class='pdo'>" + (owed ? "<button data-pgo='numbers'><span>💵 " + esc(owed.text.replace(/ riding in the next 14 days/, "")) + "</span><span>›</span></button>" : "<p>✓ Nobody riding in the next 2 weeks owes money</p>") + "</div>" +
+      pTiles([["day", today.p + " people", "today · " + money(today.c)], ["season", money(rest.total_cents), "still to ride this season"], ["season", money(n7.total_cents), "riding next 7 days"], snowTile()]) + "</section>" +
+      "<button class='btn ghost' data-pgo='numbers'>See all the numbers</button>";
+  }
+  function wirePoster() {
+    each("[data-pgo]", function (b) { b.onclick = function () {
+      var g = b.getAttribute("data-pgo"), a = g.slice(2);
+      if (g === "snow" || g === "season" || g === "numbers") return goTab(g);
+      if (g === "day") { store.set("guidePoster", "day"); render(); return scrollTo(0, 0); }
+      if (g === "biz") { S.bizErr = null; return renderList(); }
+      if (g === "van") return toCard($("vans"));
+      if (g.indexOf("d:") === 0) { load(a); return scrollTo(0, 0); }
+      if (g.indexOf("o:") === 0) return enter(function () { S.open = a; S.bkOpen = {}; S.bkGo = null; });
+      if (g.indexOf("t:") === 0) return toCard(document.querySelector("#main button[data-pk='" + a + "']"));
+    }; });
+    if (!S.snow && !wirePoster.snow) { wirePoster.snow = 1; api("GET", "/guide/api/snow", null, true).then(function (j) { S.snow = j; S.snowAt = Date.now(); if (S.tab === "bookings" && !S.open && !S.editRun && posterKind()) renderList(); }, function () {}).then(function () { wirePoster.snow = 0; }); }
+  }
+  function toCard(el) { if (el) scrollTo({ top: el.getBoundingClientRect().top + pageYOffset - document.querySelector("header").offsetHeight - 8, behavior: "smooth" }); }
   // ── rides list ──
   function locLabel(k) { var l = (S.day.locations || []).filter(function (x) { return x.key === k; })[0]; return l ? l.label : ""; }
   function renderList() {
     var mgr = S.view === "manager";
     if (S.loc === null) { var saved = store.get("guideLoc"); S.loc = saved !== null && saved !== undefined ? saved : (S.view === "manager" ? "" : (S.day.me.home_location || "")); }
-    $("hd").innerHTML = headerTop(S.date === S.today ? "Today's bookings" : "Bookings") +
+    var kind = posterKind(), seg = mgr ? "<div class='seg hdseg'><button data-kind='day' aria-pressed='" + (kind === "day") + "'>The day</button><button data-kind='biz' aria-pressed='" + (kind === "biz") + "'>The business</button></div>" : "";
+    var wireSeg = function () { each("[data-kind]", function (b) { b.onclick = function () { store.set("guidePoster", b.getAttribute("data-kind")); render(); scrollTo(0, 0); }; }); };
+    if (kind === "biz") {
+      $("hd").innerHTML = headerTop("") + seg; wireHeader(); wireSeg(); $("bar").hidden = true;
+      $("main").innerHTML = posterBiz(); return wirePoster();
+    }
+    $("hd").innerHTML = headerTop(mgr ? "" : S.date === S.today ? "Today's bookings" : "Bookings") + seg +
       "<div class='daynav'><button id='prevD' aria-label='Previous day'" + (!mgr && S.date <= addD(S.today, -1) ? " disabled" : "") + ">‹</button>" +
       "<button id='todayD' class='" + (S.date === S.today ? "cur" : "") + "' aria-label='" + (S.date === S.today ? "Today" : "Back to today") + "'>" + esc(relDay(S.date).replace(/^(Today|Tomorrow|Yesterday) · \w+, /, "$1 · ")) + "</button>" +
       "<button id='nextD' aria-label='Next day'" + (!mgr && S.date >= addD(S.today, 60) ? " disabled" : "") + ">›</button></div>" +
       (S.date !== S.today ? "<p class='meta' style='color:#B8C2CC;margin:6px 0 0;font-size:14px'>Tap the date to jump back to today</p>" : "");
-    wireHeader();
+    wireHeader(); wireSeg();
     $("prevD").onclick = function () { load(addD(S.date, -1)); };
     $("nextD").onclick = function () { load(addD(S.date, 1)); };
     $("todayD").onclick = function () { if (S.date !== S.today) load(S.today); };
@@ -599,20 +700,19 @@
     var tot = list.reduce(function (n, d) { n.t += d.total_cents || 0; n.o += d.due_cents || 0; return n; }, { t: 0, o: 0 });
     var onVan = {}; (S.day.runs || []).forEach(function (r) { if (r.kind === "to_trail") r.booking_pks.forEach(function (k) { onVan[k] = 1; }); });
     var noVan = mgr && S.date >= S.today ? list.reduce(function (n, d) { return n + d.bookings.filter(function (b) { return b.shuttle && b.shuttle.seats && !onVan[b.pk] && Date.parse(d.start_at) > Date.now(); }).length; }, 0) : 0;
-    var head = "<p class='daysum'><b>" + n1(list.length, "ride") + " · " + riders + " people</b>" + (mgr ? " · " + money(tot.t) + (tot.o ? " · <span class='owe'>" + money(tot.o) + " owed</span>" : tot.t ? " · all paid" : "") : "") + "</p>" +
-      (noVan ? "<button class='alertb' id='goVan'>🚐 " + n1(noVan, "pickup") + (noVan === 1 ? " needs" : " need") + " a van<span>›</span></button>" : "");
+    var head = mgr ? "" : "<p class='daysum'><b>" + n1(list.length, "ride") + " · " + riders + " people</b></p>";
     head = myRunsHtml() + head;
     // signed in Polaris but nobody's booking matched (a friend with another last name): shown so nobody is chased twice
     var um = S.day.unmatched_waivers || [], umCard = um.length ? "<details class='card more'><summary>" + um.length + " signed waiver" + (um.length === 1 ? "" : "s") + " not matched to a booking</summary><p class='meta'>These people signed, but their name, email and phone aren't on a booking (often friends in a group, or someone riding another day). Check here, and in Polaris, before asking someone to sign again.</p>" +
       um.map(function (w) { return "<div class='row'><span>" + esc(w.name) + (w.people > 1 ? " <span class='meta'>+" + (w.people - 1) + "</span>" : "") + "</span><span class='meta'>" + esc(dayName(new Date(w.signed_at).toLocaleDateString("en-CA", { timeZone: "America/Denver" }))) + " " + esc(time(w.signed_at)) + "</span></div>"; }).join("") + "</details>" : "";
-    if (S.view === "manager") $("main").innerHTML = chips + head + list.map(card).join("") + "<div id='vans'>" + shuttleCard(list) + "</div>" + umCard;
+    if (S.view === "manager") $("main").innerHTML = head + posterDay(list, noVan) + "<h2>" + (S.date === S.today ? "Today's rides" : "Rides") + (tot.t ? " · " + money(tot.t) : "") + "</h2>" + chips + list.map(card).join("") + "<div id='vans'>" + shuttleCard(list) + "</div>" + umCard;
     else {
       var mineL = list.filter(function (d) { return d.mine; }), open = list.filter(function (d) { return !d.mine; });
       $("main").innerHTML = chips + head + (mineL.length ? "<h2 style='margin-top:4px'>Your bookings</h2>" + mineL.map(card).join("") : "") +
         (open.length ? "<h2>Not assigned yet</h2>" + (mineL.length ? "" : "<p class='meta' style='margin:0 0 8px'>None of these are yours yet. Open one to take it.</p>") + open.map(card).join("") : "") + (mineL.length ? "" : nextCard);
     }
     wireChips(); wireNext(); wireRuns();
-    if ($("goVan")) $("goVan").onclick = function () { scrollTo({ top: $("vans").getBoundingClientRect().top + pageYOffset - document.querySelector("header").offsetHeight - 8, behavior: "smooth" }); };
+    if (mgr) wirePoster();
     each("button[data-pk]", function (b) { b.onclick = function () { enter(function () { S.open = b.getAttribute("data-pk"); S.bkOpen = {}; S.bkGo = b.getAttribute("data-go"); if (S.bkGo) S.bkOpen[S.bkGo] = true; }); }; });
   }
 
