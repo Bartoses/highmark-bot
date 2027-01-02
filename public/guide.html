@@ -7,268 +7,304 @@
 <meta name="theme-color" content="#0E131B">
 <title>Ride Log</title>
 <style>
-  :root { --ink:#06121F; --navy2:#0B2D4F; --muted:#4F5D6B; --line:#E1E6EB; --bg:#F2F5F8; --card:#FFFFFF; --acc:#1670C2; --acc-ink:#FFFFFF; --gold:#D9A24E; --red:#C8372D; --ok:#1F7A4D; --warn:#B4321F; --warnbg:#FDECEA; }
+  :root { --ink:#06121F; --muted:#4F5D6B; --line:#E1E6EB; --line2:#C9D0D7; --bg:#F2F5F8; --fill:#F1F4F7; --card:#fff; --panel:#12283D; --line-d:#3A4654; --on2:#B8C2CC;
+    --acc:#1670C2; --acc-dk:#0B4F8A; --acc-bg:#E3F0FB; --acc-ink:#fff; --ok:#1F7A4D; --ok-bg:#E2F3EA; --amber:#7A4E0F; --amber-bg:#FFF3DF; --warn:#B4321F; --warnbg:#FDECEA; --gut:16px; }
+  /* The app's design rules (2027-01-02). Text: 12 label, 14 detail, 16 body, 18 heading, 22 title, 28 value, 44 / 60 the one big number. Corners: 4 chart marks, 10 controls and
+     boxes inside a card, 14 cards. Spacing in steps of 4. Color only for meaning: blue = tap or data, green = good, amber = to do, red = problem. Icons: ic(), never emoji. */
   /* Colorado Sled Rentals look (coloradosledrentals.com): white logo bar, deep navy, CSR blue buttons, gold accents */
   * { box-sizing:border-box; }
-  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; font-size:17px; line-height:1.45; -webkit-text-size-adjust:100%; }
-  header { position:sticky; top:0; z-index:5; background:var(--ink); color:#fff; padding:calc(12px + env(safe-area-inset-top)) 16px 10px; }
+  body { margin:0; background:var(--bg); color:var(--ink); font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Arial,sans-serif; font-size:16px; line-height:1.45; -webkit-text-size-adjust:100%; }
+  header { position:sticky; top:0; z-index:5; background:var(--ink); color:#fff; padding:calc(12px + env(safe-area-inset-top)) var(--gut) 12px; }
   header h1 { margin:0; font-size:22px; letter-spacing:.2px; }
-  .brandbar { display:flex; align-items:center; justify-content:space-between; gap:10px; background:#fff; margin:calc(-12px - env(safe-area-inset-top)) -16px 12px; padding:calc(8px + env(safe-area-inset-top)) 16px 8px; border-bottom:3px solid var(--acc); }
+  .brandbar { display:flex; align-items:center; justify-content:space-between; gap:10px; background:#fff; margin:calc(-12px - env(safe-area-inset-top)) calc(-1 * var(--gut)) 12px; padding:calc(8px + env(safe-area-inset-top)) var(--gut) 8px; border-bottom:2px solid var(--acc); }
   .brandbar img { height:34px; width:auto; display:block; }
-  .brandbar .bl { display:flex; align-items:center; gap:8px; font-size:15px; color:var(--ink); letter-spacing:.3px; text-transform:uppercase; }
-  .mebtn { border:1px solid var(--line); background:#fff; border-radius:999px; padding:8px 12px; font:600 15px/1 inherit; font-family:inherit; color:var(--ink); max-width:60%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .brandbar .bl { display:flex; align-items:center; gap:8px; font-size:16px; color:var(--ink); letter-spacing:.3px; text-transform:uppercase; }
+  .mebtn { border:1px solid var(--line); background:#fff; border-radius:999px; padding:8px 12px; font:600 14px/1 inherit; font-family:inherit; color:var(--ink); max-width:60%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
   .fresh { display:flex; justify-content:space-between; align-items:center; font-size:14px; color:var(--muted); margin:0 0 10px; }
-  .fresh button { border:0; background:none; color:var(--acc); font:700 15px inherit; font-family:inherit; padding:8px 0 8px 12px; }
-  .chips.scroll { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; margin:0 -16px 12px !important; padding:0 16px; }
+  .fresh button { border:0; background:none; color:var(--acc); font:600 16px inherit; font-family:inherit; padding:8px 0 8px 12px; }
+  .chips.scroll { flex-wrap:nowrap; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; margin:0 calc(-1 * var(--gut)) 12px !important; padding:0 var(--gut); }
   .chips.scroll::-webkit-scrollbar { display:none; }
   .chips.scroll .chip { flex:none; }
   #nav { position:fixed; left:0; right:0; bottom:0; z-index:8; background:#fff; border-top:1px solid var(--line); display:flex; padding:4px 4px calc(4px + env(safe-area-inset-bottom)); box-shadow:0 -2px 12px rgba(6,18,31,.06); }
   #nav[hidden] { display:none; }
-  #nav button { flex:1; min-width:0; border:0; background:none; font-family:inherit; color:var(--muted); padding:6px 2px 4px; min-height:56px; display:flex; flex-direction:column; align-items:center; gap:2px; font-size:13px; font-weight:700; }
-  #nav button .i { font-size:22px; line-height:1; }
+  #nav button { flex:1; min-width:0; border:0; background:none; font-family:inherit; color:var(--muted); padding:6px 2px 4px; min-height:56px; display:flex; flex-direction:column; align-items:center; gap:4px; font-size:12px; font-weight:600; cursor:pointer; }
+  #nav button .i { line-height:0; } #nav button .ic { width:24px; height:24px; vertical-align:0; }
   #nav button[aria-current="page"] { color:var(--acc); }
-  #nav button[aria-current="page"] .i { transform:scale(1.08); }
   .sheet { position:fixed; inset:0; z-index:30; background:rgba(6,18,31,.45); display:flex; align-items:flex-end; }
-  .sheet .in { background:#fff; width:100%; border-radius:18px 18px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); }
+  .sheet .in { background:#fff; width:100%; border-radius:14px 14px 0 0; padding:16px 16px calc(16px + env(safe-area-inset-bottom)); }
   .sheet .in .btn { margin-top:8px; }
-  .big { font-size:28px; font-weight:800; line-height:1.1; }
+  .big { font-size:28px; font-weight:700; line-height:1.1; }
   .nrow { display:grid; grid-template-columns:1fr auto; gap:2px 10px; }
-  header .sub { color:#B8C2CC; font-size:14px; display:flex; justify-content:space-between; gap:8px; }
+  header .sub { color:var(--on2); font-size:14px; display:flex; justify-content:space-between; gap:8px; }
   header .sub a { color:#fff; }
   .seg { display:flex; gap:6px; margin-top:10px; }
-  .seg button { flex:1; min-height:40px; border-radius:10px; border:1px solid #3A4654; background:transparent; color:#fff; font-family:inherit; font-weight:700; font-size:15px; }
+  .seg button { flex:1; min-height:40px; border-radius:10px; border:1px solid var(--line-d); background:transparent; color:#fff; font-family:inherit; font-weight:600; font-size:16px; }
   .seg button[aria-pressed="true"] { background:#fff; color:var(--ink); }
   /* the day (or the business) as one picture: big number, one chart, what to do (Sean, 2027-01-02) */
-  .poster { background:linear-gradient(180deg,#06121F,#0A2036); color:#fff; border-radius:18px; padding:16px; margin:0 0 14px; }
-  .poster .hero { display:flex; align-items:flex-end; gap:12px; } .poster .hero b { font-size:64px; line-height:.95; font-weight:800; letter-spacing:-1.5px; } .poster .hero.m b { font-size:46px; white-space:nowrap; }
-  .poster .hero span { font-size:17px; font-weight:700; line-height:1.3; padding-bottom:4px; } .poster .hero span i { display:block; font-style:normal; font-weight:400; font-size:15px; color:#B8C2CC; }
+  .poster { background:var(--ink); color:#fff; border-radius:14px; padding:16px; margin:0 0 14px; }
+  .poster .hero { display:flex; align-items:flex-end; gap:12px; } .poster .hero b { font-size:60px; line-height:.95; font-weight:700; letter-spacing:-1.5px; } .poster .hero.m b { font-size:44px; white-space:nowrap; }
+  .poster .hero span { font-size:16px; font-weight:600; line-height:1.3; padding-bottom:4px; } .poster .hero span i { display:block; font-style:normal; font-weight:400; font-size:16px; color:var(--on2); }
   .pcols { display:flex; align-items:flex-end; gap:8px; margin-top:14px; } .pcols button { flex:1; min-width:0; max-width:150px; border:0; background:none; padding:0; font:inherit; color:#fff; cursor:pointer; }
-  .pcols .v { display:block; font-weight:800; font-size:17px; } .pcols .st { display:flex; flex-direction:column; justify-content:flex-end; gap:2px; width:56px; max-width:80%; margin:3px auto 0; } .pcols .st i { display:block; } .pcols .st i:first-child { border-radius:4px 4px 0 0; }
-  .pcols .t { display:block; border-top:1px solid #3A4654; padding-top:5px; font-size:14px; color:#DCE4EC; white-space:nowrap; } .pcols .past { opacity:.5; }
-  .plegend { display:flex; gap:14px; font-size:14px; color:#B8C2CC; margin-top:8px; } .plegend i { display:inline-block; width:10px; height:10px; border-radius:3px; margin-right:6px; }
-  .pdo { margin-top:12px; } .pdo button, .pdo p { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:46px; margin:0 0 6px; padding:8px 12px; border:0; border-radius:12px; font:inherit; font-size:16px; font-weight:700; text-align:left; }
-  .pdo button { background:#FFF3DF; color:#6B430A; cursor:pointer; } .pdo p { background:#12324F; color:#DCE4EC; }
-  .ptiles { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .ptiles button { min-width:0; border:0; background:#12283D; color:#fff; border-radius:12px; padding:10px 12px; font:inherit; text-align:left; cursor:pointer; }
-  .ptiles b { display:block; font-size:19px; line-height:1.25; } .ptiles span { display:block; font-size:14px; line-height:1.3; color:#B8C2CC; }
-  .prow { margin-top:12px; } .prow .n { display:flex; justify-content:space-between; font-size:15px; font-weight:700; } .prow .b { display:flex; align-items:center; gap:8px; margin-top:4px; font-size:14px; color:#DCE4EC; } .prow .b i { display:block; height:16px; border-radius:0 4px 4px 0; min-width:2px; flex:none; }
+  .pcols .v { display:block; font-weight:700; font-size:16px; } .pcols .st { display:flex; flex-direction:column; justify-content:flex-end; gap:2px; width:56px; max-width:80%; margin:3px auto 0; } .pcols .st i { display:block; } .pcols .st i:first-child { border-radius:4px 4px 0 0; }
+  .pcols .t { display:block; border-top:1px solid var(--line-d); padding-top:5px; font-size:14px; color:var(--on2); white-space:nowrap; } .pcols .past .st { opacity:.45; } .pcols .past .v, .pcols .past .t { color:var(--on2); }
+  .plegend { display:flex; gap:14px; font-size:14px; color:var(--on2); margin-top:8px; } .plegend i { display:inline-block; width:10px; height:10px; border-radius:4px; margin-right:6px; }
+  .pdo { margin-top:12px; } .pdo button, .pdo p { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:46px; margin:0 0 6px; padding:8px 12px; border:0; border-radius:10px; font:inherit; font-size:16px; font-weight:600; text-align:left; }
+  .pdo button { background:var(--amber-bg); color:var(--amber); cursor:pointer; } .pdo p { background:var(--panel); color:var(--on2); }
+  .ptiles { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:8px; } .ptiles button { display:flex; flex-direction:column; justify-content:flex-start; min-width:0; border:0; background:var(--panel); color:#fff; border-radius:10px; padding:10px 12px; font:inherit; text-align:left; cursor:pointer; }
+  .ptiles b { display:block; font-size:18px; line-height:1.25; } .ptiles span { display:block; font-size:14px; line-height:1.3; color:var(--on2); }
+  .prow { margin-top:12px; } .prow .n { display:flex; justify-content:space-between; font-size:16px; font-weight:600; } .prow .b { display:flex; align-items:center; gap:8px; margin-top:4px; font-size:14px; color:var(--on2); } .prow .b i { display:block; height:16px; border-radius:0 4px 4px 0; min-width:2px; flex:none; }
   .poster .chg { font-size:inherit; } .poster .chg.up { color:#8FDCB0; } .poster .chg.down { color:#FFB9A8; } .hdseg { margin:0 0 2px; }
-  .poster .who { margin:12px 0 0; font-size:16px; line-height:1.5; } .poster .who b { font-weight:700; } .poster h3 { margin:0 0 4px; font-size:22px; }
-  .pick { display:flex; justify-content:space-between; align-items:center; gap:10px; background:#12283D; border-radius:12px; padding:10px 12px; margin-top:8px; } .pick b { display:block; font-size:18px; } .pick span { color:#B8C2CC; font-size:15px; } .pick .btn { width:auto; flex:none; min-height:46px; padding:10px 16px; }
-  .ptiles .wide { grid-column:1 / -1; } .ptiles .warn { background:#FFE2D6; color:#7A2413; } .ptiles .warn span { color:#7A2413; }
-  .urow { margin-top:12px; } .urow .n { display:flex; justify-content:space-between; gap:10px; font-weight:700; } .urow .ubar { height:12px; border-radius:0 4px 4px 0; background:var(--acc); min-width:2px; margin:4px 0; } .urow .meta { font-size:14px; }
-  main { max-width:640px; margin:0 auto; padding:12px 16px calc(110px + env(safe-area-inset-bottom)); }
+  .poster .who { margin:12px 0 0; font-size:16px; line-height:1.5; } .poster .who b { font-weight:600; } .poster h3 { margin:0 0 4px; font-size:22px; }
+  .ptour { display:flex; justify-content:space-between; align-items:center; gap:10px; background:var(--panel); border-radius:10px; padding:10px 12px; margin-top:8px; } .ptour b { display:block; font-size:16px; } .ptour span { color:var(--on2); font-size:14px; } .ptour .btn { width:auto; flex:none; min-height:46px; padding:10px 16px; }
+  .ptiles .wide { grid-column:1 / -1; } .ptiles .warn { background:var(--warnbg); color:var(--warn); } .ptiles .warn span { color:var(--warn); }
+  .urow { margin-top:12px; } .urow .n { display:flex; justify-content:space-between; gap:10px; font-weight:600; } .urow .ubar { height:12px; border-radius:0 4px 4px 0; background:var(--acc); min-width:2px; margin:4px 0; } .urow .meta { font-size:14px; }
+  main { padding:16px var(--gut) calc(110px + env(safe-area-inset-bottom)); }
   .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:14px; margin:0 0 10px; }
   button.card { width:100%; text-align:left; font:inherit; color:inherit; display:block; cursor:pointer; }
   .row { display:flex; justify-content:space-between; align-items:flex-start; gap:10px; }
-  .time { font-weight:800; font-size:17px; }
-  .label { font-weight:700; }
-  .meta { color:var(--muted); font-size:15px; }
-  .pill { display:inline-block; font-size:12px; font-weight:800; letter-spacing:.4px; border-radius:999px; padding:3px 9px; white-space:nowrap; }
-  .pill.new { background:#EEF1F4; color:var(--muted); } .pill.started { background:#FFF3DF; color:#8A5A12; } .pill.done { background:#E2F3EA; color:var(--ok); }
-  .pill.mine { background:var(--ink); color:#fff; } .pill.bad { background:var(--warnbg); color:var(--warn); } .pill.good { background:#E2F3EA; color:var(--ok); }
-  .btn { display:block; width:100%; min-height:48px; border:0; border-radius:12px; font-family:inherit; font-weight:700; font-size:16px; line-height:1.2; padding:14px; cursor:pointer; text-align:center; text-decoration:none; }
-  .btn.primary { background:var(--acc); color:var(--acc-ink); } .btn.dark { background:var(--ink); color:#fff; } .btn.ghost { background:#fff; color:var(--ink); border:2px solid var(--ink); }
-  .btn.small { min-height:40px; padding:9px 12px; font-size:15px; width:auto; display:inline-block; }
+  .time { font-weight:700; font-size:16px; }
+  .label { font-weight:600; }
+  .meta { color:var(--muted); font-size:14px; }
+  .pill { display:inline-block; font-size:12px; font-weight:700; letter-spacing:.4px; border-radius:999px; padding:3px 9px; white-space:nowrap; }
+  .pill.new { background:var(--fill); color:var(--muted); } .pill.started { background:var(--amber-bg); color:var(--amber); } .pill.done { background:var(--ok-bg); color:var(--ok); }
+  .pill.mine { background:var(--ink); color:#fff; } .pill.bad { background:var(--warnbg); color:var(--warn); } .pill.good { background:var(--ok-bg); color:var(--ok); }
+  .btn { display:block; width:100%; min-height:48px; border:0; border-radius:10px; font-family:inherit; font-weight:600; font-size:16px; line-height:1.2; padding:14px; cursor:pointer; text-align:center; text-decoration:none; }
+  .btn.primary { background:var(--acc); color:var(--acc-ink); } .btn.dark { background:var(--acc-bg); color:var(--acc-dk); } .btn.ghost { background:#fff; color:var(--ink); border:1px solid var(--line2); }
+  .btn.small { min-height:40px; padding:9px 12px; font-size:16px; width:auto; display:inline-block; }
   .btn:disabled { opacity:.5; }
   h2 { font-size:18px; margin:18px 0 8px; }
-  label.f { display:block; font-weight:700; font-size:14px; margin:12px 0 4px; }
-  input[type=text], input[type=number], input[type=time], input:not([type]), textarea, select { width:100%; font-family:inherit; font-size:16px; padding:12px; border:1px solid #C9D0D7; border-radius:10px; background:#fff; color:var(--ink); }
+  label.f { display:block; font-weight:600; font-size:14px; margin:12px 0 4px; }
+  input[type=text], input[type=number], input[type=time], input:not([type]), textarea, select { width:100%; font-family:inherit; font-size:16px; padding:12px; border:1px solid var(--line2); border-radius:10px; background:#fff; color:var(--ink); }
   textarea { min-height:72px; }
-  .hint { color:var(--muted); font-size:13px; margin-top:4px; }
+  .hint { color:var(--muted); font-size:14px; margin-top:4px; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; }
-  .chip { min-height:40px; padding:8px 14px; border-radius:999px; border:1px solid #C9D0D7; background:#fff; font-family:inherit; font-weight:600; font-size:15px; color:var(--ink); }
+  .chip { min-height:40px; padding:8px 14px; border-radius:999px; border:1px solid var(--line2); background:#fff; font-family:inherit; font-weight:600; font-size:16px; color:var(--ink); }
   .chip[aria-pressed="true"] { background:var(--ink); color:#fff; border-color:var(--ink); }
   .grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
-  .ph { position:relative; aspect-ratio:4/3; border-radius:10px; overflow:hidden; background:#DDE2E7; }
+  .ph { position:relative; aspect-ratio:4/3; border-radius:10px; overflow:hidden; background:var(--fill); }
   .ph img { width:100%; height:100%; object-fit:cover; display:block; }
-  .ph .star, .ph .del { position:absolute; top:4px; min-width:36px; height:36px; border-radius:18px; border:0; background:rgba(14,19,27,.7); color:#fff; font-size:18px; }
-  .ph .star { left:4px; } .ph .del { right:4px; font-size:15px; }
-  .ph .star[aria-pressed="true"] { background:var(--acc); color:var(--ink); }
-  .ph.up { display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:13px; }
+  .ph .star, .ph .del { position:absolute; top:4px; min-width:36px; height:36px; border-radius:14px; border:0; background:rgba(14,19,27,.7); color:#fff; font-size:18px; }
+  .ph .star { left:4px; } .ph .del { right:4px; font-size:16px; }
+  .ph .star[aria-pressed="true"] { background:var(--acc); color:#fff; }
+  .ph.up { display:flex; align-items:center; justify-content:center; color:var(--muted); font-size:14px; }
   .ph img { cursor:zoom-in; }
-  .ph .cv { position:absolute; left:0; right:0; bottom:0; background:var(--acc); color:var(--ink); font-size:11px; font-weight:700; text-align:center; padding:3px 0; letter-spacing:.04em; }
+  .ph .cv { position:absolute; left:0; right:0; bottom:0; background:var(--acc); color:#fff; font-size:12px; font-weight:600; text-align:center; padding:3px 0; letter-spacing:.04em; }
   .lb { position:fixed; inset:0; z-index:60; background:#0B0F15; display:flex; flex-direction:column; color:#fff; }
   .lb[hidden] { display:none; }
   .lb .top { display:flex; align-items:center; justify-content:space-between; padding:calc(10px + env(safe-area-inset-top)) 12px 8px; }
-  .lb .top button { background:rgba(255,255,255,.14); color:#fff; border:0; border-radius:22px; min-width:44px; height:44px; font-size:20px; }
+  .lb .top button { background:rgba(255,255,255,.14); color:#fff; border:0; border-radius:14px; min-width:44px; height:44px; font-size:18px; }
   .lb .pic { flex:1; display:flex; align-items:center; justify-content:center; min-height:0; position:relative; touch-action:pan-y; }
   .lb .pic img { max-width:100%; max-height:100%; object-fit:contain; }
   .lb .nav { position:absolute; top:50%; transform:translateY(-50%); background:rgba(255,255,255,.16); color:#fff; border:0; width:44px; height:64px; font-size:28px; }
-  .lb .nav.l { left:0; border-radius:0 12px 12px 0; } .lb .nav.r { right:0; border-radius:12px 0 0 12px; }
+  .lb .nav.l { left:0; border-radius:0 10px 10px 0; } .lb .nav.r { right:0; border-radius:10px 0 0 10px; }
   .lb .acts { display:flex; gap:8px; padding:10px 12px calc(12px + env(safe-area-inset-bottom)); }
-  .lb .acts button { flex:1; height:52px; border-radius:12px; border:0; font-size:16px; font-weight:700; }
-  .lb .cover { background:var(--acc); color:var(--ink); } .lb .cover.on { background:#1F7A4D; color:#fff; }
+  .lb .acts button { flex:1; height:52px; border-radius:10px; border:0; font-size:16px; font-weight:600; }
+  .lb .cover { background:var(--acc); color:#fff; } .lb .cover.on { background:var(--ok); color:#fff; }
   .lb .rm { flex:0 0 auto !important; padding:0 18px; background:rgba(255,255,255,.14); color:#fff; }
-  .rider .nm { font-weight:700; font-size:18px; }
+  .rider .nm { font-weight:600; font-size:18px; }
   /* one card per booking on the tour page: closed = the facts needed at a glance, open = everything */
   .bk { padding:0; overflow:hidden; } .bk > summary { list-style:none; cursor:pointer; padding:12px 14px; } .bk > summary::-webkit-details-marker { display:none; }
-  .bk .of { display:flex; justify-content:space-between; font-size:12px; font-weight:800; letter-spacing:.5px; color:var(--muted); text-transform:uppercase; margin-bottom:2px; }
-  .bk .of i { font-style:normal; color:var(--acc); text-transform:none; letter-spacing:0; font-size:13px; } .bk .of i::after { content:"Open ▾"; } .bk[open] .of i::after { content:"Close ▴"; }
+  .bk .of { display:flex; justify-content:space-between; font-size:12px; font-weight:700; letter-spacing:.5px; color:var(--muted); text-transform:uppercase; margin-bottom:2px; }
+  .bk .of i { font-style:normal; color:var(--acc); text-transform:none; letter-spacing:0; font-size:14px; } .bk .of i::after { content:"Open ▾"; } .bk[open] .of i::after { content:"Close ▴"; }
   .bk .pills { text-align:right; } .bk .pills .pill { margin:0 0 3px 3px; }
   .bk .peek { font-size:14px; line-height:1.4; margin-top:6px; } .bk .peek > div { margin-top:3px; } .bk[open] .peek { display:none; }
   .bk .clamp { display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
   .bk .in { padding:0 14px 14px; } .bk[open] > summary { padding-bottom:4px; }
-  .bkhead { display:flex; justify-content:space-between; align-items:baseline; gap:10px; } .bkhead button { background:none; border:0; font:inherit; font-size:14px; font-weight:700; color:var(--acc); padding:8px 0; min-height:44px; }
-  .garea { border-top:1px solid var(--line); padding:10px 0; margin-top:8px; } .gtrail { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:15px; } .gtrail > span:last-child { flex:none; text-align:right; } .gtrail .meta { display:block; font-size:13px; }
-  .setprog { margin:4px 0 14px; } .setprog i { display:block; height:8px; border-radius:4px; background:#DDE4EA; margin-top:8px; overflow:hidden; } .setprog u { display:block; height:100%; background:#1F7A4D; }
+  .bkhead { display:flex; justify-content:space-between; align-items:baseline; gap:10px; } .bkhead button { background:none; border:0; font:inherit; font-size:14px; font-weight:600; color:var(--acc); padding:8px 0; min-height:44px; }
+  .garea { border-top:1px solid var(--line); padding:10px 0; margin-top:8px; } .gtrail { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:8px 0; border-top:1px solid var(--line); font-size:16px; } .gtrail > span:last-child { flex:none; text-align:right; } .gtrail .meta { display:block; font-size:14px; }
+  .setprog { margin:4px 0 14px; } .setprog i { display:block; height:8px; border-radius:4px; background:var(--line); margin-top:8px; overflow:hidden; } .setprog u { display:block; height:100%; background:var(--ok); }
   .setlist { padding:0 14px; } .setrow { display:flex; align-items:center; gap:10px; width:100%; min-height:58px; padding:10px 0; background:none; border:0; border-top:1px solid var(--line); font:inherit; color:inherit; text-align:left; cursor:pointer; } .setrow:first-child { border-top:0; } .setrow > span { flex:1; } .setrow b, .setrow .meta { display:block; } .setrow .meta { font-size:14px; } .setrow .meta b { display:inline; }
-  .setrow em { font-style:normal; font-size:20px; color:var(--muted); } em.ok { color:var(--ok) !important; font-weight:800; } .todo2, .todo2 b { color:#8A5A12 !important; }
+  .setrow em { font-style:normal; font-size:18px; color:var(--muted); } em.ok { color:var(--ok) !important; font-weight:700; } .todo2, .todo2 b { color:var(--amber) !important; }
   .cfoot { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin-top:8px; } .dbot .cfoot { margin-top:0; } .daysum { margin:2px 0 10px; font-size:16px; }
-  .alertb { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:48px; margin:0 0 10px; padding:8px 14px; background:#FFF3DF; color:#7A4E0E; border:0; border-radius:12px; font:inherit; font-weight:700; cursor:pointer; text-align:left; }
-  .asg > summary { list-style:none; display:flex; justify-content:space-between; align-items:center; min-height:28px; cursor:pointer; } .asg > summary::-webkit-details-marker { display:none; } .asg .lnk { color:var(--acc); font-weight:700; }
+  .alertb { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:48px; margin:0 0 10px; padding:8px 14px; background:var(--amber-bg); color:var(--amber); border:0; border-radius:10px; font:inherit; font-weight:600; cursor:pointer; text-align:left; }
+  .asg > summary { list-style:none; display:flex; justify-content:space-between; align-items:center; min-height:28px; cursor:pointer; } .asg > summary::-webkit-details-marker { display:none; } .asg .lnk { color:var(--acc); font-weight:600; }
   /* day list: a tour with several bookings gets a line for each */
   .dep { padding:0; } .dep > button { width:100%; text-align:left; font:inherit; color:inherit; background:none; border:0; padding:14px; display:block; cursor:pointer; }
   .dep > .dtop { padding-bottom:8px; } .dep > .dbot { padding-top:8px; }
-  .dep > .bline { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:48px; padding:8px 14px; border-top:1px solid var(--line); background:#F8FAFB; } .dep > .bline + .dbot { border-top:1px solid var(--line); }
-  .aft { border-top:1px solid var(--line); padding:10px 0; font-size:15px; } .aft > div + div, .aft .aftb { margin-top:4px; }
-  .aftb { display:block; width:100%; text-align:left; font:inherit; font-size:15px; color:inherit; background:#EEF6F1; border:0; border-radius:8px; padding:10px; min-height:44px; cursor:pointer; }
-  .bline .nm { font-weight:700; } .bline .r { white-space:nowrap; } .bline .pill { margin-left:3px; }
-  .note { font-size:14px; margin-top:4px; } .note b { font-weight:700; }
-  .note.health { background:var(--warnbg); color:var(--warn); border-radius:8px; padding:6px 8px; }
+  .dep > .bline { display:flex; align-items:center; justify-content:space-between; gap:8px; min-height:48px; padding:8px 14px; border-top:1px solid var(--line); background:var(--fill); } .dep > .bline + .dbot { border-top:1px solid var(--line); }
+  .aft { border-top:1px solid var(--line); padding:10px 0; font-size:16px; } .aft > div + div, .aft .aftb { margin-top:4px; }
+  .aftb { display:block; width:100%; text-align:left; font:inherit; font-size:16px; color:inherit; background:var(--ok-bg); border:0; border-radius:10px; padding:10px; min-height:44px; cursor:pointer; }
+  .bline .nm { font-weight:600; } .bline .r { white-space:nowrap; } .bline .pill { margin-left:3px; }
+  .note { font-size:14px; margin-top:4px; } .note b { font-weight:600; }
+  .note.health { background:var(--warnbg); color:var(--warn); border-radius:10px; padding:6px 8px; }
   .riders label { display:flex; align-items:center; gap:10px; min-height:44px; border-bottom:1px solid var(--line); }
   .riders input { width:22px; height:22px; }
-  .back { background:none; border:0; color:#fff; font-family:inherit; font-weight:700; font-size:15px; padding:6px 0; margin-bottom:4px; }
-  .bar { position:fixed; left:0; right:0; bottom:0; background:rgba(244,246,248,.96); border-top:1px solid var(--line); padding:10px 16px calc(10px + env(safe-area-inset-bottom)); }
-  .bar .in { max-width:640px; margin:0 auto; display:flex; gap:8px; } .bar .btn { flex:1; }
-  .bar .sv { flex:1 1 0; align-self:center; font-size:13px; line-height:1.3; color:var(--muted); min-width:0; }
-  .bar .sv.warn { color:#9A3412; } .bar .btn.fin { flex:0 0 auto; width:auto; min-width:150px; padding:14px 18px; }
+  .back { background:none; border:0; color:#fff; font-family:inherit; font-weight:600; font-size:16px; padding:6px 0; margin-bottom:4px; }
+  .bar { position:fixed; left:0; right:0; bottom:0; background:rgba(244,246,248,.96); border-top:1px solid var(--line); padding:10px var(--gut) calc(10px + env(safe-area-inset-bottom)); }
+  .bar .in { display:flex; gap:8px; } .bar .btn { flex:1; }
+  .bar .sv { flex:1 1 0; align-self:center; font-size:14px; line-height:1.3; color:var(--muted); min-width:0; }
+  .bar .sv.warn { color:var(--warn); } .bar .btn.fin { flex:0 0 auto; width:auto; min-width:150px; padding:14px 18px; }
   .two { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   .slots { margin-top:10px; border:1px solid var(--line); border-radius:10px; padding:4px 10px; }
-  .slh { font-weight:700; padding:6px 0 4px; display:flex; justify-content:space-between; align-items:baseline; }
+  .slh { font-weight:600; padding:6px 0 4px; display:flex; justify-content:space-between; align-items:baseline; }
   .slot { display:flex; align-items:center; gap:10px; min-height:48px; border-top:1px solid var(--line); }
-  .slot .sn { flex:0 0 58px; color:var(--muted); font-size:14px; } .slot .su { flex:1; font-size:17px; }
+  .slot .sn { flex:0 0 58px; color:var(--muted); font-size:14px; } .slot .su { flex:1; font-size:16px; }
   .slot .si { flex:1; padding:10px; } .slot .sx { border:0; background:none; font-size:22px; min-width:44px; min-height:44px; color:var(--muted); }
-  .rent { margin-top:8px; padding:10px 12px; background:#F4F6F8; border-radius:10px; font-size:15px; line-height:1.45; }
-  .rent .rtop { font-weight:700; margin-bottom:2px; } .rent .meta { font-size:13px; }
+  .rent { margin-top:8px; padding:10px 12px; background:var(--fill); border-radius:10px; font-size:16px; line-height:1.45; }
+  .rent .rtop { font-weight:600; margin-bottom:2px; } .rent .meta { font-size:14px; }
   .acts2 { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
   .sfx { position:relative; } .sfx input { padding-right:38px; }
-  .sfx span { position:absolute; right:12px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:15px; pointer-events:none; }
-  .sect { font-size:13px; color:var(--muted); margin:-4px 0 8px; }
+  .sfx span { position:absolute; right:12px; top:50%; transform:translateY(-50%); color:var(--muted); font-size:16px; pointer-events:none; }
+  .sect { font-size:14px; color:var(--muted); margin:-4px 0 8px; }
   .toast { position:fixed; left:50%; transform:translateX(-50%); bottom:90px; background:var(--ink); color:#fff; padding:10px 16px; border-radius:10px; font-weight:600; display:none; z-index:20; max-width:90vw; }
   .empty { text-align:center; color:var(--muted); padding:40px 10px; }
-  .err { background:var(--warnbg); color:var(--warn); border-color:#F5C6C0; }
+  .err { background:var(--warnbg); color:var(--warn); border-color:var(--warnbg); }
   .stoprow { display:grid; grid-template-columns:1fr 110px 44px; gap:6px; margin-bottom:6px; }
-  .stoprow button { border:1px solid #C9D0D7; background:#fff; border-radius:10px; font-size:18px; color:var(--muted); }
+  .stoprow button { border:1px solid var(--line2); background:#fff; border-radius:10px; font-size:18px; color:var(--muted); }
   .map { width:100%; border-radius:10px; display:block; margin:8px 0; border:1px solid var(--line); }
   .role { display:block; width:100%; text-align:left; background:#fff; border:2px solid var(--line); border-radius:14px; padding:16px; margin:0 0 10px; font-family:inherit; color:var(--ink); cursor:pointer; }
   .role b { display:block; font-size:18px; } .role span { color:var(--muted); font-size:14px; }
   .daynav { display:grid; grid-template-columns:52px 1fr 52px; gap:6px; margin-top:10px; }
-  .daynav button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:48px; font-size:17px !important; border-radius:10px; border:1px solid #3A4654; background:transparent; color:#fff; font-family:inherit; font-weight:700; font-size:15px; padding:0 10px; }
+  .daynav button { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:48px; font-size:16px !important; border-radius:10px; border:1px solid var(--line-d); background:transparent; color:#fff; font-family:inherit; font-weight:600; font-size:16px; padding:0 10px; }
   .daynav button:disabled { opacity:.35; }
   .daynav .cur { background:#fff; color:var(--ink); }
   .nextcard { text-align:left; }
-  .cal { padding:10px; } .cnav { display:flex; justify-content:space-between; align-items:center; } .cnav b { font-size:18px; } .cnav button { width:44px; height:44px; border:0; background:none; font-size:26px; color:var(--acc); cursor:pointer; } .cnav button:disabled { opacity:.25; }
-  .cgrid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; } .cgrid em { font-style:normal; text-align:center; font-size:12px; font-weight:700; color:var(--muted); }
-  .cd { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; height:46px; border:0; border-radius:9px; padding:0; font:inherit; color:var(--muted); background:none; } .cd i { font-style:normal; font-size:11px; line-height:1.2; } .cd b { font-size:16px; line-height:1.1; }
-  button.cd { cursor:pointer; color:var(--ink); } .cd.h1 { background:#E3F0FB; } .cd.h2 { background:#B9D9F4; } .cd.h3 { background:#1670C2; color:#fff; } .cd.h4 { background:#0B3E70; color:#fff; } .cd.past { opacity:.45; } .cd.now { box-shadow:0 0 0 2px #fff, 0 0 0 4px var(--acc); }
-  .cal u { display:inline-block; width:9px; height:9px; border-radius:50%; background:#F59E0B; border:1.5px solid #fff; } .cd u { position:absolute; top:3px; right:3px; } .ckey { margin:10px 0 0; font-size:13px; }
+  .cal { padding:10px; } .cnav { display:flex; justify-content:space-between; align-items:center; } .cnav b { font-size:18px; } .cnav button { width:44px; height:44px; border:0; background:none; font-size:28px; color:var(--acc); cursor:pointer; } .cnav button:disabled { opacity:.25; }
+  .cgrid { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; } .cgrid em { font-style:normal; text-align:center; font-size:12px; font-weight:600; color:var(--muted); }
+  .cd { position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; height:46px; border:0; border-radius:10px; padding:0; font:inherit; color:var(--muted); background:none; } .cd i { font-style:normal; font-size:12px; line-height:1.2; } .cd b { font-size:16px; line-height:1.1; }
+  button.cd { cursor:pointer; color:var(--ink); } .cd.h1 { background:var(--acc-bg); } .cd.h2 { background:#B9D9F4; } .cd.h3 { background:var(--acc); color:#fff; } .cd.h4 { background:#0B3E70; color:#fff; } .cd.past { opacity:.45; } .cd.now { box-shadow:0 0 0 2px #fff, 0 0 0 4px var(--acc); }
+  .cal u { display:inline-block; width:9px; height:9px; border-radius:50%; background:#F59E0B; border:1.5px solid #fff; } .cd u { position:absolute; top:3px; right:3px; } .ckey { margin:10px 0 0; font-size:14px; }
   .dlist { padding:0 14px; } .drow { display:flex; justify-content:space-between; align-items:center; gap:10px; width:100%; min-height:56px; padding:10px 0; background:none; border:0; border-top:1px solid var(--line); font:inherit; color:inherit; text-align:left; cursor:pointer; } .dlist > .drow:first-child { border-top:0; }
-  .drow .meta { display:block; font-size:14px; } .drow .r { flex:none; text-align:center; min-width:52px; } .drow .r b { font-size:20px; } .drow .r .meta { font-size:12px; } .dflag { display:flex; flex-wrap:wrap; gap:2px 8px; font-size:12.5px; margin-top:2px; }
+  .drow .meta { display:block; font-size:14px; } .drow .r { flex:none; text-align:center; min-width:52px; } .drow .r b { font-size:18px; } .drow .r .meta { font-size:12px; } .dflag { display:flex; flex-wrap:wrap; gap:2px 8px; font-size:12px; margin-top:2px; }
   h3.mo { font-size:14px; letter-spacing:.6px; text-transform:uppercase; color:var(--muted); margin:18px 0 6px; }
-  .spin { display:inline-block; width:22px; height:22px; border:3px solid #D5DBE1; border-top-color:var(--acc); border-radius:50%; animation:sp .8s linear infinite; vertical-align:middle; margin-right:8px; }
+  .spin { display:inline-block; width:22px; height:22px; border:3px solid var(--line); border-top-color:var(--acc); border-radius:50%; animation:sp .8s linear infinite; vertical-align:middle; margin-right:8px; }
   @keyframes sp { to { transform:rotate(360deg); } }
   #busy { position:fixed; top:0; left:0; height:3px; width:100%; z-index:30; background:linear-gradient(90deg,transparent,var(--acc),transparent); background-size:50% 100%; background-repeat:no-repeat; animation:bz 1s linear infinite; display:none; }
   @keyframes bz { from { background-position:-50% 0; } to { background-position:150% 0; } }
   .money { display:flex; flex-wrap:wrap; gap:6px 14px; font-size:14px; margin-top:4px; }
-  .money b { font-weight:800; } .owe { color:var(--warn); font-weight:700; }
-  .src { font-size:12px; font-weight:700; border-radius:999px; padding:2px 8px; background:#E8EEF8; color:#2C4A7A; white-space:nowrap; }
-  .shut { font-size:14px; margin-top:6px; background:#EEF6F1; color:#1F5A3D; border-radius:8px; padding:6px 8px; }
+  .money b { font-weight:700; } .owe { color:var(--warn); font-weight:600; }
+  .src { font-size:12px; font-weight:600; border-radius:999px; padding:2px 8px; background:var(--acc-bg); color:var(--acc-dk); white-space:nowrap; }
+  .shut { font-size:14px; margin-top:6px; background:var(--ok-bg); color:var(--ok); border-radius:10px; padding:6px 8px; }
   .bguide { display:grid; grid-template-columns:auto 1fr; gap:8px; align-items:center; margin-top:8px; }
-  .bguide select { padding:8px 10px; font-size:15px; }
+  .bguide select { padding:8px 10px; font-size:16px; }
   .stat { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
-  .stat div { background:#F4F6F8; border-radius:10px; padding:8px; } .stat b { display:block; font-size:18px; } .stat span { font-size:12px; color:var(--muted); }
+  .stat div { background:var(--fill); border-radius:10px; padding:8px; } .stat b { display:block; font-size:18px; } .stat span { font-size:12px; color:var(--muted); }
   .fpills { display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-top:10px; }
-  .fpill { position:relative; text-align:left; border:1px solid #3A4654; background:rgba(255,255,255,.06); color:#fff; border-radius:12px; padding:6px 22px 7px 10px; font:inherit; min-height:48px; cursor:pointer; }
-  .fpill .fk { display:block; font-size:11px; opacity:.7; font-weight:700; text-transform:uppercase; letter-spacing:.04em; } .fpill b { font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
+  .fpill { position:relative; text-align:left; border:1px solid var(--line-d); background:rgba(255,255,255,.06); color:#fff; border-radius:10px; padding:6px 22px 7px 10px; font:inherit; min-height:48px; cursor:pointer; }
+  .fpill .fk { display:block; font-size:12px; opacity:.7; font-weight:600; text-transform:uppercase; letter-spacing:.04em; } .fpill b { font-size:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; display:block; }
   .fpill i { position:absolute; right:8px; top:50%; transform:translateY(-50%); font-style:normal; opacity:.8; } .fpill.fp-csr { border-color:#1F6FB2; background:rgba(31,111,178,.35); } .fpill.fp-rea { border-color:#B4542D; background:rgba(180,84,45,.35); }
-  .sopt { display:flex; flex-wrap:wrap; align-items:center; width:100%; text-align:left; background:#F4F6F8; border:2px solid transparent; border-radius:12px; padding:11px 12px; margin-top:6px; font:inherit; color:var(--ink); cursor:pointer; position:relative; }
-  .sopt b { font-size:16px; width:100%; } .sopt span:not(.bt) { font-size:13px; color:var(--muted); } .sopt.on { border-color:var(--acc); background:#fff; } .sopt i { position:absolute; right:12px; top:12px; font-style:normal; color:var(--acc); font-weight:800; }
+  .sopt { display:flex; flex-wrap:wrap; align-items:center; width:100%; text-align:left; background:var(--fill); border:2px solid transparent; border-radius:10px; padding:11px 12px; margin-top:6px; font:inherit; color:var(--ink); cursor:pointer; position:relative; }
+  .sopt b { font-size:16px; width:100%; } .sopt span:not(.bt) { font-size:14px; color:var(--muted); } .sopt.on { border-color:var(--acc); background:#fff; } .sopt i { position:absolute; right:12px; top:12px; font-style:normal; color:var(--acc); font-weight:700; }
   .sheet .ncustom label { color:var(--ink); } .sheet .ncustom input { border-color:var(--line); }
-  .hbig { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; } .hbig b { font-size:34px; font-weight:800; line-height:1.1; } .hbig span { color:var(--muted); }
-  .two2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; } .two2 button { text-align:left; background:#F4F6F8; border:0; border-radius:10px; padding:10px; font:inherit; color:inherit; cursor:pointer; min-height:44px; }
-  .two2 b { display:block; font-size:19px; margin-top:6px; white-space:nowrap; } .two2 .meta { display:block; font-size:13px; margin-top:4px; }
+  .hbig { display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; } .hbig b { font-size:44px; letter-spacing:-1px; font-weight:700; line-height:1.1; } .hbig span { color:var(--muted); }
+  .two2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:12px; } .two2 button { text-align:left; background:var(--fill); border:0; border-radius:10px; padding:10px; font:inherit; color:inherit; cursor:pointer; min-height:44px; }
+  .two2 b { display:block; font-size:18px; margin-top:6px; white-space:nowrap; } .two2 .meta { display:block; font-size:14px; margin-top:4px; }
   .todo { padding:2px 14px; } .todo > p { padding:10px 0; } .todo details + details { border-top:1px solid var(--line); }
   .todo summary, .nsec > summary { list-style:none; display:flex; align-items:center; gap:10px; min-height:52px; cursor:pointer; } .todo summary::-webkit-details-marker, .nsec > summary::-webkit-details-marker { display:none; }
-  .todo summary i, .nsec > summary i { font-style:normal; flex:none; width:24px; text-align:center; font-size:18px; } .todo summary span { font-weight:700; line-height:1.3; }
+  .todo summary i, .nsec > summary i { font-style:normal; flex:none; width:24px; text-align:center; font-size:18px; } .todo summary span { font-weight:600; line-height:1.3; }
   .todo summary::after, .nsec > summary::after { content:"›"; margin-left:auto; color:var(--muted); font-size:22px; } .todo details[open] > summary::after, .nsec[open] > summary::after { transform:rotate(90deg); }
-  .todo button { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:44px; background:none; border:0; border-top:1px solid var(--line); font:inherit; font-size:15px; color:inherit; text-align:left; padding:6px 0 6px 34px; cursor:pointer; } .todo em { font-style:normal; color:var(--muted); font-size:20px; }
-  .soon { display:grid !important; grid-template-columns:1fr 1fr; gap:4px 12px; } .soon > span:not(.wide) > b { display:block; font-size:20px; } .soon .meta { display:block; font-size:13px; } .soon .wide { grid-column:1 / -1; font-size:14px; }
+  .todo button { display:flex; justify-content:space-between; align-items:center; width:100%; min-height:44px; background:none; border:0; border-top:1px solid var(--line); font:inherit; font-size:16px; color:inherit; text-align:left; padding:6px 0 6px 34px; cursor:pointer; } .todo em { font-style:normal; color:var(--muted); font-size:18px; }
+  .soon { display:grid !important; grid-template-columns:1fr 1fr; gap:4px 12px; } .soon > span:not(.wide) > b { display:block; font-size:18px; } .soon .meta { display:block; font-size:14px; } .soon .wide { grid-column:1 / -1; font-size:14px; }
   .nsec { background:var(--card); border:1px solid var(--line); border-radius:14px; margin:0 0 8px; } .nsec > summary { padding:8px 14px; } .nsec > summary > span > b { display:block; } .nsec > summary .meta { font-size:14px; line-height:1.3; } .nsec > .in { padding:4px 14px 14px; border-top:1px solid var(--line); padding-top:12px; }
-  .tip { background:#FFF8E8; border-radius:8px; padding:10px; font-size:14px; line-height:1.35; margin-bottom:10px; }
+  .tip { background:var(--amber-bg); border-radius:10px; padding:10px; font-size:14px; line-height:1.35; margin-bottom:10px; }
   .fact { display:flex; justify-content:space-between; gap:12px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; } .fact span + span { text-align:right; } .fact span:first-child { color:var(--muted); }
-  .brow2 { display:flex; justify-content:space-between; gap:10px; width:100%; min-height:52px; background:none; border:0; border-top:1px solid var(--line); font:inherit; font-size:15px; color:inherit; text-align:left; padding:8px 0; cursor:pointer; } .brow2 .meta { display:block; font-size:13px; } .brow2 .r { text-align:right; flex:none; } .brow2 .r span { display:block; font-size:13px; }
-  .seg2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; } .seg2 button { min-height:44px; border:1px solid var(--line); border-radius:10px; background:#fff; font:inherit; font-weight:700; color:inherit; } .seg2 button[aria-pressed=true] { background:var(--ink); color:#fff; }
-  .bt { display:inline-block; font-size:11px; font-weight:800; letter-spacing:.04em; padding:2px 6px; border-radius:6px; color:#fff; vertical-align:middle; }
-  .bt-csr { background:#1F6FB2; } .bt-rea { background:#B4542D; } .bt-all { background:#1f2a24; }
+  .brow2 { display:flex; justify-content:space-between; gap:10px; width:100%; min-height:52px; background:none; border:0; border-top:1px solid var(--line); font:inherit; font-size:16px; color:inherit; text-align:left; padding:8px 0; cursor:pointer; } .brow2 .meta { display:block; font-size:14px; } .brow2 .r { text-align:right; flex:none; } .brow2 .r span { display:block; font-size:14px; }
+  .seg2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; } .seg2 button { min-height:44px; border:1px solid var(--line); border-radius:10px; background:#fff; font:inherit; font-weight:600; color:inherit; } .seg2 button[aria-pressed=true] { background:var(--ink); color:#fff; }
+  .bt { display:inline-block; font-size:12px; font-weight:700; letter-spacing:.04em; padding:2px 6px; border-radius:4px; color:#fff; vertical-align:middle; }
+  .bt-csr { background:#1F6FB2; } .bt-rea { background:#B4542D; } .bt-all { background:var(--ink); }
   .rrow i.bi-csr { background:#1F6FB2; } .rrow i.bi-rea { background:#B4542D; }
-  .ncustom { display:flex; gap:8px; align-items:flex-end; margin-top:8px; flex-wrap:wrap; } .ncustom label { color:#fff; font-size:13px; font-weight:700; display:flex; flex-direction:column; gap:2px; }
-  .ncustom input { min-height:40px; border-radius:10px; border:1px solid #3A4654; padding:0 8px; font:inherit; } .ncustom .btn { width:auto; min-height:40px; padding:8px 16px; }
+  .ncustom { display:flex; gap:8px; align-items:flex-end; margin-top:8px; flex-wrap:wrap; } .ncustom label { color:#fff; font-size:14px; font-weight:600; display:flex; flex-direction:column; gap:2px; }
+  .ncustom input { min-height:40px; border-radius:10px; border:1px solid var(--line-d); padding:0 8px; font:inherit; } .ncustom .btn { width:auto; min-height:40px; padding:8px 16px; }
   .nperiod { margin:0 0 8px; line-height:1.4; } .spin.sm { width:12px; height:12px; border-width:2px; vertical-align:-1px; margin:0 4px 0 0; }
-  details.more { margin-top:10px; } details.more > summary { cursor:pointer; font-weight:700; color:var(--acc); padding:8px 0; list-style:none; } details.more > summary::before { content:"▸ "; } details.more[open] > summary::before { content:"▾ "; }
+  details.more { margin-top:10px; } details.more > summary { cursor:pointer; font-weight:600; color:var(--acc); padding:8px 0; list-style:none; } details.more > summary::before { content:"▸ "; } details.more[open] > summary::before { content:"▾ "; }
   .linkbtn.dark { color:var(--acc); margin:12px 0 0; }
-  .linkbtn { background:none; border:0; color:#fff; font:inherit; font-weight:700; text-decoration:underline; padding:6px 0; margin-top:4px; cursor:pointer; }
-  .ins-f { display:flex; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:15px; line-height:1.35; } .ins-f:first-child { border-top:0; }
+  .linkbtn { background:none; border:0; color:#fff; font:inherit; font-weight:600; text-decoration:underline; padding:6px 0; margin-top:4px; cursor:pointer; }
+  .ins-f { display:flex; gap:10px; padding:9px 0; border-top:1px solid var(--line); font-size:16px; line-height:1.35; } .ins-f:first-child { border-top:0; }
   .ins-f b { flex:none; width:22px; text-align:center; }
-  .chg { font-size:12px; font-weight:800; } .chg.up { color:var(--ok); } .chg.down { color:var(--warn); }
-  .spark { display:flex; align-items:flex-end; gap:2px; height:56px; margin-top:10px; } .spark i { flex:1; background:var(--acc); border-radius:2px 2px 0 0; min-height:2px; opacity:.85; } .spark.rea i { background:#B4542D; } .wrow + .wrow { margin-top:12px; padding-top:12px; border-top:1px solid var(--line, #e5e7eb); } .wrow .stat { margin-top:6px; }
-  .itab { width:100%; border-collapse:collapse; font-size:14px; } .itab td, .itab th { padding:7px 4px; border-top:1px solid var(--line); text-align:right; } .itab th { font-size:12px; color:var(--muted); font-weight:700; border-top:0; }
+  .chg { font-size:12px; font-weight:700; } .chg.up { color:var(--ok); } .chg.down { color:var(--warn); }
+  .spark { display:flex; align-items:flex-end; gap:2px; height:56px; margin-top:10px; } .spark i { flex:1; background:var(--acc); border-radius:4px 4px 0 0; min-height:2px; opacity:.85; } .spark.rea i { background:#B4542D; } .wrow + .wrow { margin-top:12px; padding-top:12px; border-top:1px solid var(--line, var(--line)); } .wrow .stat { margin-top:6px; }
+  .itab { width:100%; border-collapse:collapse; font-size:14px; } .itab td, .itab th { padding:7px 4px; border-top:1px solid var(--line); text-align:right; } .itab th { font-size:12px; color:var(--muted); font-weight:600; border-top:0; }
   .itab td:first-child, .itab th:first-child { text-align:left; word-break:break-word; } .ins-steps li { margin:6px 0; }
   .rrow { display:grid; grid-template-columns:1fr auto; gap:2px 10px; padding:8px 0; border-top:1px solid var(--line); font-size:14px; }
-  .rrow:first-of-type { border-top:0; } .rrow i { grid-column:1 / -1; height:6px; border-radius:3px; background:var(--acc); display:block; }
-  .unit { display:inline-flex; align-items:center; gap:4px; font-size:14px; font-weight:700; background:#FFF3DF; color:#7A4E0F; border-radius:8px; padding:4px 8px; margin:6px 6px 0 0; }
-  .unit button, .snote button { border:0; background:none; color:inherit; font-size:15px; padding:0 2px; min-width:24px; min-height:24px; }
+  .rrow:first-of-type { border-top:0; } .rrow i { grid-column:1 / -1; height:6px; border-radius:4px; background:var(--acc); display:block; }
+  .unit { display:inline-flex; align-items:center; gap:4px; font-size:14px; font-weight:600; background:var(--amber-bg); color:var(--amber); border-radius:10px; padding:4px 8px; margin:6px 6px 0 0; }
+  .unit button, .snote button { border:0; background:none; color:inherit; font-size:16px; padding:0 2px; min-width:24px; min-height:24px; }
   .addrow { display:grid; grid-template-columns:88px minmax(0,1fr) auto; gap:6px; margin-top:8px; }
   .addrow select, .addrow input { padding:8px 10px; font-size:16px; min-width:0; }
-  .snote { font-size:14px; background:#F4F6F8; border-radius:8px; padding:6px 8px; margin-top:6px; display:flex; justify-content:space-between; gap:8px; }
+  .snote { font-size:14px; background:var(--fill); border-radius:10px; padding:6px 8px; margin-top:6px; display:flex; justify-content:space-between; gap:8px; }
   .snote .by { color:var(--muted); font-size:12px; }
   .run { border-left:4px solid var(--acc); }
   .stop { border-top:1px solid var(--line); padding:8px 0; font-size:14px; } .stop:first-child { border-top:0; }
-  .pick label { display:flex; align-items:center; gap:10px; min-height:44px; border-bottom:1px solid var(--line); font-size:15px; }
+  .pick label { display:flex; align-items:center; gap:10px; min-height:44px; border-bottom:1px solid var(--line); font-size:16px; }
   .pick input { width:22px; height:22px; flex:none; }
   /* Snow tab */
-  .storm { background:#FFF6E5; border:1px solid #F0D7A6; color:#6B4A10; }
-  .storm b { color:#4A3208; }
-  .alertc { background:var(--warnbg); border-color:#F5C6C0; color:var(--warn); font-size:15px; }
+  .storm { background:var(--amber-bg); border:1px solid var(--amber-bg); color:var(--amber); }
+  .storm b { color:var(--amber); }
+  .alertc { background:var(--warnbg); border-color:var(--warnbg); color:var(--warn); font-size:16px; }
   .srows { padding:10px 0 4px; overflow:hidden; } .mtn { padding:0 10px; } .mtn svg { width:100%; height:auto; display:block; } .peak { cursor:pointer; }
-  .srow { display:grid; grid-template-columns:minmax(0,1fr) 40px 34px 38px 42px 30px; gap:4px; align-items:center; width:100%; min-height:58px; padding:8px 12px; background:none; border:0; border-top:1px solid var(--line); font:inherit; font-size:16px; font-weight:700; color:inherit; text-align:right; cursor:pointer; }
-  .srow .sp { text-align:left; } .srow .sp b { display:block; font-size:15.5px; white-space:nowrap; } .srow .meta { font-weight:400; font-size:12.5px; white-space:nowrap; } .srow .hot { color:var(--acc); } .srow.th { min-height:0; font-size:11px; line-height:1.2; color:var(--muted); cursor:default; padding:6px 12px; }
-  .sh { padding:12px 12px 6px; font-weight:800; border-top:1px solid var(--line); font-size:14px; color:var(--muted); }
-  .card.navrow { display:flex; align-items:center; gap:12px; width:100%; text-align:left; font:inherit; color:inherit; text-decoration:none; min-height:56px; padding:10px 14px; cursor:pointer; } .navrow i, .navrow em { font-style:normal; font-size:20px; } .navrow em { margin-left:auto; color:var(--muted); } .navrow b, .navrow .meta { display:block; }
-  .stat.s4 { grid-template-columns:repeat(4,1fr); gap:6px; } .stat.s4 span { display:block; line-height:1.3; margin-top:2px; white-space:nowrap; } .nowbig { display:flex; align-items:center; gap:18px; line-height:1.35; } .nowbig b { font-size:34px; } .nowbig span { color:var(--muted); font-size:15px; }
+  .srow { display:grid; grid-template-columns:minmax(0,1fr) 40px 34px 38px 42px 30px; gap:4px; align-items:center; width:100%; min-height:58px; padding:8px 12px; background:none; border:0; border-top:1px solid var(--line); font:inherit; font-size:16px; font-weight:600; color:inherit; text-align:right; cursor:pointer; }
+  .srow .sp { text-align:left; } .srow .sp b { display:block; font-size:16px; white-space:nowrap; } .srow .meta { font-weight:400; font-size:12px; white-space:nowrap; } .srow .hot { color:var(--acc); } .srow.th { min-height:0; font-size:12px; line-height:1.2; color:var(--muted); cursor:default; padding:6px 12px; }
+  .sh { padding:12px 12px 6px; font-weight:700; border-top:1px solid var(--line); font-size:14px; color:var(--muted); }
+  .card.navrow { display:flex; align-items:center; gap:12px; margin-bottom:0; width:100%; text-align:left; font:inherit; color:inherit; text-decoration:none; min-height:56px; padding:10px 14px; cursor:pointer; } .navrow i, .navrow em { font-style:normal; font-size:18px; } .navrow em { margin-left:auto; color:var(--muted); } .navrow b, .navrow .meta { display:block; }
+  .stat.s4 { grid-template-columns:repeat(4,1fr); gap:6px; } .stat.s4 span { display:block; line-height:1.3; margin-top:2px; white-space:nowrap; } .nowbig { display:flex; align-items:center; gap:18px; line-height:1.35; } .nowbig b { font-size:28px; } .nowbig span { color:var(--muted); font-size:16px; }
   .kv { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; margin-top:12px; }
-  .kv div { background:#F4F6F8; border-radius:10px; padding:8px; } .kv b { display:block; font-size:19px; } .kv span { font-size:12px; color:var(--muted); }
-  .wx { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:10px; font-size:15px; } .wx b { font-weight:800; }
+  .kv div { background:var(--fill); border-radius:10px; padding:8px; } .kv b { display:block; font-size:18px; } .kv span { font-size:12px; color:var(--muted); }
+  .wx { display:flex; flex-wrap:wrap; gap:4px 14px; margin-top:10px; font-size:16px; } .wx b { font-weight:700; }
   .days7 { display:grid; grid-template-columns:repeat(7,1fr); gap:4px; margin-top:10px; text-align:center; font-size:12px; }
-  .days7 div { background:#F4F6F8; border-radius:8px; padding:6px 0; } .days7 .ic { font-size:18px; display:block; } .days7 b { display:block; font-size:14px; }
-  .days7 .sn { color:var(--acc); } .days7 .hl { color:var(--muted); font-size:11px; }
+  .days7 div { background:var(--fill); border-radius:10px; padding:6px 0; } .days7 .ic { font-size:18px; display:block; } .days7 b { display:block; font-size:14px; }
+  .days7 .sn { color:var(--acc); } .days7 .hl { color:var(--muted); font-size:12px; }
   .avy { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px; }
-  .avy div { border-radius:10px; padding:8px; font-size:12px; font-weight:700; text-align:center; }
-  .avy div b { display:block; font-size:15px; }
-  .d1 { background:#50B848; color:#fff; } .d2 { background:#FFF200; color:#3A3500; } .d3 { background:#F7941E; color:#2E1800; } .d4 { background:#ED1C24; color:#fff; } .d5 { background:#1E1E1E; color:#fff; } .d0 { background:#EEF1F4; color:var(--muted); }
-  .dpill { display:inline-block; border-radius:999px; padding:2px 9px; font-size:12px; font-weight:800; }
+  .avy div { border-radius:10px; padding:8px; font-size:12px; font-weight:600; text-align:center; }
+  .avy div b { display:block; font-size:16px; }
+  .d1 { background:#50B848; color:#fff; } .d2 { background:#FFF200; color:#3A3500; } .d3 { background:#F7941E; color:#2E1800; } .d4 { background:#ED1C24; color:#fff; } .d5 { background:#1E1E1E; color:#fff; } .d0 { background:var(--fill); color:var(--muted); }
+  .dpill { display:inline-block; border-radius:999px; padding:2px 9px; font-size:12px; font-weight:700; }
   .rankrow { display:grid; grid-template-columns:28px 1fr auto; gap:8px; align-items:center; padding:10px 0; border-top:1px solid var(--line); }
-  .rankrow:first-child { border-top:0; } .rankrow .n { width:26px; height:26px; border-radius:8px; background:var(--ink); color:#fff; font-weight:800; font-size:14px; display:flex; align-items:center; justify-content:center; }
-  .rankrow .v { font-size:22px; font-weight:800; color:var(--acc); } .rankrow.sel { background:#F2F7FC; margin:0 -14px; padding:10px 14px; }
+  .rankrow:first-child { border-top:0; } .rankrow .n { width:26px; height:26px; border-radius:10px; background:var(--ink); color:#fff; font-weight:700; font-size:14px; display:flex; align-items:center; justify-content:center; }
+  .rankrow .v { font-size:22px; font-weight:700; color:var(--acc); } .rankrow.sel { background:var(--acc-bg); margin:0 -14px; padding:10px 14px; }
   .stline { font-size:14px; border-top:1px solid var(--line); padding:8px 0; } .stline:first-child { border-top:0; }
   .lnk { display:inline-block; margin:8px 8px 0 0; }
-  .cond { display:inline-block; border-radius:999px; padding:4px 11px; font-size:14px; font-weight:800; margin:0 6px 6px 0; background:#EEF1F4; color:var(--ink); }
-  .cond.c-powder, .cond.c-fresh { background:#E3F0FB; color:#0B4F8A; } .cond.c-icy { background:#E8F4F8; color:#1F5D73; }
-  .cond.c-visibility, .cond.c-wind { background:#FFF3DF; color:#7A4E0F; } .cond.c-thin, .cond.c-wet, .cond.c-cold { background:var(--warnbg); color:var(--warn); }
-  .cond.c-packed { background:#E2F3EA; color:var(--ok); }
+  .cond { display:inline-block; border-radius:999px; padding:4px 11px; font-size:14px; font-weight:700; margin:0 6px 6px 0; background:var(--fill); color:var(--ink); }
+  .cond.c-powder, .cond.c-fresh { background:var(--acc-bg); color:var(--acc-dk); } .cond.c-icy { background:var(--acc-bg); color:var(--acc-dk); }
+  .cond.c-visibility, .cond.c-wind { background:var(--amber-bg); color:var(--amber); } .cond.c-thin, .cond.c-wet, .cond.c-cold { background:var(--warnbg); color:var(--warn); }
+  .cond.c-packed { background:var(--ok-bg); color:var(--ok); }
   .cic { font-style:normal; display:inline-block; width:20px; margin-right:2px; }
-  .linkb { border:0; background:none; font-family:inherit; color:var(--acc); font-weight:700; font-size:15px; padding:6px 0; }
+  .linkb { border:0; background:none; font-family:inherit; color:var(--acc); font-weight:600; font-size:16px; padding:6px 0; }
   .linkb.strong { color:var(--ink); font-size:16px; }
-  .camb { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:8px 14px; font-weight:700; color:var(--ink); text-decoration:none; font-size:15px; margin:0 6px 6px 0; background:#fff; }
+  .camb { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:8px 14px; font-weight:600; color:var(--ink); text-decoration:none; font-size:16px; margin:0 6px 6px 0; background:#fff; }
   .camrow { margin-top:4px; }
-  .fbox { background:#F4F6F8; border-radius:12px; padding:10px 12px; margin-top:12px; font-size:15px; line-height:1.5; }
+  .fbox { background:var(--fill); border-radius:10px; padding:10px 12px; margin-top:12px; font-size:16px; line-height:1.5; }
   .fper { padding:4px 0; border-top:1px solid var(--line); font-size:14px; } .fper:first-of-type { border-top:0; }
   .sbars { display:grid; grid-template-columns:repeat(7,1fr); gap:6px; align-items:end; margin-top:14px; text-align:center; }
   .sbars div { display:flex; flex-direction:column; align-items:center; justify-content:flex-end; }
-  .sbars i { display:block; width:70%; background:#5AA9E6; border-radius:4px 4px 0 0; }
-  .sbars .sv { font-size:12px; font-weight:800; margin-bottom:3px; } .sbars .sd { font-size:12px; color:var(--muted); margin-top:4px; }
-  .fulllink { display:block; text-align:center; margin-top:12px; font-weight:700; color:var(--acc); }
-  details.more { margin-top:10px; } details.more summary { cursor:pointer; color:var(--muted); font-size:14px; font-weight:700; padding:6px 0; }
+  .sbars i { display:block; width:70%; background:var(--acc); border-radius:4px 4px 0 0; }
+  .sbars .sv { font-size:12px; font-weight:700; margin-bottom:3px; } .sbars .sd { font-size:12px; color:var(--muted); margin-top:4px; }
+  .fulllink { display:block; text-align:center; margin-top:12px; font-weight:600; color:var(--acc); }
+  details.more { margin-top:10px; } details.more summary { cursor:pointer; color:var(--muted); font-size:14px; font-weight:600; padding:6px 0; }
   .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  /* shared: icons, focus, rows that sit together become one list */
+  [hidden] { display:none !important; }
+  b, strong { font-weight:600; } .hero b, .hbig b, .poster .hero b { font-weight:700; }
+  .ic { width:20px; height:20px; flex:none; vertical-align:-4px; fill:none; stroke:currentColor; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; } .meta .ic, .peek .ic, .dflag .ic, .shut .ic { width:16px; height:16px; vertical-align:-3px; }
+  .navrow i .ic, .todo summary i .ic, .nsec > summary i .ic { color:var(--muted); width:22px; height:22px; vertical-align:middle; }
+  .pdo .ic { margin-right:6px; } .ptiles b .ic { margin-right:2px; }
+  :focus-visible { outline:3px solid #6FB1F0; outline-offset:2px; } summary:focus-visible { outline-offset:-3px; }
+  .mebtn, .fresh button { min-height:44px; } .fresh { margin:-8px 0 4px; }
+  .navrow:has(+ .navrow), .nsec:has(+ .nsec) { border-bottom:0; border-bottom-left-radius:0; border-bottom-right-radius:0; margin-bottom:0; } .navrow + .navrow, .nsec + .nsec { border-top-left-radius:0; border-top-right-radius:0; }
+  .card.navrow:not(:has(+ .navrow)), .nsec:not(:has(+ .nsec)) { margin-bottom:12px; } .navrow + .hint, .navrow + .card:not(.navrow) { margin-top:12px; }
+  .pick label { padding:8px 0; } .asg > summary { min-height:44px; margin:-8px 0; }
+  .cols > div > h2:first-child, main > h2:first-child { margin-top:0; } .poster .hero.m b { display:block; margin-bottom:6px; } .poster .hero i { font-size:14px; } .bar { background:#fff; } .dep { overflow:hidden; } .card > label:first-child { margin-top:0; }
+  /* tablet: one centered column that the header and the menu line up with */
+  @media (min-width:700px) {
+    :root { --gut:max(24px, calc((100vw - 720px) / 2)); }
+    .chips.scroll { flex-wrap:wrap; margin:0 0 12px !important; padding:0; } .hdseg, .daynav, .fpills { max-width:480px; }
+    #nav { padding-left:var(--gut); padding-right:var(--gut); }
+    svg:has(.peak) { max-width:440px; margin:0 auto; display:block; }
+    .sheet { align-items:center; justify-content:center; } .sheet .in { max-width:480px; border-radius:14px; }
+    .bizp { display:grid; grid-template-columns:1fr 1fr; gap:0 32px; } .bizp .ptiles { margin-top:8px; } .bizp .pdo { margin-top:0; }
+  }
+  /* computer: menu down the left side, content in two columns where a screen has two parts */
+  @media (min-width:1000px) {
+    :root { --gut:max(32px, calc((100vw - 200px - 1080px) / 2)); } body:has(#nav button) { padding-left:200px; } body:not(:has(#nav button)) { --gut:max(24px, calc((100vw - 480px) / 2)); }
+    #nav, #nav[hidden] { display:flex !important; flex-direction:column; justify-content:flex-start; gap:4px; top:0; right:auto; width:200px; padding:16px 12px; border-top:0; border-right:1px solid var(--line); box-shadow:none; } #nav:empty { display:none !important; }
+    #nav button { flex:none; flex-direction:row; justify-content:flex-start; gap:12px; min-height:44px; padding:0 12px; border-radius:10px; font-size:16px; } #nav button[aria-current="page"] { background:var(--acc-bg); color:var(--acc-dk); } #nav button:hover:not([aria-current]) { background:var(--fill); }
+    body:has(#nav button) .bar { left:200px; } main { padding-bottom:48px; } .bar:not([hidden]) ~ main, main:has(~ .bar:not([hidden])) { padding-bottom:110px; }
+    .cols { display:grid; grid-template-columns:minmax(0,420px) minmax(0,1fr); gap:24px; align-items:start; } .cols.even { grid-template-columns:minmax(0,1fr) minmax(0,1fr); } .cols > .stick { position:sticky; top:150px; }
+    main:not(:has(.cols)) > *, .bar .in { max-width:760px; } main > .bizp { max-width:none !important; }
+    body:has(.cols) .bar .in { max-width:none; } main:has(> .bizp) > .btn { width:auto; padding:0 24px; } 
+    .toast { left:calc(50% + 100px); bottom:32px; }
+  }
+  @media (hover:hover) { button.card:hover, .card.navrow:hover, .drow:hover, .setrow:hover, .srow:not(.th):hover, .nsec > summary:hover { background:var(--fill); } .bline:hover { background:var(--line); } .btn.primary:hover { background:var(--acc-dk); } }
+  @media (prefers-reduced-motion:reduce) { * { animation-duration:0s !important; scroll-behavior:auto !important; } .spin, #busy { animation-duration:1s !important; } }
 </style>
 </head>
 <body>
@@ -282,6 +318,23 @@
 <input type="file" id="mapfile" accept="image/png,image/jpeg" class="sr" aria-label="Upload route map">
 <script>
 (function () {
+  // One drawn icon set (24px grid, same line weight) instead of emoji, which look different on every phone.
+  var IC = {
+    today: "<rect x='3' y='4.5' width='18' height='16' rx='2'/><path d='M3 9.5h18M8 2.5v4M16 2.5v4'/><circle cx='12' cy='15' r='1.8' fill='currentColor' stroke='none'/>",
+    season: "<rect x='3' y='4.5' width='18' height='16' rx='2'/><path d='M3 9.5h18M8 2.5v4M16 2.5v4M8 13.5h.01M12 13.5h.01M16 13.5h.01M8 17h.01M12 17h.01' />",
+    chart: "<path d='M3.5 20.5h17M7 16.5v-5M12 16.5v-10M17 16.5v-7.5'/>", snow: "<path d='M12 2.5v19M3.8 7.2l16.4 9.6M20.2 7.2L3.8 16.8M9.5 4.5L12 7l2.5-2.5M9.5 19.5L12 17l2.5 2.5'/>",
+    settings: "<path d='M4 6h9M19 6h1M4 12h1M11 12h9M4 18h7M17 18h3'/><circle cx='16' cy='6' r='2.5'/><circle cx='8' cy='12' r='2.5'/><circle cx='14' cy='18' r='2.5'/>",
+    money: "<path d='M12 2.5v19M17 7c0-2-2-3-5-3S7 5.2 7 7.7s2.2 3.5 5 4.1 5 1.7 5 4.3-2.2 3.9-5 3.9-5-1.1-5-3.2'/>", van: "<path d='M4.5 17H3V7.5a1 1 0 0 1 1-1h10V17M14 9.5h3.8L21 13.2V17h-1.5M9.5 17h5'/><circle cx='7' cy='17.3' r='2'/><circle cx='17' cy='17.3' r='2'/>",
+    health: "<path d='M12 20.5S3.5 15.6 3.5 9.7A4.6 4.6 0 0 1 12 7.2a4.6 4.6 0 0 1 8.5 2.5c0 5.9-8.5 10.8-8.5 10.8zM12 10.5v4.6M9.7 12.8h4.6'/>", camera: "<path d='M3 9a1 1 0 0 1 1-1h3.2l1.9-3h5.8l1.9 3H20a1 1 0 0 1 1 1v9.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z'/><circle cx='12' cy='13.5' r='3.4'/>",
+    note: "<path d='M6 3h8.5L18.5 7v14H6zM14 3v4.5h4.5M9 12.5h6.5M9 16.5h4.5'/>", star: "<path d='M12 3.5l2.6 5.4 5.9.8-4.3 4.1 1 5.9-5.2-2.8-5.2 2.8 1-5.9L3.5 9.700l5.9-.8z'/>",
+    guide: "<circle cx='12' cy='8' r='4'/><path d='M4.5 20.500c0-4 3.3-6.5 7.5-6.500s7.5 2.5 7.5 6.5'/>", users: "<circle cx='9' cy='8.5' r='3.5'/><path d='M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6M15.5 5.200a3.5 3.5 0 0 1 0 6.600M18 14.600c2.1.8 3.5 2.7 3.5 5.4'/>",
+    compass: "<circle cx='12' cy='12' r='9'/><path d='M15.8 8.200l-2.2 5.4-5.4 2.2 2.2-5.400z'/>", mail: "<rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3.5 7l8.5 6 8.5-6'/>", globe: "<circle cx='12' cy='12' r='9'/><path d='M3 12h18M12 3c3.3 3 3.3 15 0 18M12 3c-3.3 3-3.3 15 0 18'/>",
+    list: "<path d='M8.5 6.500H20M8.5 12H20M8.5 17.500H20M4.5 6.500h.01M4.5 12h.01M4.5 17.500h.01'/>", warn: "<path d='M12 4L2.8 20h18.400zM12 10v4.500M12 17.200h.01'/>", mountain: "<path d='M2.5 19.500L9 7l4 7.5 2.5-4 6 9z'/>", wind: "<path d='M3 9h11a3 3 0 1 0-3-3M3 13.500h15.500a2.8 2.8 0 1 1-2.8 2.800M3 18h7'/>",
+    trail: "<circle cx='6' cy='19' r='2'/><circle cx='18' cy='5' r='2'/><path d='M8 19h7.500a3.5 3.5 0 0 0 0-7h-7a3.5 3.5 0 0 1 0-7H16'/>", road: "<path d='M8 3.500L4 20.500M16 3.500l4 17M12 4v3M12 11v3M12 18v2.5'/>", eye: "<path d='M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z'/><circle cx='12' cy='12' r='3'/>",
+    repeat: "<path d='M4.5 11A7.5 7.5 0 0 1 18 7.500l2 2M20 4.500v5h-5M19.5 13A7.5 7.5 0 0 1 6 16.500l-2-2M4 19.500v-5h5'/>", tap: "<path d='M5.5 4l13.5 7.5-6 1.8-2.2 6z'/>", clock: "<circle cx='12' cy='12' r='9'/><path d='M12 7v5.200l3.2 2'/>", gear: "<path d='M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8'/>", moon: "<path d='M20 14.500A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.500z'/>"
+  };
+  function ic(n) { return "<svg class='ic' viewBox='0 0 24 24' aria-hidden='true'>" + IC[n] + "</svg>"; }
+
   var T = new URLSearchParams(location.search).get("t") || "";
   var START_TAB = new URLSearchParams(location.search).get("tab");   // the morning text's link opens Numbers (managers)
   var TEAM = null;
@@ -339,7 +392,7 @@
     var by = (d.log && d.log.edited_by) || [];
     return d.log ? "✓ Saved" + (by.length ? "<br>by " + esc(by.join(", ")) : "") : "Saves on its own";
   }
-  function notSavedText(e) { return "<span class='warn'>⚠️ " + (e && e.status ? esc(e.message) : "No signal") + ". Kept on this phone, retrying…</span>"; }
+  function notSavedText(e) { return "<span class='warn'>" + ic("warn") + " " + (e && e.status ? esc(e.message) : "No signal") + ". Kept on this phone, retrying…</span>"; }
   function canLog() { return S.date === S.today || S.date === addD(S.today, -1); }   // photos + ride details: today or the morning after
   // ── speed: days already seen show instantly (then refresh); neighbours + the season load quietly in the background ──
   var DAYC = {};                                  // view|date → /day answer
@@ -474,20 +527,22 @@
   })();
   // ── bottom tab bar (Today · Season · New · Snow · Settings for managers; Today · Upcoming · Snow for everyone else) ──
   function navItems() {
-    return S.view === "manager" ? [["bookings", "📅", "Today"], ["season", "🗓️", "Season"], ["numbers", "📊", "Numbers"], ["snow", "❄️", "Snow"], ["settings", "⚙️", "Settings"]]
-      : [["bookings", "📅", "Today"], ["season", "🗓️", "Upcoming"], ["snow", "❄️", "Snow"]];
+    return S.view === "manager" ? [["bookings", ic("today"), "Today"], ["season", ic("season"), "Season"], ["numbers", ic("chart"), "Numbers"], ["snow", ic("snow"), "Snow"], ["settings", ic("settings"), "Settings"]]
+      : [["bookings", ic("today"), "Today"], ["season", ic("season"), "Upcoming"], ["snow", ic("snow"), "Snow"]];
   }
   function renderNav() {
     var nav = $("nav"), sub = S.open || S.editRun || S.editTour || S.editStaff || S.snowOpen || (S.tab === "settings" && S.sub) || !$("bar").hidden || !S.view || !S.day;
-    nav.hidden = !!sub;
-    if (sub) return;
+    nav.hidden = !!sub;                // on a computer the menu stays (it isn't in the way); on a phone a sub-screen hides it
+    if (!S.view || !S.day) { nav.innerHTML = ""; return; }
     nav.innerHTML = navItems().map(function (t) { return "<button data-nav='" + t[0] + "'" + (S.tab === t[0] ? " aria-current='page'" : "") + "><span class='i' aria-hidden='true'>" + t[1] + "</span>" + t[2] + "</button>"; }).join("");
     each("[data-nav]", function (b) { b.onclick = function () { goTab(b.getAttribute("data-nav")); }; });
   }
   load.turn = 0;
   function goTab(tab) {
-    var again = S.tab === tab;
-    S.tab = tab; S.open = null; S.editTour = null; S.editStaff = null; S.editRun = null; S.snowOpen = null; S.editPlace = null; S.sub = null; S.dirtyForm = false;
+    if (S.open && S.uploading && !confirm("Photos are still uploading. Leave anyway?")) return;
+    if (S.dirtyForm && inForm() && !confirm("Leave without saving your changes?")) return;
+    captureDraft(); var again = S.tab === tab && !S.open;
+    S.tab = tab; S.open = null; S.editTour = null; S.editStaff = null; S.editRun = null; S.snowOpen = null; S.editPlace = null; S.sub = null; S.dirtyForm = false; S.dayPick = false;
     if (tab === "settings" && !S.admin) { render(); return loadAdmin(); }
     if (tab === "bookings" && again && S.date && S.date !== S.today) { load(S.today); return scrollTo(0, 0); }   // tap Today again → today
     render(); scrollTo(0, 0);
@@ -535,7 +590,7 @@
     var el = document.createElement("div"); el.className = "sheet"; el.setAttribute("role", "dialog");
     el.innerHTML = "<div class='in'><div class='label'>" + esc(me.name || "") + "</div><p class='meta' style='margin:2px 0 8px'>Working as " + esc(VIEW_INFO[S.view][0]) + "<br>The app counts which screens get used so we can improve it. The owners can see that.</p>" +
       (views.length > 1 ? views.map(function (v) { return "<button class='btn " + (v === S.view ? "dark" : "ghost") + "' data-v='" + v + "'>Work as " + esc(VIEW_INFO[v][0]) + "</button>"; }).join("") : "") +
-      (T.indexOf("team:") === 0 ? "<button class='btn ghost' id='signOut'>Not you? Sign out</button>" : "") + "<button class='btn' id='closeMe' style='background:#EEF1F4'>Close</button></div>";
+      (T.indexOf("team:") === 0 ? "<button class='btn ghost' id='signOut'>Not you? Sign out</button>" : "") + "<button class='btn ghost' id='closeMe'>Close</button></div>";
     document.body.appendChild(el);
     var close = function () { el.remove(); };
     el.onclick = function (e) { if (e.target === el) close(); };
@@ -550,17 +605,17 @@
   }
   // ── the picture at the top of Today (managers): "day" = who is coming and what to do; "biz" = how the season is going (owners open on this) ──
   var P_TOUR = "#3B8BE0", P_RENT = "#C08A36";                     // checked for color blindness on the navy background
-  function posterKind() { return S.view !== "manager" ? "" : store.get("guidePoster") || ((S.day && S.day.me && S.day.me.owner) ? "biz" : "day"); }
+  function posterKind() { return S.view !== "manager" ? "" : S.dayPick ? "day" : store.get("guidePoster") || ((S.day && S.day.me && S.day.me.owner) ? "biz" : "day"); }
   function pTiles(list) { return "<div class='ptiles'>" + list.map(function (x) { return "<button data-pgo='" + x[0] + "'><b>" + x[1] + "</b><span>" + x[2] + "</span></button>"; }).join("") + "</div>"; }
   function snowTile() {
     var p = S.snow && (S.snow.places || []).filter(function (x) { return x.key === "rabbit_ears"; })[0];
-    if (!p) return ["snow", "❄️ Snow", "See the report"];
+    if (!p) return ["snow", ic("snow") + " Snow", "See the report"];
     var n = p.new_24h_in;
-    return n > 0 ? ["snow", "❄️ " + n + "″ new", "Rabbit Ears · " + esc(p.next_72h_range || "0″") + " more coming"] : ["snow", "❄️ " + esc(p.next_72h_range || "0″"), "Rabbit Ears, next 3 days"];
+    return n > 0 ? ["snow", ic("snow") + " " + n + "″ new", "Rabbit Ears · " + esc(p.next_72h_range || "0″") + " more coming"] : ["snow", ic("snow") + " " + esc(p.next_72h_range || "0″"), "Rabbit Ears, next 3 days"];
   }
   function nextTile() {
     var n = S.seasonData && (S.seasonData.days || []).filter(function (x) { return x.date > S.date; })[0];
-    if (!n) return ["season", "🗓️ Season", "See what's coming"];
+    if (!n) return ["season", ic("season") + " Season", "See what's coming"];
     return ["d:" + n.date, n.people + " people", esc(n.date === addD(S.today, 1) ? "tomorrow" : dayName(n.date)) + (n.first ? " · " + esc(time(n.first.start_at)) + " start" : "")];
   }
   function posterDay(list, noVan) {
@@ -583,10 +638,10 @@
       if (S.date >= S.today && d.bookings.some(function (b) { return (b.notes || []).some(function (n) { return n.health; }); })) sick.push(d);
       if (S.date === S.today && d.type !== "rental" && d.end_at && Date.parse(d.end_at) < now && !d.photos.length) pics.push(d);
     });
-    if (owe.length) todo.push(["o:" + owe[0].pk, "💵 Collect " + money(owe.reduce(function (n, x) { return n + x.c; }, 0)) + " from " + n1(owe.reduce(function (n, x) { return n + x.n; }, 0), "booking")]);
-    if (noVan) todo.push(["van", "🚐 " + n1(noVan, "pickup") + (noVan === 1 ? " needs" : " need") + " a van"]);
-    if (sick.length) todo.push(["o:" + sick[0].availability_pk, "🩺 Read the health note" + (sick.length > 1 ? "s on " + sick.length + " rides" : " · " + esc(time(sick[0].start_at)))]);
-    if (pics.length && new Date().toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Denver" }) < 18) todo.push(["o:" + pics[0].availability_pk, "📷 Add photos to " + n1(pics.length, "tour") + " before 6 PM"]);
+    if (owe.length) todo.push(["o:" + owe[0].pk, ic("money") + " Collect " + money(owe.reduce(function (n, x) { return n + x.c; }, 0)) + " from " + n1(owe.reduce(function (n, x) { return n + x.n; }, 0), "booking")]);
+    if (noVan) todo.push(["van", ic("van") + " " + n1(noVan, "pickup") + (noVan === 1 ? " needs" : " need") + " a van"]);
+    if (sick.length) todo.push(["o:" + sick[0].availability_pk, ic("health") + " Read the health note" + (sick.length > 1 ? "s on " + sick.length + " rides" : " · " + esc(time(sick[0].start_at)))]);
+    if (pics.length && new Date().toLocaleString("en-US", { hour: "numeric", hourCycle: "h23", timeZone: "America/Denver" }) < 18) todo.push(["o:" + pics[0].availability_pk, ic("camera") + " Add photos to " + n1(pics.length, "tour") + " before 6 PM"]);
     var when = S.date === S.today ? "today" : S.date === addD(S.today, 1) ? "tomorrow" : S.date === addD(S.today, -1) ? "yesterday" : "";
     return "<section class='poster' aria-label='The day at a glance'><div class='hero'><b>" + people + (more ? "+" : "") + "</b><span>" + (people === 1 && !more ? "person" : "people") + (when ? " " + when : "") + (S.loc ? " · " + esc(locLabel(S.loc)) : "") + "<i>" +
       n1(list.length, "ride") + (sleds ? " · " + n1(sleds, "sled") : "") + (utvs ? " · " + n1(utvs, "UTV") : "") + "</i></span></div>" + cols +
@@ -608,11 +663,11 @@
     var max = Math.max.apply(null, rows.map(function (r) { return Math.max(r.cur, r.prev); }).concat([1])), bar = function (v, color) { return "<div class='b'><i style='background:" + color + ";width:" + Math.round(72 * v / max) + "%'></i>" + money(v) + "</div>"; };
     var today = (S.day && S.day.date === S.today ? S.day.departures : []).reduce(function (n, d) { n.p += d.people; n.c += d.total_cents || 0; return n; }, { p: 0, c: 0 });
     var owed = (N.act_on || []).filter(function (a) { return a.tone === "money"; })[0];        // website and guide tips stay in Numbers: this is the one to act on today
-    return "<section class='poster' aria-label='The business at a glance'><div class='hero m'><b>" + money(t.total_cents) + "</b></div><div class='hero'><span>booked this season" + (c && c.change_pct != null ? " · " + chgHtml(c.change_pct) : "") + "<i>vs last year · " + t.bookings + " bookings, Nov 1 to " + esc(dayName(N.window.cur.end).replace(/^\w+, /, "")) + "</i></span></div>" +
+    return "<section class='poster bizp' aria-label='The business at a glance'><div><div class='hero m'><b>" + money(t.total_cents) + "</b></div><div class='hero'><span>booked this season" + (c && c.change_pct != null ? " · " + chgHtml(c.change_pct) : "") + "<i>vs last year · " + t.bookings + " bookings, Nov 1 to " + esc(dayName(N.window.cur.end).replace(/^\w+, /, "")) + "</i></span></div>" +
       rows.map(function (r) { return "<div class='prow'><div class='n'><span>" + r.name + "</span><span>" + chgHtml(r.p) + "</span></div>" + bar(r.cur, P_TOUR) + (r.prev ? bar(r.prev, "#6B7B8C") : "") + "</div>"; }).join("") +
-      "<div class='plegend'><span><i style='background:" + P_TOUR + "'></i>This season</span><span><i style='background:#6B7B8C'></i>Same dates last season</span></div>" +
-      "<div class='pdo'>" + (owed ? "<button data-pgo='numbers'><span>💵 " + esc(owed.text.replace(/ riding in the next 14 days/, "")) + "</span><span>›</span></button>" : "<p>✓ Nobody riding in the next 2 weeks owes money</p>") + "</div>" +
-      pTiles([["day", today.p + " people", "today · " + money(today.c)], ["season", money(rest.total_cents), "still to ride this season"], ["season", money(n7.total_cents), "riding next 7 days"], snowTile()]) + "</section>" +
+      "<div class='plegend'><span><i style='background:" + P_TOUR + "'></i>This season</span><span><i style='background:#6B7B8C'></i>Same dates last season</span></div></div>" +
+      "<div><div class='pdo'>" + (owed ? "<button data-pgo='numbers'><span>" + ic("money") + " " + esc(owed.text.replace(/ riding in the next 14 days/, "")) + "</span><span>›</span></button>" : "<p>✓ Nobody riding in the next 2 weeks owes money</p>") + "</div>" +
+      pTiles([["day", today.p + " people", "today · " + money(today.c)], ["season", money(rest.total_cents), "still to ride this season"], ["season", money(n7.total_cents), "riding next 7 days"], snowTile()]) + "</div></section>" +
       "<button class='btn ghost' data-pgo='numbers'>See all the numbers</button>";
   }
   function wirePoster() {
@@ -622,7 +677,7 @@
       if (g === "day") { store.set("guidePoster", "day"); render(); return scrollTo(0, 0); }
       if (g === "biz") { S.bizErr = null; return renderList(); }
       if (g === "van") return toCard($("vans"));
-      if (g.indexOf("d:") === 0) { load(a); return scrollTo(0, 0); }
+      if (g.indexOf("d:") === 0) { S.dayPick = true; load(a); return scrollTo(0, 0); }
       if (g.indexOf("o:") === 0) return enter(function () { S.open = a; S.bkOpen = {}; S.bkGo = null; });
       if (g.indexOf("t:") === 0) return toCard(document.querySelector("#main button[data-pk='" + a + "']"));
     }; });
@@ -633,32 +688,32 @@
   var SPOT = { rabbit_ears: "rabbit_ears", north_routt: "hahns_peak", steamboat: "buff_pass", kremmling: "lynx_pass" };      // where a tour goes → its spot in the snow report
   function guideTiles(loc) {
     var p = S.snow && (S.snow.places || []).filter(function (x) { return x.key === (SPOT[loc] || "rabbit_ears"); })[0];
-    if (!p) return "<div class='ptiles'><button class='wide' data-pgo='snow'><b>❄️ Snow and avalanche</b><span>Open the report</span></button></div>";
+    if (!p) return "<div class='ptiles'><button class='wide' data-pgo='snow'><b>" + ic("snow") + " Snow and avalanche</b><span>Open the report</span></button></div>";
     var now = p.now, day = p.avalanche && (p.avalanche.days || []).filter(function (x) { return new Date(x.date).toLocaleDateString("en-CA", { timeZone: "America/Denver" }) === S.date; })[0], top = day && day.top;
     var snow = p.new_24h_in > 0 ? p.new_24h_in + "″ new" : (p.depth_in != null ? p.depth_in + "″ deep" : "Snow");
-    return "<div class='ptiles'>" + (top && top.level ? "<button data-pgo='snow'" + (top.level >= 3 ? " class='warn'" : "") + "><b>" + (top.level >= 3 ? "⚠️ " : "🏔️ ") + esc(top.word) + "</b><span>avalanche danger, " + top.level + " of 5</span></button>" : "<button data-pgo='snow'><b>🏔️ Avalanche</b><span>No rating yet. Open the report</span></button>") +
-      "<button data-pgo='snow'><b>❄️ " + esc(snow) + "</b><span>" + esc(p.short || p.name) + " · " + esc(p.next_24h_range || "0″") + " next 24 h</span></button>" +
-      (now && now.feels_f != null && S.date === S.today ? "<button class='wide' data-pgo='snow'><b>🌬️ Feels like " + Math.round(now.feels_f) + "°</b><span>now at " + esc(p.short || p.name) + " · wind " + Math.round(now.wind_mph || 0) + " mph, gusts " + Math.round(now.gust_mph || 0) + "</span></button>" : "") + "</div>";
+    return "<div class='ptiles'>" + (top && top.level ? "<button data-pgo='snow'" + (top.level >= 3 ? " class='warn'" : "") + "><b>" + (top.level >= 3 ? ic("warn") + " " : ic("mountain") + " ") + esc(top.word) + "</b><span>avalanche danger, " + top.level + " of 5</span></button>" : "<button data-pgo='snow'><b>" + ic("mountain") + " Avalanche</b><span>No rating yet. Open the report</span></button>") +
+      "<button data-pgo='snow'><b>" + ic("snow") + " " + esc(snow) + "</b><span>" + esc(p.short || p.name) + " · " + esc(p.next_24h_range || "0″") + " next 24 h</span></button>" +
+      (now && now.feels_f != null && S.date === S.today ? "<button class='wide' data-pgo='snow'><b>" + ic("wind") + " Feels like " + Math.round(now.feels_f) + "°</b><span>now at " + esc(p.short || p.name) + " · wind " + Math.round(now.wind_mph || 0) + " mph, gusts " + Math.round(now.gust_mph || 0) + "</span></button>" : "") + "</div>";
   }
   function posterGuide(list) {
     var tours = list.filter(function (d) { return d.type !== "rental"; }), mine = list.filter(function (d) { return d.mine; }), now = Date.now();
     if (!mine.length) {
       if (!tours.length || S.date < S.today) return "";
       return "<section class='poster' aria-label='Pick your tour'><h3>Which one is yours?</h3>" + tours.map(function (d) {
-        return "<div class='pick'><div><b>" + esc(time(d.start_at)) + " · " + esc(d.label) + "</b><span>" + esc(countTxt(d, d)) + " · " + esc(locLabel(d.location)) + "</span></div><button class='btn primary' data-mine='" + esc(d.availability_pk) + "'>Mine</button></div>"; }).join("") + guideTiles(tours[0].location) + "</section>";
+        return "<div class='ptour'><div><b>" + esc(time(d.start_at)) + " · " + esc(d.label) + "</b><span>" + esc(countTxt(d, d)) + " · " + esc(locLabel(d.location)) + "</span></div><button class='btn primary' data-mine='" + esc(d.availability_pk) + "'>Mine</button></div>"; }).join("") + guideTiles(tours[0].location) + "</section>";
     }
     var d = mine.filter(function (x) { return !x.end_at || Date.parse(x.end_at) > now; })[0] || mine[mine.length - 1], over = d.end_at && Date.parse(d.end_at) < now, pk = d.availability_pk, todo = [];
     var sick = d.bookings.filter(function (b) { return (b.notes || []).some(function (n) { return n.health; }); }).length;
     var told = d.bookings.filter(function (b) { return (b.notes || []).some(function (n) { return !n.health && !/shuttle|address|pickup|guide/i.test(n.label); }); }).length;
     var vans = d.bookings.filter(function (b) { return b.shuttle && b.shuttle.seats; }), seats = vans.reduce(function (n, b) { return n + b.shuttle.seats; }, 0), at = vans.map(function (b) { return b.pickup_time; }).filter(Boolean)[0];
-    if (!over && sick) todo.push("🩺 Read " + n1(sick, "health note") + " first");
-    if (!over && told) todo.push("📝 " + n1(told, "guest note") + " to read");
-    if (!over && seats) todo.push("🚐 Van: " + n1(seats, "seat") + (at ? ", first pickup " + at : ""));
-    if (!d.photos.length && S.date === S.today) todo.push(over ? "📷 Add the group photo by 6 PM" : "📷 After the ride: photo by 6 PM"); else if (over && !(d.log && d.log.highlight) && S.date === S.today) todo.push("⭐ Add the best moment by 6 PM");
+    if (!over && sick) todo.push(ic("health") + " Read " + n1(sick, "health note") + " first");
+    if (!over && told) todo.push(ic("note") + " " + n1(told, "guest note") + " to read");
+    if (!over && seats) todo.push(ic("van") + " Van: " + n1(seats, "seat") + (at ? ", first pickup " + esc(at) : ""));
+    if (!d.photos.length && S.date === S.today) todo.push(over ? ic("camera") + " Add the group photo by 6 PM" : ic("camera") + " After the ride: photo by 6 PM"); else if (over && !(d.log && d.log.highlight) && S.date === S.today) todo.push(ic("star") + " Add the best moment by 6 PM");
     var rest = mine.filter(function (x) { return x !== d; });
     return "<section class='poster' aria-label='Your tour at a glance'><div class='hero m'><b>" + esc(time(d.start_at)) + "</b><span>" + esc(d.label) + "<i>" + esc(countTxt(d, d)) + " · " + esc(locLabel(d.location)) + "</i></span></div>" +
       "<p class='who'>" + d.bookings.slice(0, 8).map(function (b) { return "<b>" + esc(String(b.name || "Guest").split(" ")[0]) + "</b> " + (b.people != null ? b.people : b.pax); }).join(" · ") + (d.bookings.length > 8 ? " · +" + (d.bookings.length - 8) + " more" : "") + "</p>" +
-      "<div class='pdo'>" + (todo.length ? todo.map(function (x) { return "<button data-pgo='o:" + esc(pk) + "'><span>" + esc(x) + "</span><span>›</span></button>"; }).join("") : "<p>" + (over ? "✓ All done. Nice work" : "✓ No notes, no van. Good to go") + "</p>") + "</div>" + (over ? "" : guideTiles(d.location)) +
+      "<div class='pdo'>" + (todo.length ? todo.map(function (x) { return "<button data-pgo='o:" + esc(pk) + "'><span>" + x + "</span><span>›</span></button>"; }).join("") : "<p>" + (over ? "✓ All done. Nice work" : "✓ No notes, no van. Good to go") + "</p>") + "</div>" + (over ? "" : guideTiles(d.location)) +
       (rest.length ? "<p class='who'>Also yours: " + rest.map(function (x) { return esc(time(x.start_at)) + " " + esc(x.label); }).join(", ") + "</p>" : "") + "</section>";
   }
   // ── app use: opens and screens, added up on this phone and sent when the app is put away (owners see it in Settings → App use) ──
@@ -707,7 +762,7 @@
     var mgr = S.view === "manager";
     if (S.loc === null) { var saved = store.get("guideLoc"); S.loc = saved !== null && saved !== undefined ? saved : (S.view === "manager" ? "" : (S.day.me.home_location || "")); }
     var kind = posterKind(), seg = mgr ? "<div class='seg hdseg'><button data-kind='day' aria-pressed='" + (kind === "day") + "'>The day</button><button data-kind='biz' aria-pressed='" + (kind === "biz") + "'>The business</button></div>" : "";
-    var wireSeg = function () { each("[data-kind]", function (b) { b.onclick = function () { store.set("guidePoster", b.getAttribute("data-kind")); render(); scrollTo(0, 0); }; }); };
+    var wireSeg = function () { each("[data-kind]", function (b) { b.onclick = function () { S.dayPick = false; store.set("guidePoster", b.getAttribute("data-kind")); render(); scrollTo(0, 0); }; }); };
     if (kind === "biz") {
       $("hd").innerHTML = headerTop("") + seg; wireHeader(); wireSeg(); $("bar").hidden = true;
       $("main").innerHTML = posterBiz(); return wirePoster();
@@ -716,7 +771,7 @@
       "<div class='daynav'><button id='prevD' aria-label='Previous day'" + (!mgr && S.date <= addD(S.today, -1) ? " disabled" : "") + ">‹</button>" +
       "<button id='todayD' class='" + (S.date === S.today ? "cur" : "") + "' aria-label='" + (S.date === S.today ? "Today" : "Back to today") + "'>" + esc(relDay(S.date).replace(/^(Today|Tomorrow|Yesterday) · \w+, /, "$1 · ")) + "</button>" +
       "<button id='nextD' aria-label='Next day'" + (!mgr && S.date >= addD(S.today, 60) ? " disabled" : "") + ">›</button></div>" +
-      (S.date !== S.today ? "<p class='meta' style='color:#B8C2CC;margin:6px 0 0;font-size:14px'>Tap the date to jump back to today</p>" : "");
+      (S.date !== S.today ? "<p class='meta' style='color:var(--on2);margin:6px 0 0;font-size:14px'>Tap the date to jump back to today</p>" : "");
     wireHeader(); wireSeg();
     $("prevD").onclick = function () { load(addD(S.date, -1)); };
     $("nextD").onclick = function () { load(addD(S.date, 1)); };
@@ -751,7 +806,7 @@
     var riders = list.reduce(function (n, d) { return n + d.people; }, 0) + (list.some(function (d) { return d.more; }) ? "+" : "");
     var canLogDay = S.date <= S.today;
     var card = function (d) {
-      var who = d.mine ? "<span class='pill mine'>MINE</span>" : (d.assignees.length ? "<span class='meta'>🧑‍🏫 " + esc(d.assignees.map(function (a) { return a.name || "Guide"; }).join(", ")) + "</span>" : d.type === "rental" ? "" : "<span class='meta'>🧑‍🏫 No guide yet</span>");
+      var who = d.mine ? "<span class='pill mine'>MINE</span>" : (d.assignees.length ? "<span class='meta'>" + ic("guide") + " " + esc(d.assignees.map(function (a) { return a.name || "Guide"; }).join(", ")) + "</span>" : d.type === "rental" ? "" : "<span class='meta'>" + ic("guide") + " No guide yet</span>");
       var flags = "";
       if (d.details) {
         var due = d.bookings.filter(function (b) { return b.due_cents > 0; }).length,
@@ -769,7 +824,7 @@
         return "<button class='bline'" + pkA + " data-go='" + esc(b.pk) + "'><span><span class='nm'>" + esc(b.name) + "</span> <span class='meta'>" + esc(countTxt(d, b, true)) + "</span></span><span class='r'>" +
           (b.due_cents > 0 ? "<span class='pill bad'>OWES</span>" : "") + (b.checked_in ? "<span class='pill good'>IN</span>" : "") + " <span class='meta'>›</span></span></button>"; }).join("") +
         (d.bookings.length > 8 ? "<button class='bline'" + pkA + "><span class='meta'>+" + (d.bookings.length - 8) + " more bookings</span><span class='meta'>›</span></button>" : "") : "";
-      var foot = who + (d.shuttle_seats ? "<span class='meta'>🚐 " + n1(d.shuttle_seats, "seat") + "</span>" : "") + flags;
+      var foot = who + (d.shuttle_seats ? "<span class='meta'>" + ic("van") + " " + n1(d.shuttle_seats, "seat") + "</span>" : "") + flags;
       return (many ? "<div class='card dep'><button class='dtop'" + pkA + ">" : "<button class='card'" + pkA + ">") + "<div class='row'><div><div class='time'>" + esc(time(d.start_at)) + " · " + esc(d.label) + "</div>" +
         "<div class='meta'>" + esc(locLabel(d.location)) + " · " + (many ? d.bookings.length + " bookings · " : "") + esc(countTxt(d, d, many)) + (!many && d.names.length ? " · " + esc(d.names[0]) : "") + "</div></div>" +
         (stat ? "<span class='pill " + (stat === "ADD PHOTOS" ? "started" : d.status) + "'>" + stat + "</span>" : "<span class='meta'>›</span>") + "</div>" + (many ? "</button>" + lines + (foot ? "<button class='dbot'" + pkA + ">" : "<button hidden>") : "") +
@@ -783,12 +838,12 @@
     // signed in Polaris but nobody's booking matched (a friend with another last name): shown so nobody is chased twice
     var um = S.day.unmatched_waivers || [], umCard = um.length ? "<details class='card more'><summary>" + um.length + " signed waiver" + (um.length === 1 ? "" : "s") + " not matched to a booking</summary><p class='meta'>These people signed, but their name, email and phone aren't on a booking (often friends in a group, or someone riding another day). Check here, and in Polaris, before asking someone to sign again.</p>" +
       um.map(function (w) { return "<div class='row'><span>" + esc(w.name) + (w.people > 1 ? " <span class='meta'>+" + (w.people - 1) + "</span>" : "") + "</span><span class='meta'>" + esc(dayName(new Date(w.signed_at).toLocaleDateString("en-CA", { timeZone: "America/Denver" }))) + " " + esc(time(w.signed_at)) + "</span></div>"; }).join("") + "</details>" : "";
-    if (S.view === "manager") $("main").innerHTML = head + posterDay(list, noVan) + "<h2>" + (S.date === S.today ? "Today's rides" : "Rides") + (tot.t ? " · " + money(tot.t) : "") + "</h2>" + chips + list.map(card).join("") + "<div id='vans'>" + shuttleCard(list) + "</div>" + umCard;
+    if (S.view === "manager") $("main").innerHTML = "<div class='cols'><div class='stick'>" + head + posterDay(list, noVan) + "</div><div><h2>" + (S.date === S.today ? "Today's rides" : "Rides") + (tot.t ? " · " + money(tot.t) : "") + "</h2>" + chips + list.map(card).join("") + "<div id='vans'>" + shuttleCard(list) + "</div>" + umCard + "</div></div>";
     else {
       var mineL = list.filter(function (d) { return d.mine; }), open = list.filter(function (d) { return !d.mine; });
       var pic = S.view === "guide" ? posterGuide(list) : "";
-      $("main").innerHTML = (pic ? myRunsHtml() + pic + chips : chips + head) + (mineL.length ? "<h2 style='margin-top:4px'>Your bookings</h2>" + mineL.map(card).join("") : "") +
-        (open.length ? "<h2>Not assigned yet</h2>" + (mineL.length || pic ? "" : "<p class='meta' style='margin:0 0 8px'>None of these are yours yet. Open one to take it.</p>") + open.map(card).join("") : "") + (mineL.length ? "" : nextCard);
+      $("main").innerHTML = (pic ? "<div class='cols'><div class='stick'>" + myRunsHtml() + pic + "</div><div>" + chips : chips + head) + (mineL.length ? "<h2 style='margin-top:4px'>Your bookings</h2>" + mineL.map(card).join("") : "") +
+        (open.length ? "<h2>Not assigned yet</h2>" + (mineL.length || pic ? "" : "<p class='meta' style='margin:0 0 8px'>None of these are yours yet. Open one to take it.</p>") + open.map(card).join("") : "") + (mineL.length ? "" : nextCard) + (pic ? "</div></div>" : "");
     }
     wireChips(); wireNext(); wireRuns();
     if (mgr || S.view === "guide") wirePoster();
@@ -835,23 +890,23 @@
       var d = mon + "-" + (n < 10 ? "0" : "") + n, x = by[d], cls = "cd" + (d === sd.today ? " now" : "") + (d < sd.today ? " past" : "");
       cells += x ? "<button class='" + cls + " h" + Math.max(1, Math.ceil(4 * x.people / max)) + "' data-day='" + d + "' aria-label='" + esc(dayName(d) + ", " + n1(x.bookings, "booking") + ", " + x.people + " people" + (needs(x) ? ", needs something" : "")) + "'><i>" + n + "</i><b>" + x.people + "</b>" + (needs(x) && (x.due_cents || x.no_van) ? "<u></u>" : "") + "</button>" : "<span class='" + cls + "'><i>" + n + "</i></span>";
     }
-    h += "<div class='card cal'><div class='cnav'><button data-mon='" + step(-1) + "' aria-label='Previous month'" + (step(-1) < first ? " disabled" : "") + ">‹</button><b>" + esc(monName(mon)) + "</b><button data-mon='" + step(1) + "' aria-label='Next month'" + (step(1) > last ? " disabled" : "") + ">›</button></div>" +
+    h += "<div class='cols even'><div><div class='card cal'><div class='cnav'><button data-mon='" + step(-1) + "' aria-label='Previous month'" + (step(-1) < first ? " disabled" : "") + ">‹</button><b>" + esc(monName(mon)) + "</b><button data-mon='" + step(1) + "' aria-label='Next month'" + (step(1) > last ? " disabled" : "") + ">›</button></div>" +
       "<p class='meta' style='margin:0 0 8px;text-align:center'>" + (tot.b ? n1(tot.b, "booking") + " · " + tot.p + " people" + (mgr ? " · " + money(tot.c) : "") : "No bookings yet") + "</p>" +
       "<div class='cgrid'>" + ["S", "M", "T", "W", "T", "F", "S"].map(function (w) { return "<em>" + w + "</em>"; }).join("") + cells + "</div>" +
-      "<p class='meta ckey'>The number is people. Darker = busier." + (mgr ? " <u></u> = money owed or a pickup without a van." : "") + "</p></div>";
+      "<p class='meta ckey'>The number is people. Darker = busier." + (mgr ? " <u></u> = money owed or a pickup without a van." : "") + "</p></div></div><div>";
     // the list
     var row = function (x) {
-      var f = mgr && x.date >= sd.today ? [x.due_cents ? "<span class='owe'>" + money(x.due_cents) + " owed</span>" : "", x.no_van ? "<span>🚐 " + x.no_van + (x.no_van === 1 ? " needs" : " need") + " a van</span>" : "", x.no_guide ? "<span>🧑‍🏫 " + x.no_guide + " without a guide</span>" : ""].filter(Boolean) : [];
+      var f = mgr && x.date >= sd.today ? [x.due_cents ? "<span class='owe'>" + money(x.due_cents) + " owed</span>" : "", x.no_van ? "<span>" + ic("van") + " " + x.no_van + (x.no_van === 1 ? " needs" : " need") + " a van</span>" : "", x.no_guide ? "<span>" + ic("guide") + " " + x.no_guide + " without a guide</span>" : ""].filter(Boolean) : [];
       return "<button class='drow' data-day='" + x.date + "'><span><b>" + esc(x.date === sd.today ? "Today" : x.date === addD(sd.today, 1) ? "Tomorrow" : dayName(x.date)) + "</b>" + (busiest(x) ? " <span class='pill started'>BUSY</span>" : "") + (x.mine ? " <span class='pill mine'>" + x.mine + " YOURS</span>" : "") +
         "<span class='meta'>" + n1(x.bookings, "booking") + (x.first && !S.loc ? ", first at " + esc(time(x.first.start_at)) : "") + "</span>" + (f.length ? "<span class='dflag'>" + f.join("") + "</span>" : "") + "</span><span class='r'><b>" + x.people + "</b><span class='meta'>" + (x.people === 1 ? "person" : "people") + "</span></span></button>"; };
     var thisMon = mon === sd.today.slice(0, 7), list = thisMon ? ahead : inMon, show = thisMon ? 7 : list.length;
     h += "<h2>" + (thisMon ? "Coming up" : esc(monName(mon).split(" ")[0])) + "</h2>" + (list.length ? "<div class='card dlist'>" + list.slice(0, show).map(row).join("") + (list.length > show ? "<details class='more'><summary>" + (list.length - show) + " more days this season</summary>" + list.slice(show).map(row).join("") + "</details>" : "") + "</div>"
       : "<div class='card'><p class='meta' style='margin:0'>No bookings " + (thisMon ? "coming up" : "in " + esc(monName(mon).split(" ")[0])) + (S.loc ? " at " + esc(locLabel(S.loc)) : "") + ".</p></div>");
-    if (mgr) h += "<button class='card navrow' id='seasonNums'><i>📊</i><span><b>Season numbers</b><span class='meta'>Sales compared with last season</span></span><em>›</em></button>";
+    if (mgr) h += "<button class='card navrow' id='seasonNums'><i>" + ic("chart") + "</i><span><b>Season numbers</b><span class='meta'>Sales compared with last season</span></span><em>›</em></button>"; h += "</div></div>";
     $("main").innerHTML = h;
     each("[data-loc]", function (c) { c.onclick = function () { S.loc = c.getAttribute("data-loc"); store.set("guideLoc", S.loc); renderSeason(); }; });
     each("[data-mon]", function (b) { b.onclick = function () { S.seaMonth = b.getAttribute("data-mon"); renderSeason(); }; });
-    each("[data-day]", function (b) { b.onclick = function () { S.tab = "bookings"; S.open = null; load(b.getAttribute("data-day")).then(function () { scrollTo(0, 0); }); }; });
+    each("[data-day]", function (b) { b.onclick = function () { S.tab = "bookings"; S.open = null; S.dayPick = true; load(b.getAttribute("data-day")).then(function () { scrollTo(0, 0); }); }; });
     // the next few days are what gets tapped most: have them ready, one at a time
     ahead.slice(0, 4).reduce(function (p, x) { return p.then(function () { return prefetch(x.date); }); }, Promise.resolve());
     if ($("seasonNums")) $("seasonNums").onclick = function () { S.numRange = "season"; S.numBasis = "ride"; S.num = null; goTab("numbers"); };
@@ -860,7 +915,7 @@
   function srcLabel(src) { return src ? src.label + (src.agent ? " · " + src.agent : "") + (src.ref ? " (" + src.ref + ")" : "") : ""; }
 
   // ── sleds / trailers, staff notes, van runs ──
-  var KIND = { sled: "🛷 Sled", trailer: "🚚 Trailer", other: "Unit" };
+  var KIND = { sled: "Sled", trailer: "Trailer", other: "Unit" };
   var RUNK = { to_trail: "To the trailhead", from_trail: "From the trailhead", between_locations: "Between locations", evening_pickup: "Evening pickup" };
   function canEquip() { return S.view === "manager" || S.view === "shop"; }
   // one slot per sled on a rental (FareHarbor keeps one customer per sled), so 4 sleds = 4 sled assignments
@@ -880,7 +935,7 @@
   function bookingExtras(b, d) {
     var h = "", slots = d && d.type === "rental" && b.rental && b.rental.count;
     [[b.run, ""], [b.return_run, "Return: "]].forEach(function (x) { var r = x[0]; if (!r) return;
-      h += "<div class='shut'>🚐 " + x[1] + "<b>" + esc(r.vehicle || "Van") + "</b>" + (r.depart_at ? " · leaves " + esc(time(r.depart_at)) : "") + (r.driver ? " · driver " + esc(r.driver) : " · no driver yet") + "</div>"; });
+      h += "<div class='shut'>" + ic("van") + " " + x[1] + "<b>" + esc(r.vehicle || "Van") + "</b>" + (r.depart_at ? " · leaves " + esc(time(r.depart_at)) : "") + (r.driver ? " · driver " + esc(r.driver) : " · no driver yet") + "</div>"; });
     if (slots) h += sledSlots(b, b.rental.count);
     h += "<div>" + (b.units || []).filter(function (u) { return !slots || u.kind !== "sled"; }).map(function (u) { return "<span class='unit'>" + KIND[u.kind] + " " + esc(u.unit) + (canEquip() ? "<button aria-label='Remove' data-unit-del='" + esc(u.id) + "' data-b='" + esc(b.pk) + "'>×</button>" : "") + "</span>"; }).join("") + "</div>";
     if (canEquip()) {
@@ -908,11 +963,11 @@
     // vans never mix locations: one block per location
     var locs = []; runs.forEach(function (r) { if (locs.indexOf(r.location || "") < 0) locs.push(r.location || ""); });
     waiting.forEach(function (x) { if (locs.indexOf(x.d.location || "") < 0) locs.push(x.d.location || ""); });
-    var h = "<div class='card'><div class='row'><div class='label'>🚐 Shuttles</div><span class='meta'>" + seats + " seat" + (seats === 1 ? "" : "s") + " requested</span></div>";
+    var h = "<div class='card'><div class='row'><div class='label'>" + ic("van") + " Shuttles</div><span class='meta'>" + seats + " seat" + (seats === 1 ? "" : "s") + " requested</span></div>";
     locs.forEach(function (lk) {
       var rs = runs.filter(function (r) { return (r.location || "") === lk; }), ws = waiting.filter(function (x) { return (x.d.location || "") === lk; });
       h += "<h3 class='mo' style='margin:12px 0 2px'>" + esc(lk ? locLabel(lk) : "No location") + "</h3>" +
-        rs.map(function (r) { return "<button class='card run' style='margin:6px 0 0' data-run='" + esc(r.id) + "'><div class='time' style='font-size:15px'>" + runLine(r) + "</div>" +
+        rs.map(function (r) { return "<button class='card run' style='margin:6px 0 0' data-run='" + esc(r.id) + "'><div class='time' style='font-size:16px'>" + runLine(r) + "</div>" +
           "<div class='meta'>" + r.stops.map(function (x) { return esc(String(x.name).split(" ")[0]) + " (" + x.seats + ")"; }).join(", ") + "</div></button>"; }).join("") +
         (ws.length ? "<p class='meta' style='margin:6px 0 0'><span class='owe'>Not on a van yet</span>: " + esc(ws.map(function (x) { return String(x.b.name).split(" ")[0] + " (" + x.b.shuttle.seats + ", " + time(x.d.start_at) + ")"; }).join(", ")) + "</p>" : "");
     });
@@ -922,7 +977,7 @@
   function myRunsHtml() {
     var mine = S.day.my_runs || []; if (!mine.length) return "";
     return "<h2 style='margin-top:4px'>Your van runs</h2>" + mine.map(function (r) {
-      return "<div class='card run'><div class='time' style='font-size:15px'>" + runLine(r) + "</div>" + (r.start_point ? "<div class='meta'>Leaves from " + esc(r.start_point) + "</div>" : "") + (r.notes ? "<div class='note'>" + esc(r.notes) + "</div>" : "") +
+      return "<div class='card run'><div class='time' style='font-size:16px'>" + runLine(r) + "</div>" + (r.start_point ? "<div class='meta'>Leaves from " + esc(r.start_point) + "</div>" : "") + (r.notes ? "<div class='note'>" + esc(r.notes) + "</div>" : "") +
         r.stops.map(function (x, i) { return "<div class='stop'><b>" + (i + 1) + ". " + esc(x.name) + "</b> · " + x.seats + " seat" + (x.seats === 1 ? "" : "s") + (x.ride ? " · " + esc(x.ride) + (x.ride_at ? " " + esc(time(x.ride_at)) : "") : "") +
           (x.address ? "<div>" + (x.meeting_spot ? "<span class='meta'>Meeting spot: </span>" : "") + "<a href='https://maps.google.com/?q=" + encodeURIComponent(x.address) + "' target='_blank' rel='noopener'>" + esc(x.address) + "</a></div>" : "<div class='meta'>No pickup address on the booking (set a meeting spot in Settings → Shuttles)</div>") +
           (x.phone ? "<a class='btn small ghost' style='margin-top:6px' href='tel:" + esc(x.phone) + "'>Call " + esc(String(x.name).split(" ")[0]) + "</a>" : "") + "</div>"; }).join("") + "</div>";
@@ -974,14 +1029,14 @@
     $("hd").innerHTML = headerTop("Settings"); wireHeader(); $("bar").hidden = true;
     var A = S.admin, st = A.settings, tours = (A.tours || []).filter(function (t) { return t.type !== "rental"; }), locs = A.locations || [], staff = A.staff || [];
     var tOk = tours.filter(function (t) { return !tourMissing(t).length; }).length, pOk = locs.filter(function (l) { return placeSet(l.key); }).length, noHome = staff.filter(needsHome).length;
-    var rows = [["tours", "🧭", "Tours", tOk === tours.length ? "All " + tours.length + " have miles and stops" : tOk + " of " + tours.length + " have miles and stops", tOk === tours.length],
-      ["shuttle", "🚐", "Shuttle pickups", pOk === locs.length ? "All " + locs.length + " places have pickup times" : pOk + " of " + locs.length + " places have pickup times", pOk === locs.length],
-      ["staff", "🧑‍🏫", "Staff", n1(staff.length, "person").replace("persons", "people") + (noHome ? " · " + noHome + " without a home place" : ""), staff.length > 0 && !noHome],
-      ["email", "✉️", "Ride recap email", !st ? "Not found" : st.dry_run ? "Test only, not going to guests" : "Live, sends at " + ((st.send_hour % 12) || 12) + (st.send_hour < 12 ? " am" : " pm"), !!st && !st.dry_run]];
+    var rows = [["tours", ic("compass"), "Tours", tOk === tours.length ? "All " + tours.length + " have miles and stops" : tOk + " of " + tours.length + " have miles and stops", tOk === tours.length],
+      ["shuttle", ic("van"), "Shuttle pickups", pOk === locs.length ? "All " + locs.length + " places have pickup times" : pOk + " of " + locs.length + " places have pickup times", pOk === locs.length],
+      ["staff", ic("guide"), "Staff", n1(staff.length, "person").replace("persons", "people") + (noHome ? " · " + noHome + " without a home place" : ""), staff.length > 0 && !noHome],
+      ["email", ic("mail"), "Ride recap email", !st ? "Not found" : st.dry_run ? "Test only, not going to guests" : "Live, sends at " + ((st.send_hour % 12) || 12) + (st.send_hour < 12 ? " am" : " pm"), !!st && !st.dry_run]];
     var done = rows.filter(function (x) { return x[4]; }).length;
-    $("main").innerHTML = "<div class='setprog'><b>" + (done === rows.length ? "Everything is set up 👍" : done + " of " + rows.length + " set up") + "</b><i><u style='width:" + Math.round(100 * done / rows.length) + "%'></u></i></div>" + rows.map(function (x) {
+    $("main").innerHTML = "<div class='setprog'><b>" + (done === rows.length ? "Everything is set up" : done + " of " + rows.length + " set up") + "</b><i><u style='width:" + Math.round(100 * done / rows.length) + "%'></u></i></div>" + rows.map(function (x) {
       return "<button class='card navrow' data-set='" + x[0] + "'><i>" + x[1] + "</i><span><b>" + x[2] + "</b><span class='meta" + (x[4] ? "" : " todo2") + "'>" + esc(x[3]) + "</span></span>" + (x[4] ? "<em class='ok'>✓</em>" : "<em>›</em>") + "</button>"; }).join("") +
-      (S.day && S.day.me && S.day.me.owner ? "<button class='card navrow' data-set='usage'><i>👀</i><span><b>App use</b><span class='meta'>Who opens the app and what they use. Owners only</span></span><em>›</em></button>" : "") +
+      (S.day && S.day.me && S.day.me.owner ? "<button class='card navrow' data-set='usage'><i>" + ic("eye") + "</i><span><b>App use</b><span class='meta'>Who opens the app and what they use. Owners only</span></span><em>›</em></button>" : "") +
       "<p class='hint'>Tours fill in the guests' recap email. Shuttle pickups let the app plan the vans.</p>";
     each("[data-set]", function (b) { b.onclick = function () { enter(function () { S.sub = b.getAttribute("data-set"); }); }; });
   }
@@ -1040,7 +1095,7 @@
   }
   function wireAfter() {
     if ($("afterTry")) $("afterTry").onclick = function () { loadAfter(true); };
-    each("[data-afterday]", function (b) { b.onclick = function () { S.tab = "bookings"; S.open = null; load(b.getAttribute("data-afterday")).then(function () { scrollTo(0, 0); }); }; });
+    each("[data-afterday]", function (b) { b.onclick = function () { S.tab = "bookings"; S.open = null; S.dayPick = true; load(b.getAttribute("data-afterday")).then(function () { scrollTo(0, 0); }); }; });
   }
   function afterHtml() {
     var A = S.after; if (!A || A.q !== numQuery()) return "<p class='meta'>Loading…</p>";
@@ -1049,9 +1104,9 @@
     var bk = function (x) { return esc(x.item || "Booking") + (x.ride_date ? ", " + esc(dayName(x.ride_date)) : "") + " · <b>" + money(x.cents) + "</b>" + (x.from_email ? " <span class='pill good'>FROM THE EMAIL</span>" : ""); };
     var row = function (g) {
       return "<div class='aft'><div class='row'><div><b>" + esc(g.name) + "</b> <span class='bt bt-" + g.brand + "'>" + (g.brand === "rea" ? "REA" : "CSR") + "</span><div class='meta'>Rode " + esc(g.ride_date ? dayName(g.ride_date) : "") + " · " + esc(g.item || "") + "</div></div></div>" +
-        g.again.map(function (x) { return "<button class='aftb' data-afterday='" + esc(x.ride_date || "") + "'>🔁 Booked again: " + bk(x) + " ›</button>"; }).join("") +
-        g.friends.map(function (x) { return "<button class='aftb' data-afterday='" + esc(x.ride_date || "") + "'>👋 A friend booked: " + bk(x) + " ›</button>"; }).join("") +
-        (g.clicks.length ? "<div>👆 Clicked " + esc(g.clicks.map(function (c) { return c.label; }).join(", ")) + " <span class='meta'>· " + esc(ago(g.clicks[0].at)) + "</span></div>" : "") + (g.bounced ? "<div class='owe'>Email bounced</div>" : "") + "</div>"; };
+        g.again.map(function (x) { return "<button class='aftb' data-afterday='" + esc(x.ride_date || "") + "'>" + ic("repeat") + " Booked again: " + bk(x) + " ›</button>"; }).join("") +
+        g.friends.map(function (x) { return "<button class='aftb' data-afterday='" + esc(x.ride_date || "") + "'>" + ic("users") + " A friend booked: " + bk(x) + " ›</button>"; }).join("") +
+        (g.clicks.length ? "<div>" + ic("tap") + " Clicked " + esc(g.clicks.map(function (c) { return c.label; }).join(", ")) + " <span class='meta'>· " + esc(ago(g.clicks[0].at)) + "</span></div>" : "") + (g.bounced ? "<div class='owe'>Email bounced</div>" : "") + "</div>"; };
     var did = G.filter(function (g) { return g.clicks.length || g.again.length || g.friends.length || g.bounced; }), none = G.filter(function (g) { return did.indexOf(g) < 0; });
     return "<div class='stat' style='margin:8px 0'><div><b>" + X.clicked + " of " + X.sent + "</b><span>clicked a button</span></div><div><b>" + (X.had_photo ? X.photos_opened + " of " + X.had_photo : "–") + "</b><span>" + (X.had_photo ? "opened their photos" : "no emails had photos") + "</span></div><div><b>" + X.again + "</b><span>booked again" + (X.again ? " · " + money(X.again_cents) : "") + "</span></div></div>" +
       (did.length ? did.map(row).join("") : "<p class='meta'>Nobody has clicked or booked again yet.</p>") +
@@ -1059,7 +1114,7 @@
       "<p class='meta' style='margin:8px 0 0'>“Booked again” means they booked after the email went out, not that the email caused it. Only a booking marked FROM THE EMAIL came through its button. We can't see replies or whether a review was written.</p>";
   }
   var RANGES = [["yesterday", "Yesterday"], ["7", "7 days"], ["28", "28 days"], ["season", "Season"], ["year", "This year"], ["custom", "Custom"]];
-  var ACT_ICON = { money: "💵", staff: "🧑‍🏫", web: "🌐", email: "✉️" };
+  var ACT_ICON = { money: ic("money"), staff: ic("guide"), web: ic("globe"), email: ic("mail") };
   function numQuery() {
     var q = "range=" + S.numRange + "&basis=" + S.numBasis + "&brand=" + S.numBrand;
     if (S.numRange === "custom") q += "&from=" + encodeURIComponent(S.numFrom || "") + "&to=" + encodeURIComponent(S.numTo || "");
@@ -1082,7 +1137,7 @@
         // the server showed its last copy and is loading a new one: pick that up shortly (a few tries, then stop)
         S.numTries = j.refreshing ? (S.numTries || 0) + 1 : 0;
         if (j.refreshing && S.numTries <= 4) setTimeout(function () { if (S.tab === "numbers" && numQuery() === q && document.visibilityState === "visible") loadNumbers(false); }, 8000); })
-      .catch(function (e) { if (S.tab !== "numbers" || numQuery() !== q) return; if (S.num && S.num.q === q) { S.num.stale = false; S.num.loadedAt = Date.now(); renderNumbers(); toast("Couldn't update. Showing the last numbers."); return; } $("main").innerHTML = '<div class="card err">' + esc(e.message) + "</div>"; });
+      .catch(function (e) { if (S.tab !== "numbers" || numQuery() !== q) return; if (S.num && S.num.q === q) { S.num.stale = false; S.num.loadedAt = Date.now(); renderNumbers(); toast("Couldn't update. Showing the last numbers."); return; } $("main").innerHTML = "<div class='card err'>" + esc(e.message) + "</div><button class='btn ghost' id='numRetry' type='button'>Try again</button>"; $("numRetry").onclick = function () { loadNumbers(false); }; });
   }
   function shortRange(a, b) { var f = function (d) { return new Date(d + "T12:00:00Z").toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" }); }; return f(a) + " – " + f(b); }
   // One bottom sheet per filter: big, labelled choices with a line saying what each means.
@@ -1096,7 +1151,7 @@
       "<div class='label' style='margin-top:12px'>Count bookings by</div><div class='seg2'>" + [["made", "Day booked"], ["ride", "Ride date"]].map(function (x) { return "<button data-basis='" + x[0] + "' aria-pressed='" + (S.numBasis === x[0]) + "'>" + x[1] + "</button>"; }).join("") + "</div>";
     if (kind === "brand") body = "<div class='label'>Company</div>" + opt("data-so", "all", S.numBrand === "all", "Both", "Colorado Sled Rentals + Rabbit Ears, with the split") +
       opt("data-so", "csr", S.numBrand === "csr", "<span class='bt bt-csr'>CSR</span> Colorado Sled Rentals", "incl. Polaris rentals") + opt("data-so", "rea", S.numBrand === "rea", "<span class='bt bt-rea'>REA</span> Rabbit Ears Adventures", "");
-    el.innerHTML = "<div class='in'>" + body + "<button class='btn' id='sClose' style='background:#EEF1F4;margin-top:12px'>Close</button></div>";
+    el.innerHTML = "<div class='in'>" + body + "<button class='btn ghost' id='sClose' style='margin-top:12px'>Close</button></div>";
     document.body.appendChild(el);
     var close = function () { el.remove(); };
     el.onclick = function (e) { if (e.target === el) close(); };
@@ -1147,17 +1202,17 @@
       var it = a.items || [];
       return "<details><summary><i>" + (ACT_ICON[a.tone] || "•") + "</i><span>" + esc(a.text) + "</span></summary>" +
         (it.length ? it.map(function (x) { return "<button data-actday='" + esc(x.date) + "'><span>" + esc(x.label) + "</span><em>›</em></button>"; }).join("") : "<p class='meta'>" + esc(a.detail || "") + "</p>") + "</details>"; }).join("")
-      : "<p class='meta' style='margin:0'>Nothing needs you right now. 👍</p>") + "</div>";
+      : "<p class='meta' style='margin:0'>Nothing needs you right now.</p>") + "</div>";
 
     // 3. coming up
     if (U) h += "<h2>Coming up</h2><button class='card soon' id='nSeason'><span><b>" + money(U.next7.total_cents) + "</b><span class='meta'>Next 7 days<br>" + n1(U.next7.bookings, "booking") + "</span></span><span><b>" + money(U.rest_of_season.total_cents) + "</b><span class='meta'>Rest of season<br>" + n1(U.rest_of_season.bookings, "booking") + "</span></span>" +
       (U.rest_of_season.due_cents ? "<span class='meta wide'><b class='owe'>" + money(U.rest_of_season.due_cents) + "</b> of that still to be paid</span>" : "") + "</button>";
 
     // 4. one row per topic
-    h += "<h2>Details</h2>";
+    h = "<div class='cols even'><div>" + h + "</div><div><h2>Details</h2>";
     var sec = function (key, icon, title, sum, body) { return "<details class='nsec' data-sec='" + key + "'" + (S.numOpen === key ? " open" : "") + "><summary><i>" + icon + "</i><span><b>" + title + "</b><span class='meta'>" + sum + "</span></span></summary><div class='in'>" + body + "</div></details>"; };
     var sub = function (t) { return "<div class='label' style='margin-top:14px'>" + t + "</div>"; };
-    var tipsOf = function (tone) { return tips.filter(function (a) { return a.tone === tone; }).map(function (a) { return "<div class='tip'>💡 " + esc(a.text) + "</div>"; }).join(""); };
+    var tipsOf = function (tone) { return tips.filter(function (a) { return a.tone === tone; }).map(function (a) { return "<div class='tip'>" + esc(a.text) + "</div>"; }).join(""); };
     var bars = function (list, val, label, cls) { var m = Math.max.apply(null, list.map(val).concat([1])); return "<div class='spark" + (cls || "") + "'>" + list.map(function (d) { return "<i title='" + esc(label(d)) + "' style='height:" + Math.max(3, Math.round(100 * val(d) / m)) + "%'></i>"; }).join("") + "</div>"; };
     var b = "";
 
@@ -1176,7 +1231,7 @@
         C.total_cents.prev ? ["Same time last year", money(C.total_cents.prev) + ", " + n1(C.bookings.prev, "booking")] : ["Same time last year", "no bookings"]].filter(Boolean);
       b += sub("Also good to know") + facts.map(function (f) { return "<div class='fact'><span>" + f[0] + "</span><span>" + f[1] + "</span></div>"; }).join("");
       if (ride && (SL.daily_items || []).length) b += more("Day by day, by item", itable(["Day", "Item", "Bookings", "Total"], SL.daily_items.map(function (x) { return [esc(shortDay(x.day) + " " + x.day.slice(5).replace("-", "/")), esc(x.item), x.bookings, money(x.total_cents)]; })));
-      h += sec("sales", "💵", "Sales", money(T.total_cents / T.bookings) + " per booking · top: " + esc((SL.by_item[0] || {}).key || ""), b);
+      h += sec("sales", ic("money"), "Sales", money(T.total_cents / T.bookings) + " per booking · top: " + esc((SL.by_item[0] || {}).key || ""), b);
 
       // how people book
       var web = SL.by_source.filter(function (x) { return x.key === "Online (website)"; })[0], codes = SL.discounts.by_code.filter(function (x) { return x.key === x.key.toUpperCase(); }), adj = SL.discounts.by_code.filter(function (x) { return codes.indexOf(x) < 0; });
@@ -1184,7 +1239,7 @@
         (codes.length ? sub("Discount codes") + barRows(codes.slice(0, 6), function (x) { return x.bookings; }, function (x) { return x.key; }, function (x) { return "<b>" + n1(x.bookings, "booking") + "</b> <span class='meta'>· " + money(x.total_cents) + "</span>"; }) : "") +
         (adj.length ? "<p class='meta' style='margin:8px 0 0'>Staff also adjusted the price on " + n1(adj.reduce(function (n, x) { return n + x.bookings; }, 0), "booking") + ".</p>" : "") +
         (SL.website_buttons.length ? more("Which website buttons they used", moneyRows(SL.website_buttons.slice(0, 8), function (x) { return btnName(x.key); })) : "");
-      h += sec("src", "🧭", "How people book", web ? Math.round(100 * web.bookings / T.bookings) + "% on the website" + (codes[0] ? " · top code " + esc(codes[0].key) : "") : "All booked by staff or partners", b);
+      h += sec("src", ic("compass"), "How people book", web ? Math.round(100 * web.bookings / T.bookings) + "% on the website" + (codes[0] ? " · top code " + esc(codes[0].key) : "") : "All booked by staff or partners", b);
     }
 
     // website + Google: one block per site
@@ -1206,30 +1261,30 @@
     else { wsum = A || AR ? n1(visits, "visit").replace(/^\d+/, nfmt(visits)) + (A && N.brand !== "rea" ? (A.purchases_tracked ? " · " + nfmt(A.totals.ecommercePurchases.cur) + " booked online" : "") : "") : "No website numbers yet";
       b = tipsOf("web") + siteBlock("csr", A, Q, "coloradosledrentals.com") + siteBlock("rea", AR, N.gsc_rea, "rabbitearsadventures.com") +
         "<p class='meta' style='margin:14px 0 0'>From " + esc(G.email || "Google") + " · <a href='#' id='gChange'>change</a> · <a href='#' id='gOff'>disconnect</a></p>"; }
-    h += sec("web", "🌐", "Website &amp; Google", wsum, b);
+    h += sec("web", ic("globe"), "Website &amp; Google", wsum, b);
 
     // emails
     if (E && E.kinds.length) {
       b = tipsOf("email") + itable(["Email", "Sent", "Clicked"], E.kinds.map(function (k) { return [esc(k.kind) + (k.bounced ? "<div class='owe'>" + k.bounced + " bounced</div>" : ""), nfmt(k.sent), nfmt(k.clicked) + (k.sent >= 5 ? " <span class='meta'>(" + k.click_pct + "%)</span>" : "")]; })) +
         (E.kinds.some(function (k) { return k.kind === "Ride recaps"; }) ? "<details class='more' id='nAfter'" + (S.afterOpen ? " open" : "") + "><summary>What guests did after the email</summary><div id='afterIn'>" + afterHtml() + "</div></details>" : "");
       var sentAll = E.kinds.reduce(function (n, k) { return n + k.sent; }, 0), clk = E.kinds.reduce(function (n, k) { return n + k.clicked; }, 0);
-      h += sec("mail", "✉️", "Emails", nfmt(sentAll) + " sent · " + nfmt(clk) + " clicked", b);
+      h += sec("mail", ic("mail"), "Emails", nfmt(sentAll) + " sent · " + nfmt(clk) + " clicked", b);
     }
 
     // guides (ride date)
-    if (ride && ST) h += sec("guides", "🧑‍🏫", "Guides", ST.staff.length ? n1(ST.staff.length, "guide") + " assigned" : "None assigned in the app", (ST.staff.length ? itable(["Guide", "Rides", "Riders"], ST.staff.map(function (x) { return [esc(x.name), nfmt(x.rides), nfmt(x.riders)]; })) : "") +
+    if (ride && ST) h += sec("guides", ic("guide"), "Guides", ST.staff.length ? n1(ST.staff.length, "guide") + " assigned" : "None assigned in the app", (ST.staff.length ? itable(["Guide", "Rides", "Riders"], ST.staff.map(function (x) { return [esc(x.name), nfmt(x.rides), nfmt(x.riders)]; })) : "") +
       (ST.unassigned.bookings ? "<p class='meta' style='margin:8px 0 0'>" + n1(ST.unassigned.bookings, "booking") + " (" + ST.unassigned.riders + " riders) had no guide in the app.</p>" : ""));
 
     // every booking
     var shown = SL.items.slice(0, 150), bcard = function (x, i) {
       return "<button class='brow2' data-ni='" + i + "'><span><b>" + esc(x.name || "Guest") + "</b> " + (N.brand === "all" ? tag(x.brand || "csr") : "") + "<span class='meta'>" + esc(x.label || "") + (x.ride_date ? " · rides " + esc(dayName(x.ride_date)) : "") + "</span></span><span class='r'><b>" + money(x.total_cents) + "</b>" + (x.due_cents ? "<span class='owe'>owes " + money(x.due_cents) + "</span>" : "<span class='meta'>paid</span>") + "</span></button>"; };
-    if (shown.length) h += sec("all", "📋", "All bookings", n1(T.bookings, "booking") + " · newest: " + esc(shown[0].name || "Guest"), shown.slice(0, 15).map(bcard).join("") +
+    if (shown.length) h += sec("all", ic("list"), "All bookings", n1(T.bookings, "booking") + " · newest: " + esc(shown[0].name || "Guest"), shown.slice(0, 15).map(bcard).join("") +
       (shown.length > 15 ? more("Show " + (shown.length - 15) + " more", shown.slice(15).map(function (x, i) { return bcard(x, i + 15); }).join("")) : "") +
       (shown.length < T.bookings ? "<p class='meta'>Showing " + shown.length + " of " + T.bookings + ". The download has them all.</p>" : "") + "<button class='linkbtn dark' id='nCsv' type='button'>⬇ Download as a spreadsheet</button>");
 
     var errs = Object.keys(N.errors || {}).filter(function (k) { return k !== "reconnect"; });
     if (errs.length) h += "<div class='card err'>Some numbers couldn't load: " + errs.map(function (k) { return esc(k); }).join(", ") + ". Tap Refresh.</div>";
-    $("main").innerHTML = h;
+    $("main").innerHTML = h + "</div></div>";
 
     each("details.nsec", function (x) { x.querySelector("summary").addEventListener("click", function (e) {
       e.preventDefault(); var key = x.getAttribute("data-sec"), to = !x.open; S.numOpen = to ? key : null;
@@ -1241,7 +1296,7 @@
     each("[data-ni]", function (b) { b.onclick = function () {
       var it = SL.items[Number(b.getAttribute("data-ni"))]; if (!it || !it.ride_date) return;
       S.tab = "bookings"; S.open = null;
-      load(it.ride_date).then(function () { if (it.availability_pk && dep(it.availability_pk)) enter(function () { S.open = String(it.availability_pk); }); else scrollTo(0, 0); });
+      S.dayPick = true; load(it.ride_date).then(function () { if (it.availability_pk && dep(it.availability_pk)) enter(function () { S.open = String(it.availability_pk); }); else scrollTo(0, 0); });
     }; });
     if ($("nAfter")) { $("nAfter").addEventListener("toggle", function () { S.afterOpen = $("nAfter").open; if (S.afterOpen) loadAfter(); }); wireAfter(); if (S.afterOpen) loadAfter(); }
     if ($("nCsv")) $("nCsv").onclick = function () {
@@ -1252,7 +1307,7 @@
       var blob = new Blob([lines.join("\n")], { type: "text/csv" }), a = document.createElement("a");
       a.href = URL.createObjectURL(blob); a.download = "numbers-" + N.window.cur.start + "-to-" + N.window.cur.end + "-" + N.brand + ".csv"; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
     };
-    each("[data-actday]", function (b) { b.onclick = function () { S.tab = "bookings"; S.open = null; load(b.getAttribute("data-actday")).then(function () { scrollTo(0, 0); }); }; });
+    each("[data-actday]", function (b) { b.onclick = function () { S.tab = "bookings"; S.open = null; S.dayPick = true; load(b.getAttribute("data-actday")).then(function () { scrollTo(0, 0); }); }; });
     if ($("gConnect")) $("gConnect").onclick = function () { api("GET", "/guide/api/google/connect").then(function (j) { location.href = j.url; }).catch(function (e) { toast(e.message); }); };
     if ($("gOff")) $("gOff").onclick = function (e) { e.preventDefault(); if (!confirm("Disconnect Google? The website numbers disappear until someone connects again.")) return; api("POST", "/guide/api/google/settings", { disconnect: true }).then(function () { S.num = null; renderNumbers(); }).catch(function (er) { toast(er.message); }); };
     if ($("gChange")) $("gChange").onclick = function (e) { e.preventDefault(); api("POST", "/guide/api/google/settings", { list: true }).then(function (j) {
@@ -1283,7 +1338,7 @@
   // ── Snow: live snow on the ground, new snow, forecast, weather and avalanche danger where we ride (GET /guide/api/snow) ──
   // Layout per Sean's example: the range (peak height = the chosen number), one place card (4 tappable numbers, now / high / low,
   // avalanche, cam, the Weather Service forecast in words, a 7-day snow bar chart) and a table of every spot.
-  function condChips(tags) { return (tags || []).map(function (t) { return "<span class='cond c-" + esc(t.key) + "'>" + t.icon + " " + esc(t.label) + "</span>"; }).join(""); }
+  function condChips(tags) { return (tags || []).map(function (t) { return "<span class='cond c-" + esc(t.key) + "'>" + esc(t.label) + "</span>"; }).join(""); }
   function inch(v) { return v == null ? "—" : (Math.round(v * 10) / 10) + "″"; }
   function plus(v) { return v == null ? "—" : "+" + inch(v); }
   function deg(v) { return v == null ? "—" : v + "°"; }
@@ -1369,18 +1424,18 @@
     if (p) return renderSpot(r, p);
     S.snowOpen = null; $("hd").innerHTML = headerTop("Snow report"); wireHeader();
     var h = freshLine(S.snowAt);
-    if (r.storm) h += "<div class='card storm'>❄️ <b>Storm coming:</b> up to about " + inch(r.storm.inches) + " in the next 3 days" + (r.storm.peak_date ? ", most by " + esc(shortDay(r.storm.peak_date)) : "") +
+    if (r.storm) h += "<div class='card storm'>" + ic("snow") + " <b>Storm coming:</b> up to about " + inch(r.storm.inches) + " in the next 3 days" + (r.storm.peak_date ? ", most by " + esc(shortDay(r.storm.peak_date)) : "") +
       "<div class='meta' style='color:inherit;margin-top:2px'>" + esc(r.storm.places.map(function (x) { return x.name + " " + inch(x.inches); }).join(" · ")) + "</div></div>";
     var alerts = {}; places.forEach(function (x) { (x.alerts || []).forEach(function (a) { (alerts[a.event] = alerts[a.event] || []).push(x.short); }); });
-    Object.keys(alerts).forEach(function (ev) { h += "<div class='card alertc'>⚠️ <b>" + esc(ev) + "</b> · " + esc(alerts[ev].length === places.length ? "all spots" : alerts[ev].join(", ")) + "</div>"; });
+    Object.keys(alerts).forEach(function (ev) { h += "<div class='card alertc'>" + ic("warn") + " <b>" + esc(ev) + "</b> · " + esc(alerts[ev].length === places.length ? "all spots" : alerts[ev].join(", ")) + "</div>"; });
     var rowOf = function (x) { return "<button class='srow' data-spot='" + esc(x.key) + "'><span class='sp'><b>" + esc({ buff_pass: "Buff Pass", rabbit_ears: "Rabbit Ears", ski_area: "Ski area", lynx_pass: "Gore / Lynx" }[x.key] || x.name) + "</b><span class='meta'>" + esc(wxLine(x)) + "</span></span>" +
       "<span>" + inch(x.depth_in) + "</span><span class='" + (x.new_24h_in >= 1 ? "hot" : "") + "'>" + (x.new_24h_in ? plus(x.new_24h_in) : inch(x.new_24h_in)) + "</span><span>" + inch(x.next_24h_in) + "</span><span class='" + (x.next_7d_in >= 6 ? "hot" : "") + "'>" + inch(x.next_7d_in) + "</span><span>" + avyPill(avyTop(x)) + "</span></button>"; };
     var th = "<div class='srow th' aria-hidden='true'><span class='sp'>Tap a spot</span><span>On<br>ground</span><span>New<br>24 h</span><span>Next<br>24 h</span><span>Next<br>7 days</span><span>Avy</span></div>";
     var main = SNOW_MAIN.map(function (k) { return places.filter(function (x) { return x.key === k; })[0]; }).filter(Boolean), rest = places.filter(function (x) { return SNOW_MAIN.indexOf(x.key) < 0; });
     h += "<div class='card srows'><div class='mtn'><div class='meta'>Snow in the next 7 days, south to north</div>" + rangeSvg(places) + "</div>" + th + main.map(rowOf).join("") + (rest.length ? "<div class='sh'>More spots</div>" + rest.map(rowOf).join("") : "") + "</div>";
     var G = r.grooming || [], tr = [].concat.apply([], G.map(function (a) { return a.trails; })), on = tr.filter(function (t) { return t.groomed !== "no"; }).sort(function (a, b) { return String(b.groomed_on).localeCompare(String(a.groomed_on)); });
-    if (G.length) h += "<button class='card navrow' data-spot='groom'><i>🚜</i><span><b>Trail grooming</b><span class='meta'>" + on.length + " of " + tr.length + " trails groomed" + (on[0] ? " · " + esc(shortTrail(on[0].name)) + (on[0].groomed_on ? " " + esc(dayAgo(on[0].groomed_on)) : "") : "") + "</span></span><em>›</em></button>";
-    h += "<a class='card navrow' href='" + esc(r.sources.roads_url) + "' target='_blank' rel='noopener'><i>🛣️</i><span><b>Roads + chain law</b><span class='meta'>Opens COtrip</span></span><em>↗</em></a>";
+    if (G.length) h += "<button class='card navrow' data-spot='groom'><i>" + ic("trail") + "</i><span><b>Trail grooming</b><span class='meta'>" + on.length + " of " + tr.length + " trails groomed" + (on[0] ? " · " + esc(shortTrail(on[0].name)) + (on[0].groomed_on ? " " + esc(dayAgo(on[0].groomed_on)) : "") : "") + "</span></span><em>›</em></button>";
+    h += "<a class='card navrow' href='" + esc(r.sources.roads_url) + "' target='_blank' rel='noopener'><i>" + ic("road") + "</i><span><b>Roads + chain law</b><span class='meta'>Opens COtrip</span></span><em>↗</em></a>";
     var errs = Object.keys(r.errors || {});
     if (errs.length) h += "<div class='card err'>Couldn't reach: " + esc(errs.join(", ")) + ". Showing what we have.</div>";
     h += "<details class='more'><summary>About these numbers</summary><p class='hint'>On ground and New 24 h: snow sensors (NRCS SNOTEL), with New 24 h measured to 6 am like resort reports. The ski area is Steamboat's own report. Next 24 h and 7 days: the middle of the National Weather Service range. Avy: worst danger today from CAIC (1 Low, 2 Moderate, 3 Considerable, 4 High, 5 Extreme). A dash means nobody measures it there.</p></details>";
@@ -1401,7 +1456,7 @@
         : p.new_7d_in != null || p.new_today_in ? "<p class='meta' style='margin:8px 0 0'>" + [p.new_7d_in != null ? plus(p.new_7d_in) + " in the last 7 days" : "", p.new_today_in ? "<b>" + plus(p.new_today_in) + " since 6 am</b>" : ""].filter(Boolean).join(" · ") + "</p>" : "") + "</div>";
     h += "<h2>Right now</h2><div class='card'><div class='nowbig'><b>" + deg(n.temp_f) + "</b><span>feels " + deg(n.feels_f) + "<br>wind " + (n.wind_mph == null ? "—" : n.wind_mph) + (n.gust_mph ? ", gusts " + n.gust_mph : "") + " mph</span><span>high " + deg(today.hi_f) + "<br>low " + deg(today.lo_f) + "</span></div>" +
       ((p.conditions || []).length ? "<div style='margin-top:10px'>" + condChips(p.conditions) + "</div>" : "") + "</div>";
-    (p.alerts || []).forEach(function (a) { h += "<div class='card alertc'>⚠️ <b>" + esc(a.event) + "</b></div>"; });
+    (p.alerts || []).forEach(function (a) { h += "<div class='card alertc'>" + ic("warn") + " <b>" + esc(a.event) + "</b></div>"; });
     h += "<h2>Snow coming</h2><div class='card'>" + barsHtml(p.days) + forecastWords(p) + "<a class='fulllink' href='" + esc(p.wx_url || "https://www.weather.gov/") + "' target='_blank' rel='noopener'>Full forecast on weather.gov ›</a></div>";
     h += "<h2>Avalanche danger " + (top ? "<span class='dpill d" + top.level + "'>" + top.level + " " + esc(top.word) + "</span>" : "") + "</h2><div class='card'>" + avyHtml(p.avalanche) + "</div>";
     var gt = [], gOn = null; (r.grooming || []).forEach(function (a) { a.trails.forEach(function (t) { if ((t.places || []).indexOf(p.key) > -1) { gt.push(t); gOn = a.reported_on; } }); });
@@ -1409,7 +1464,7 @@
       h += "<h2>Trails here</h2><div class='card'>" + (gOn ? "<p class='meta" + (daysOld(gOn) > 4 ? " owe" : "") + "' style='margin:0'>Club report from " + esc(dayAgo(gOn)) + "</p>" : "") + gn.map(groomRow).join("") +
         (gt.length > gn.length ? "<details class='more'><summary>" + (gn.length ? gt.length - gn.length + " not groomed" : "None groomed in this report (" + gt.length + ")") + "</summary>" + gt.filter(function (t) { return gn.indexOf(t) < 0; }).map(groomRow).join("") + "</details>" : "") + "</div>"; }
     var cams = (p.links || []).filter(function (l) { return l.cam; }), other = (p.links || []).filter(function (l) { return !l.cam; });
-    if (cams.length) h += "<h2>Cams</h2><div class='camrow'>" + cams.map(function (l) { return "<a class='camb' href='" + esc(l.url) + "' target='_blank' rel='noopener'>📷 " + esc(l.label) + "</a>"; }).join("") + "</div>";
+    if (cams.length) h += "<h2>Cams</h2><div class='camrow'>" + cams.map(function (l) { return "<a class='camb' href='" + esc(l.url) + "' target='_blank' rel='noopener'>" + ic("camera") + " " + esc(l.label) + "</a>"; }).join("") + "</div>";
     h += "<details class='more'><summary>Stations + links</summary>" + (p.obs ? "<div class='stline'><b>" + esc(p.obs.name) + ", " + (p.obs.ft || "").toLocaleString() + " ft</b><br>" + deg(p.obs.temp_f) + (p.obs.max_f != null ? " · 24 h " + deg(p.obs.max_f) + "/" + deg(p.obs.min_f) : "") + (p.obs.wind_mph != null ? " · wind " + p.obs.wind_mph + (p.obs.gust_mph ? ", gusts " + p.obs.gust_mph : "") : "") + (p.obs.at ? " <span class='meta'>· " + esc(clock(new Date(p.obs.at + ":00-07:00").getTime())) + "</span>" : "") + "</div>" : "") +
       (p.stations || []).map(function (s) { return "<div class='stline'><b>" + esc(s.note) + "</b><br>" + (s.ok ? inch(s.depth_in) + " on ground · " + plus(s.new_24h_in) + " 24h · " + plus(s.new_7d_in) + " 7d" + (s.temp_f != null ? " · " + Math.round(s.temp_f) + "°" : "") +
         " <span class='meta'>· reading " + esc(clock(new Date(s.reading_at).getTime())) + "</span>" : "<span class='meta'>No reading right now</span>") + "</div>"; }).join("") +
@@ -1432,7 +1487,7 @@
     var top = (d.type === "rental" ? r.count + " sled" + (r.count === 1 ? "" : "s") : "") +
       (r.units.length ? (d.type === "rental" ? " · " : "") + r.units.map(function (u) { return u.label + (u.count > 1 && (d.type !== "rental" || r.units.length > 1) ? " ×" + u.count : ""); }).join(", ") : "") +
       (r.arrive ? " · " + r.arrive : "");
-    var h = "<div class='rent'>" + (top ? "<div class='rtop'>" + (d.type === "rental" ? "🛷 " : "") + esc(top) + "</div>" : "");
+    var h = "<div class='rent'>" + (top ? "<div class='rtop'>" + esc(top) + "</div>" : "");
     r.answers.forEach(function (a) { h += "<div><b>" + esc(a.label.replace(/^snowmobile\s+/i, "")) + ":</b> " + esc(a.value) + "</div>"; });
     if (r.extras.length) h += "<div><b>Extras:</b> " + esc(r.extras.join(" · ")) + "</div>";
     if (r.not_taken.length) h += "<div class='meta'>Not taken: " + esc(r.not_taken.join(", ")) + "</div>";
@@ -1448,17 +1503,17 @@
   // the closed card: pickup, gear + sleds, notes (Sean, 2026-12-23: what people need to see first)
   function peekHtml(d, b) {
     var L = [], s = b.shuttle, r = b.run, notes = b.notes || [], rn = b.rental;
-    if (r || (s && (s.seats || s.evening_pickup)) || b.pickup_time) L.push("🚐 " + (s && s.evening_pickup ? "<b>Evening before</b> · " : "") + (b.pickup_time ? "<b>Pickup " + esc(b.pickup_time) + "</b> · " : "") +
+    if (r || (s && (s.seats || s.evening_pickup)) || b.pickup_time) L.push(ic("van") + " " + (s && s.evening_pickup ? "<b>Evening before</b> · " : "") + (b.pickup_time ? "<b>Pickup " + esc(b.pickup_time) + "</b> · " : "") +
       [s && s.address ? esc(s.address) : "", s && s.seats ? n1(s.seats, "seat") : "", r ? esc(r.vehicle || "Van") + (r.depart_at ? " leaves " + esc(time(r.depart_at)) : "") : ""].filter(Boolean).join(" · "));
-    if (rn && rn.arrive && !s) L.push("🕗 " + esc(rn.arrive));
+    if (rn && rn.arrive && !s) L.push(ic("clock") + " " + esc(rn.arrive));
     var on = (b.units || []).filter(function (u) { return u.kind === "sled"; }).map(function (u) { return u.unit; });
     var gear = [on.length ? "Sled " + on.join(", ") : d.type === "rental" ? "No sled # yet" : ""].concat(rn ? rn.extras.filter(function (x) { return GEAR.test(x); }) : [],
       notes.filter(function (n) { return GEAR.test(n.label) && n.label !== "Booking note"; }).map(function (n) { return n.label + (/^yes$/i.test(n.value) ? "" : ": " + n.value); }), b.equipment ? [b.equipment] : []).filter(Boolean);
-    if (gear.length) L.push("🛷 " + esc(gear.join(" · ")));
-    if (rn) rn.answers.filter(function (a) { return /experience/i.test(a.label); }).forEach(function (a) { L.push("🎿 " + esc(a.value)); });
+    if (gear.length) L.push(ic("gear") + " " + esc(gear.join(" · ")));
+    if (rn) rn.answers.filter(function (a) { return /experience/i.test(a.label); }).forEach(function (a) { L.push(ic("chart") + " " + esc(a.value)); });
     var h = L.map(function (x) { return "<div>" + x.replace(/ · $/, "") + "</div>"; }).join("");
     notes.filter(function (n) { return n.health; }).forEach(function (n) { h += "<div class='note health'><b>" + esc(n.label) + ":</b> " + esc(n.value) + "</div>"; });
-    notes.filter(function (n) { return n.label === "Booking note"; }).concat((b.staff_notes || []).map(function (n) { return { value: n.note }; })).forEach(function (n) { h += "<div class='clamp'>📝 " + esc(n.value) + "</div>"; });
+    notes.filter(function (n) { return n.label === "Booking note"; }).concat((b.staff_notes || []).map(function (n) { return { value: n.note }; })).forEach(function (n) { h += "<div class='clamp'>" + ic("note") + " " + esc(n.value) + "</div>"; });
     return h ? "<div class='peek'>" + h + "</div>" : "";
   }
   function bkOpen(d, b) { var v = (S.bkOpen || {})[b.pk]; return v == null ? d.bookings.length === 1 : v; }
@@ -1481,8 +1536,8 @@
         (b.due_cents > 0 ? "<span class='owe'>owes " + money(b.due_cents) + "</span>" : "") + (b.source ? "<span class='src'>" + esc(srcLabel(b.source)) + "</span>" : "") +
         (b.booked_at ? "<span class='meta'>booked " + esc(dayName(String(b.booked_at).slice(0, 10))) + "</span>" : "") + "</div>" +
         ((b.discounts || []).length ? "<div class='meta'>Discount: " + b.discounts.map(function (x) { return esc(x.label) + " −" + money(x.cents); }).join(", ") + "</div>" : "");
-      if (b.shuttle && b.shuttle.seats) h += "<div class='shut'>🚐 <b>" + (b.pickup_time ? "Pickup " + esc(b.pickup_time) : "Shuttle") + "</b> · " + b.shuttle.seats + " seat" + (b.shuttle.seats === 1 ? "" : "s") + (b.shuttle.address ? " · " + esc(b.shuttle.address) : "") + "</div>";
-      else if (b.shuttle && b.shuttle.evening_pickup) h += "<div class='shut'>🌙 <b>Pickup the evening before</b>" + (b.shuttle.address ? " · " + esc(b.shuttle.address) : "") + "</div>";
+      if (b.shuttle && b.shuttle.seats) h += "<div class='shut'>" + ic("van") + " <b>" + (b.pickup_time ? "Pickup " + esc(b.pickup_time) : "Shuttle") + "</b> · " + b.shuttle.seats + " seat" + (b.shuttle.seats === 1 ? "" : "s") + (b.shuttle.address ? " · " + esc(b.shuttle.address) : "") + "</div>";
+      else if (b.shuttle && b.shuttle.evening_pickup) h += "<div class='shut'>" + ic("moon") + " <b>Pickup the evening before</b>" + (b.shuttle.address ? " · " + esc(b.shuttle.address) : "") + "</div>";
       if (S.view === "manager" && d.type !== "rental") {
         var cur = (b.guides || [])[0], gl = guideOptions(d);
         h += "<div class='bguide'><label class='meta' for='g" + esc(b.pk) + "'>Guide</label><select class='bg' id='g" + esc(b.pk) + "' data-b='" + esc(b.pk) + "'><option value=''>" + (cur ? "Nobody (remove " + esc(cur.name || "") + ")" : "Nobody yet") + "</option>" +
@@ -1512,7 +1567,7 @@
     if (S.view === "manager") {
       var opts = (S.day.staff || []).filter(function (x) { return x.phone && x.role !== "manager"; }).sort(function (a, b) {
         return ((b.home_location === d.location) - (a.home_location === d.location)) || String(a.name).localeCompare(String(b.name)); });
-      h += "<details class='card asg'" + (S.asgOpen === String(d.availability_pk) ? " open" : "") + "><summary><span>🧑‍🏫 <b>" + (d.assignees.length ? esc(d.assignees.map(function (a) { return a.name || "Guide"; }).join(", ")) : "No guide yet") + "</b></span><span class='lnk'>" + (d.assignees.length ? "Change" : "Assign") + "</span></summary>" + (d.assignees.length ? d.assignees.map(function (x) {
+      h += "<details class='card asg'" + (S.asgOpen === String(d.availability_pk) ? " open" : "") + "><summary><span>" + ic("guide") + " <b>" + (d.assignees.length ? esc(d.assignees.map(function (a) { return a.name || "Guide"; }).join(", ")) : "No guide yet") + "</b></span><span class='lnk'>" + (d.assignees.length ? "Change" : "Assign") + "</span></summary>" + (d.assignees.length ? d.assignees.map(function (x) {
         var st = (S.day.staff || []).filter(function (p) { return p.name === x.name; })[0];
         return "<div class='row' style='align-items:center;margin-top:6px'><span>" + esc(x.name || "?") + (x.riders ? " <span class='meta'>(" + x.riders.length + " bookings)</span>" : "") +
           " <span class='meta'>· " + esc(x.source === "fareharbor" ? "from FareHarbor" : x.source === "manager" ? "assigned" : "took it") + "</span></span>" +
@@ -1531,7 +1586,7 @@
       h += "<div class='meta' style='margin:4px 0 8px'>You're on this ride" + (mine.riders ? " (" + mine.riders.length + " of " + d.bookings.length + " bookings)" : "") + ". " +
         "<a href='#' id='release' style='color:var(--muted)'>Not mine</a></div>";
     }
-    h += manifestHtml(d);
+    h = "<div class='cols even'><div>" + h + manifestHtml(d) + "</div><div>";
     var live = canLog();
     h += "<h2>Photos</h2><div class='grid' id='grid'>" + d.photos.map(function (p) {
       return "<div class='ph'><img src='" + esc(p.thumb) + "' alt='Ride photo' loading='lazy' data-view='" + esc(p.id) + "'>" + (p.cover ? "<span class='cv'>EMAIL PHOTO</span>" : "") +
@@ -1542,7 +1597,7 @@
     }).join("") + "</div>" +
       (live ? "<p class='hint'>Tap a photo to see it big and pick the <b>email photo</b> (the big one in the guests' email). Every photo goes on their photo page.</p>" +
       "<button class='btn dark' id='add' style='margin-top:8px'>Add photos</button>" : (d.photos.length ? "" : "<p class='meta'>" + (S.date > S.today ? "Photos and ride details open on the day of the ride." : "No photos for this ride.") + "</p>"));
-    if (!live) { $("main").innerHTML = h; $("bar").hidden = true; wireRide(d); return; }
+    if (!live) { $("main").innerHTML = h + "</div></div>"; $("bar").hidden = true; wireRide(d); return; }
     var cond = log.conditions || [];
     var usual = [def.miles != null ? def.miles + " mi" : "", def.high_point_ft != null ? Number(def.high_point_ft).toLocaleString("en-US") + " ft" : ""].filter(Boolean).join(" · ");
     h += "<h2>About the ride</h2><p class='sect'>Saves on its own as you type. Everything except the team note goes in the guests' email.</p><div class='card'>" +
@@ -1554,7 +1609,7 @@
       "<label class='f' for='stops'>Stops</label><input id='stops' type='text' enterkeyhint='next' value='" + esc((log.stops && log.stops.length ? log.stops : []).join(", ")) + "' placeholder='" + esc((def.stops || []).length ? def.stops.join(", ") : "Dumont Lake, Rabbit Ears Peak") + "'>" +
       "<div class='hint'>Separate stops with commas.</div>" +
       "<label class='f' for='note'>Note for the team (never sent to guests)</label><textarea id='note' maxlength='500'>" + esc(log.group_note || "") + "</textarea></div>";
-    $("main").innerHTML = h;
+    $("main").innerHTML = h + "</div></div>";
     $("bar").hidden = false;
     $("barIn").innerHTML = "<div class='sv' id='saveState' aria-live='polite'>" + saveStateText(d, !!dr) + "</div>" +
       (log.status === "done" ? "<button class='btn ghost fin' id='done'>✓ Ride finished</button>" : "<button class='btn primary fin' id='done'>Finish ride</button>");
@@ -1704,7 +1759,7 @@
       var people = list.filter(function (x) { return g[0] ? x.role === g[0] : known.indexOf(x.role) < 0; }); if (!people.length) return "";
       return "<h2>" + g[1] + "</h2><div class='card setlist'>" + people.map(function (x) {
         return srowHtml("data-si='" + list.indexOf(x) + "'", x.display_name, (x.phone ? esc(x.phone.replace(/^\+1(\d{3})(\d{3})(\d{4})$/, "($1) $2-$3")) : "<b>Add a phone</b>") + (x.home_location ? " · " + esc(locLabel(x.home_location)) : needsHome(x) ? " · <b>Add a home place</b>" : "") + (x.active === false ? " · not working this season" : ""), !x.phone || needsHome(x) ? "todo" : ""); }).join("") + "</div>"; }).join("") || "<div class='empty'>Nobody added yet.</div>";
-    $("bar").hidden = false; $("barIn").innerHTML = (T.indexOf("team:") === 0 ? "<button class='btn' id='staffLink'>Share staff link</button>" : "") + "<button class='btn primary' id='addStaff'>Add a person</button>";
+    $("bar").hidden = false; $("barIn").innerHTML = (T.indexOf("team:") === 0 ? "<button class='btn ghost' id='staffLink'>Share staff link</button>" : "") + "<button class='btn primary' id='addStaff'>Add a person</button>";
     if ($("staffLink")) $("staffLink").onclick = function () {
       var url = location.origin + "/guide#team=" + encodeURIComponent(T.split(":")[1]);
       var copy = function () { if (!navigator.clipboard) return window.prompt("Copy this link", url); navigator.clipboard.writeText(url).then(function () { toast("Link copied. Send it to staff only."); }, function () { window.prompt("Copy this link", url); }); };
