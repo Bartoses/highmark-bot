@@ -1139,6 +1139,10 @@ per client, per the locked design decision in the Roadmap.
 
 ## Change log
 
+- 2027-01-02 — Today opens as one picture for managers (Sean: "like an infographic, see exactly what they need for their day"). **The day**: people, a
+  bar per start time (tours / rentals), up to 3 things to do, next day, snow. **The business**: season booked vs last, each company, money to collect,
+  what's ahead. Owners (operator role `owner`) open on the business, other managers on the day; the phone remembers the last choice. Ride list is
+  unchanged below. "No guide yet" is left out on purpose until the guide schedule is in the app. Guide, shop and mechanic versions come later.
 - 2026-12-28 — Speed (Sean waited 15 s for Numbers "7 days by ride", 8 s for Today). "By ride" for 7 days and yesterday is prepared ahead like "by
   booking", sharing the same payments and Google answers. Today, Season and Numbers keep each booking's stored record until it changes (`updated_at`)
   without FareHarbor's price list, instead of re-reading ~40 KB per booking every 30 s – 2 min. The Polaris login refresh only goes to highmark-cron: the

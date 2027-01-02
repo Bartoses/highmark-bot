@@ -365,6 +365,7 @@ export function mergeStaff(staffRows, opRows) {
     if (!o.phone || out.some(x => x.phone === o.phone)) continue;
     out.push({ id: null, phone: o.phone, display_name: o.display_name ?? o.label ?? o.phone, role: OP_ROLE_TO_STAFF[o.role] ?? "guide", home_location: null, google_email: null, source: "briefing" });
   }
+  for (const x of out) if (x.phone && (opRows ?? []).some(o => o.phone === x.phone && o.role === "owner")) x.owner = true;   // opens on the business picture
   return out.sort((a, b) => String(a.display_name).localeCompare(String(b.display_name)));
 }
 
@@ -992,7 +993,7 @@ export async function handleGuideDay(deps, { t, d, as = null, fresh = false }) {
     try { next = await findNextDay(deps, { date, access: view, phone: a.me.phone }); } catch { next = null; }
   }
   return { status: 200, body: {
-    me: { name: meStaff?.display_name ?? a.me.display_name ?? a.me.label ?? null, access: a.me.access, views: VIEWS_FOR[a.me.access] ?? [], view, home_location: meStaff?.home_location ?? null },
+    me: { name: meStaff?.display_name ?? a.me.display_name ?? a.me.label ?? null, access: a.me.access, views: VIEWS_FOR[a.me.access] ?? [], view, home_location: meStaff?.home_location ?? null, owner: !!meStaff?.owner },
     date, today, locations: LOCATIONS, departures: list, next,
     unmatched_waivers: view === "manager" || view === "shop" ? (all.unmatched_waivers ?? []) : [],
     runs: view === "manager" ? (all.runs ?? []).map(r => publicRun(r, all)) : [],
